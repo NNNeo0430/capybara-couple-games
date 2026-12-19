@@ -2,7 +2,7 @@
   "id": "./",
   "name": "水豚情侣游乐园 • Capybara 6-in-1 Arcade",
   "short_name": "水豚游乐园",
-  "description": "中越双语六合一情侣联机游乐园：大富翁、UNO、飞行棋、温泉海战、五子棋、合成大水豚",
+  "description": "中越双语六合一情侣联机游乐园：大富翁、UNO、飞行棋、中越美食翻翻乐、五子棋、合成大水豚",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

@@ -6,18 +6,20 @@ import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, ac
 import { createMonopolyEngine } from "./monopoly/engine.js";
 import { createUnoEngine } from "./uno/uno.js";
 import { createLudoEngine } from "./games/ludo.js";
-import { createBattleshipEngine } from "./games/battleship.js";
+import { createMemoryEngine } from "./games/memory.js";
 import { createGomokuEngine } from "./games/gomoku.js";
 import { createSuikaEngine } from "./games/suika.js";
 
-const ALL_LOBBY_GAMES = ["monopoly", "uno", "ludo", "battleship", "gomoku", "suika"];
+const ALL_LOBBY_GAMES = ["monopoly", "uno", "ludo", "memory", "gomoku", "suika"];
 
 const appState = {
-  selectedGame: "monopoly", // monopoly | uno | ludo | battleship | gomoku | suika
+  selectedGame: "monopoly", // monopoly | uno | ludo | memory | gomoku | suika
   selectedMap: "cn",
   selectedWinMode: "bankrupt",
   selectedUnoCount: 2,
   selectedLudoCount: 2,
+  selectedMemoryGrid: "4x4",
+  selectedMemoryAi: false,
   selectedGomokuAi: false,
   selectedSuikaMode: "race",
   activeGame: null, // null (lobby) | one of ALL_LOBBY_GAMES
@@ -96,11 +98,11 @@ const uiCallbacks = {
 const monopoly = createMonopolyEngine(uiCallbacks);
 const uno = createUnoEngine(uiCallbacks);
 const ludo = createLudoEngine(uiCallbacks);
-const battleship = createBattleshipEngine(uiCallbacks);
+const memory = createMemoryEngine(uiCallbacks);
 const gomoku = createGomokuEngine(uiCallbacks);
 const suika = createSuikaEngine(uiCallbacks);
 
-const gameEngines = { monopoly, uno, ludo, battleship, gomoku, suika };
+const gameEngines = { monopoly, uno, ludo, memory, gomoku, suika };
 
 function exitAllGames(exceptKey = null) {
   Object.entries(gameEngines).forEach(([k, eng]) => {
@@ -120,7 +122,7 @@ function setGameShellMode(mode) {
     "monopoly-active",
     "minigame-active",
     "ludo-active",
-    "battleship-active",
+    "memory-active",
     "gomoku-active",
     "suika-active"
   );
@@ -222,6 +224,22 @@ function selectLudoCount(cnt) {
   });
 }
 
+function selectMemoryGrid(grid) {
+  appState.selectedMemoryGrid = grid === "4x6" ? "4x6" : "4x4";
+  const g4 = document.getElementById("opt-mem-4x4");
+  const g6 = document.getElementById("opt-mem-4x6");
+  if (g4) g4.classList.toggle("selected", appState.selectedMemoryGrid === "4x4");
+  if (g6) g6.classList.toggle("selected", appState.selectedMemoryGrid === "4x6");
+}
+
+function selectMemoryAi(useAi) {
+  appState.selectedMemoryAi = !!useAi;
+  const pvp = document.getElementById("opt-mem-pvp");
+  const ai = document.getElementById("opt-mem-ai");
+  if (pvp) pvp.classList.toggle("selected", !appState.selectedMemoryAi);
+  if (ai) ai.classList.toggle("selected", appState.selectedMemoryAi);
+}
+
 function selectGomokuAi(useAi) {
   appState.selectedGomokuAi = !!useAi;
   const pvp = document.getElementById("opt-gomoku-pvp");
@@ -260,7 +278,7 @@ function updateRoomBadgeUI(status, detail) {
       monopoly: tShort("同屏 • 大富翁", "Cờ Tỷ Phú"),
       uno: `UNO • ${appState.selectedUnoCount}人`,
       ludo: tShort("飞行棋", "Cá Ngựa"),
-      battleship: tShort("温泉海战", "Bắn Tàu"),
+      memory: tShort("美食翻翻乐", "Ẩm Thực"),
       gomoku: tShort("五子棋", "Cờ Caro"),
       suika: tShort("合成大水豚", "Ghép Capy"),
     };
@@ -304,9 +322,9 @@ function enterSelectedGame({ asGuest = false } = {}) {
   } else if (g === "ludo") {
     if (asGuest) ludo.enterAsGuest();
     else ludo.enter({ playerCount: appState.selectedLudoCount });
-  } else if (g === "battleship") {
-    if (asGuest) battleship.enterAsGuest();
-    else battleship.enter();
+  } else if (g === "memory") {
+    if (asGuest) memory.enterAsGuest();
+    else memory.enter({ gridMode: appState.selectedMemoryGrid, vsAi: appState.selectedMemoryAi });
   } else if (g === "gomoku") {
     if (asGuest) gomoku.enterAsGuest();
     else gomoku.enter({ vsAi: appState.selectedGomokuAi });
@@ -400,7 +418,7 @@ function refreshActiveGameUI() {
   if (monopoly.state.active) monopoly.refreshHUD();
   else if (uno.state.active) uno.render();
   else if (ludo.state.active) ludo.render();
-  else if (battleship.state.active) battleship.render();
+  else if (memory.state.active) memory.render();
   else if (gomoku.state.active) gomoku.render();
   else if (suika.state.active) suika.render();
 }
@@ -598,6 +616,8 @@ window.app = {
   selectLobbyWinMode,
   selectUnoCount,
   selectLudoCount,
+  selectMemoryGrid,
+  selectMemoryAi,
   selectGomokuAi,
   selectSuikaMode,
   startLocalGame,

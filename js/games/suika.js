@@ -1,17 +1,18 @@
-// Capybara Suika Merge Battle (合成大水豚 • Ghép Capybara Khổng Lồ)
-// 10 Colab-Illustrated Blind-Box Evolution Tiers, Smooth 60fps Circle Physics, Real-Time 2-Phone Race & Orange Attacks!
+// Capybara Suika Merge Battle (合成大水豚 • Ghép Capybara Khổng Lồ v11)
+// 10 Colab Blind-Box Spheres, 3D Crystal Showcase Jar, Squash-and-Stretch Physics,
+// Double-Ring Starburst Merge Shockwaves, Real Sprite Evolution Strip & Parachute Orange Attacks!
 import { t, tShort } from "../i18n.js";
 import { sound } from "../audio.js";
 import { net } from "../network.js";
-import { getSkinSrc, getArcadeImg } from "../skins.js";
+import { getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js";
 
 const SUIKA_W = 360;
 const SUIKA_H = 500;
 const SUIKA_JAR_L = 18;
 const SUIKA_JAR_R = 342;
-const SUIKA_JAR_B = 482;
+const SUIKA_JAR_B = 478;
 const SUIKA_DANGER_Y = 92;
-const SUIKA_DROP_Y = 48;
+const SUIKA_DROP_Y = 46;
 const SUIKA_RACE_SECONDS = 180;
 
 const SUIKA_TIERS = [
@@ -30,7 +31,7 @@ const SUIKA_TIERS = [
 export function createSuikaEngine(ui) {
   const state = {
     active: false,
-    mode: "race", // "race" (180s) | "endless"
+    mode: "race",
     balls: [],
     nextId: 1,
     score: 0,
@@ -49,13 +50,17 @@ export function createSuikaEngine(ui) {
     timeLeft: SUIKA_RACE_SECONDS,
     endAtMs: 0,
 
-    // Opponent live telemetry (online 2P!)
     oppScore: 0,
     oppMaxTier: 0,
     oppOver: false,
 
-    particles: [], // [{ x, y, vx, vy, col, r, life, born }]
-    popups: [],    // [{ x, y, text, col, born }]
+    // Rich FX arrays
+    particles: [],   // confetti & juice droplets
+    shockwaves: [],  // expanding luminous merge rings
+    popups: [],      // floating bilingual/score badges
+    sunMotes: [],    // dreamy sunlit orchard sparkles
+    shakeUntil: 0,
+    shakePower: 0,
 
     canvas: null,
     ctx: null,
@@ -67,6 +72,16 @@ export function createSuikaEngine(ui) {
   try {
     state.bestScore = Number(localStorage.getItem("capy_suika_best_v10") || 0) || 0;
   } catch (e) {}
+
+  function initSunMotes() {
+    state.sunMotes = Array.from({ length: 14 }, () => ({
+      x: Math.random() * SUIKA_W,
+      y: Math.random() * SUIKA_H,
+      r: 1.5 + Math.random() * 2.8,
+      vy: -0.14 - Math.random() * 0.2,
+      phase: Math.random() * Math.PI * 2,
+    }));
+  }
 
   function pickRandomSpawnTier() {
     const maxPool = state.score > 160 ? 4 : 3;
@@ -106,11 +121,13 @@ export function createSuikaEngine(ui) {
     state.oppMaxTier = 0;
     state.oppOver = false;
     state.particles = [];
+    state.shockwaves = [];
     state.popups = [];
+    state.shakeUntil = 0;
     state.lastTickNow = performance.now();
   }
 
-  function spawnBall(tier, x, y, { isGarbage = false } = {}) {
+  function spawnBall(tier, x, y, { isGarbage = false, popScale = 1.0 } = {}) {
     const spec = SUIKA_TIERS[tier] || SUIKA_TIERS[0];
     const clampedX = Math.max(SUIKA_JAR_L + spec.r + 2, Math.min(SUIKA_JAR_R - spec.r - 2, x));
     state.balls.push({
@@ -124,34 +141,46 @@ export function createSuikaEngine(ui) {
       angle: 0,
       vAngle: (Math.random() - 0.5) * 0.04,
       born: performance.now(),
-      popScale: isGarbage ? 1.25 : 1.0,
+      popScale: isGarbage ? 1.28 : popScale,
+      squash: 0, // spring squash on impact!
       isGarbage,
       merged: false,
     });
   }
 
-  function addBurst(x, y, col, text) {
-    for (let i = 0; i < 12; i++) {
-      const ang = (i / 12) * Math.PI * 2 + Math.random() * 0.3;
-      const spd = 1.6 + Math.random() * 2.8;
+  function addBurst(x, y, col, text, radius = 36, isBig = false) {
+    const now = performance.now();
+    state.shockwaves.push({ x, y, col, r0: radius * 0.4, r1: radius * (isBig ? 2.5 : 1.9), born: now, dur: isBig ? 560 : 420 });
+    if (isBig) {
+      state.shockwaves.push({ x, y, col: "#fff59d", r0: radius * 0.25, r1: radius * 1.65, born: now + 60, dur: 460 });
+      state.shakeUntil = now + 260;
+      state.shakePower = 4.5;
+    }
+
+    const cnt = isBig ? 22 : 14;
+    for (let i = 0; i < cnt; i++) {
+      const ang = (i / cnt) * Math.PI * 2 + Math.random() * 0.35;
+      const spd = (isBig ? 2.4 : 1.7) + Math.random() * 3.0;
       state.particles.push({
         x, y,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 0.8,
-        col,
-        r: 3 + Math.random() * 3.5,
-        born: performance.now(),
+        vy: Math.sin(ang) * spd - 1.0,
+        col: i % 3 === 0 ? "#fff8e1" : col,
+        r: (isBig ? 3.5 : 2.8) + Math.random() * 3.2,
+        star: i % 4 === 0,
+        born: now,
+        life: 620 + Math.random() * 240,
       });
     }
-    if (text) state.popups.push({ x, y, text, col, born: performance.now() });
+    if (text) state.popups.push({ x, y, text, col, big: isBig, born: now });
   }
 
   function dropCurrentBall() {
     if (!state.active || state.gameOver) return;
     const now = performance.now();
     if (now < state.canDropAt) return;
-    state.canDropAt = now + 420;
-    spawnBall(state.curTier, state.aimX, SUIKA_DROP_Y);
+    state.canDropAt = now + 410;
+    spawnBall(state.curTier, state.aimX, SUIKA_DROP_Y, { popScale: 1.12 });
     sound.playHop();
     state.curTier = state.nextTier;
     state.nextTier = pickRandomSpawnTier();
@@ -229,9 +258,7 @@ export function createSuikaEngine(ui) {
             ui.closeModal();
             resetRun(state.mode);
             updateHud();
-            if (net.mode === "online") {
-              net.send({ gameType: "suika", eventType: "SUIKA_RESTART", mode: state.mode });
-            }
+            if (net.mode === "online") net.send({ gameType: "suika", eventType: "SUIKA_RESTART", mode: state.mode });
           },
         },
         { text: t("🏠 返回大厅", "🏠 Về sảnh"), cls: "m-btn-gray", onClick: () => { ui.closeModal(); ui.backToLobby(); } },
@@ -242,7 +269,6 @@ export function createSuikaEngine(ui) {
   function stepPhysics(dtSec, now) {
     if (state.gameOver) return;
 
-    // Timer check in Race mode
     if (state.mode === "race") {
       state.timeLeft = Math.max(0, Math.ceil((state.endAtMs - Date.now()) / 1000));
       if (state.timeLeft <= 0) {
@@ -256,7 +282,6 @@ export function createSuikaEngine(ui) {
     const merges = [];
 
     for (let step = 0; step < substeps; step++) {
-      // Integrate velocity & wall bounds
       for (const b of state.balls) {
         if (b.merged) continue;
         b.vy += gravity;
@@ -267,9 +292,9 @@ export function createSuikaEngine(ui) {
         b.angle += b.vAngle / substeps;
         b.vAngle *= 0.96;
 
-        if (b.popScale > 1.0) {
-          b.popScale = Math.max(1.0, b.popScale - 0.045);
-        }
+        if (b.popScale > 1.0) b.popScale = Math.max(1.0, b.popScale - 0.042);
+        if (b.squash > 0.002) b.squash *= 0.86;
+        else b.squash = 0;
 
         if (b.x - b.r < SUIKA_JAR_L) {
           b.x = SUIKA_JAR_L + b.r;
@@ -280,13 +305,13 @@ export function createSuikaEngine(ui) {
         }
         if (b.y + b.r > SUIKA_JAR_B) {
           b.y = SUIKA_JAR_B - b.r;
-          if (Math.abs(b.vy) > 1.2) b.vy = -b.vy * 0.2;
+          if (Math.abs(b.vy) > 2.4) b.squash = Math.min(0.18, Math.abs(b.vy) * 0.025);
+          if (Math.abs(b.vy) > 1.2) b.vy = -b.vy * 0.22;
           else b.vy = 0;
           b.vx *= 0.88;
         }
       }
 
-      // Positional separation & circle-circle collisions (4 solver iterations for rock-solid stacking)
       for (let iter = 0; iter < 4; iter++) {
         const n = state.balls.length;
         for (let i = 0; i < n; i++) {
@@ -302,7 +327,6 @@ export function createSuikaEngine(ui) {
             const minDist = a.r + b.r;
 
             if (distSq < minDist * minDist) {
-              // Merge check on first iteration
               if (iter === 0 && a.tier === b.tier) {
                 a.merged = true;
                 b.merged = true;
@@ -318,23 +342,24 @@ export function createSuikaEngine(ui) {
               const mB = b.r * b.r;
               const invTotal = 1 / (mA + mB);
 
-              // Separate proportionally by area/mass
               a.x -= nx * overlap * (mB * invTotal) * 0.85;
               a.y -= ny * overlap * (mB * invTotal) * 0.85;
               b.x += nx * overlap * (mA * invTotal) * 0.85;
               b.y += ny * overlap * (mA * invTotal) * 0.85;
 
-              // Impulse along normal
               const rvx = b.vx - a.vx;
               const rvy = b.vy - a.vy;
               const velAlongNormal = rvx * nx + rvy * ny;
               if (velAlongNormal < 0) {
+                if (iter === 0 && velAlongNormal < -2.6) {
+                  a.squash = Math.min(0.14, Math.abs(velAlongNormal) * 0.02);
+                  b.squash = Math.min(0.14, Math.abs(velAlongNormal) * 0.02);
+                }
                 const jImp = -(1 + 0.16) * velAlongNormal * invTotal;
                 a.vx -= jImp * mB * nx;
                 a.vy -= jImp * mB * ny;
                 b.vx += jImp * mA * nx;
                 b.vy += jImp * mA * ny;
-                // Subtle rolling spin from tangential slip
                 const tx = -ny;
                 const ty = nx;
                 const tanV = rvx * tx + rvy * ty;
@@ -347,7 +372,6 @@ export function createSuikaEngine(ui) {
       }
     }
 
-    // Apply merges cleanly
     if (merges.length > 0) {
       state.balls = state.balls.filter((b) => !b.merged);
       merges.forEach(([a, b]) => {
@@ -361,11 +385,10 @@ export function createSuikaEngine(ui) {
         const comboMul = state.comboCount >= 3 ? 1.5 : state.comboCount === 2 ? 1.25 : 1;
 
         if (a.tier >= SUIKA_TIERS.length - 1) {
-          // Twin Golden Capybara Kings GRAND SLAM!
           const bonus = Math.round(500 * comboMul);
           state.score += bonus;
           sound.playWin();
-          addBurst(mx, my, "#ffca28", `👑 双王大满贯 +${bonus}!`);
+          addBurst(mx, my, "#ffca28", `👑 双王大满贯 +${bonus}!`, 84, true);
           fireGarbageAttack("king");
         } else {
           const nextT = a.tier + 1;
@@ -374,39 +397,37 @@ export function createSuikaEngine(ui) {
           const pts = Math.round(spec.pts * comboMul);
           state.score += pts;
           sound.playPop(nextT);
-          spawnBall(nextT, mx, my);
-          const newest = state.balls[state.balls.length - 1];
-          if (newest) newest.popScale = 1.34;
+          spawnBall(nextT, mx, my, { popScale: 1.42 });
 
-          const label = state.comboCount >= 2 ? `✨×${state.comboCount} +${pts}` : `+${pts}`;
-          addBurst(mx, my, spec.col, label);
+          const isBig = nextT >= 6 || state.comboCount >= 3;
+          const label =
+            nextT >= 7
+              ? `✨ ${spec.zh}! +${pts}`
+              : state.comboCount >= 2
+                ? `🔥×${state.comboCount} +${pts}`
+                : `+${pts}`;
+          addBurst(mx, my, spec.col, label, spec.r, isBig);
 
-          // Trigger Orange Attack on Combo >= 2 OR big merge >= Tier 5 (Peach+)!
           if (state.comboCount >= 2 || nextT >= 5) {
             fireGarbageAttack(nextT >= 5 ? "big" : "combo");
           }
         }
       });
 
-      if (state.score > state.bestScore) {
-        state.bestScore = state.score;
-      }
+      if (state.score > state.bestScore) state.bestScore = state.score;
       updateHud();
     }
 
-    // Check overflow danger line (ignore freshly dropped balls for 1.3s)
     const anyAbove = state.balls.some((b) => now - b.born > 1300 && b.y - b.r < SUIKA_DANGER_Y);
     if (anyAbove) {
       state.overflowSec += dtSec;
-      if (state.overflowSec >= 2.8) {
-        finishGame("overflow");
-      }
+      if (state.overflowSec >= 2.8) finishGame("overflow");
     } else {
       state.overflowSec = Math.max(0, state.overflowSec - dtSec * 1.8);
     }
   }
 
-  function drawBall(ctx, x, y, r, tier, angle, scale = 1, isGarbage = false) {
+  function drawBall(ctx, x, y, r, tier, angle, scale = 1, squash = 0, isGarbage = false) {
     const spec = SUIKA_TIERS[tier] || SUIKA_TIERS[0];
     const drawR = r * scale;
     const img = getArcadeImg(spec.img);
@@ -414,18 +435,16 @@ export function createSuikaEngine(ui) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
+    if (squash > 0.003) ctx.scale(1 + squash, 1 - squash * 0.85);
 
     if (img && img.complete && img.naturalWidth > 0) {
-      // Soft ambient drop shadow for 3D toy depth
       ctx.beginPath();
       ctx.arc(0, drawR * 0.08, drawR * 0.96, 0, Math.PI * 2);
       ctx.fillStyle = "rgba(74, 37, 17, 0.16)";
       ctx.fill();
-
       const sz = drawR * 2.12;
       ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
     } else {
-      // Glossy fallback sphere
       const g = ctx.createRadialGradient(-drawR * 0.3, -drawR * 0.35, drawR * 0.1, 0, 0, drawR);
       g.addColorStop(0, "#ffffff");
       g.addColorStop(0.28, spec.col);
@@ -445,10 +464,10 @@ export function createSuikaEngine(ui) {
 
     if (isGarbage) {
       ctx.strokeStyle = "#e53935";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
-      ctx.arc(0, 0, drawR + 1, 0, Math.PI * 2);
+      ctx.arc(0, 0, drawR + 1.5, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -459,7 +478,13 @@ export function createSuikaEngine(ui) {
     const ctx = state.ctx;
     if (!ctx) return;
 
-    // 1. Colab Orchard Cafe Backdrop
+    ctx.save();
+    if (now < state.shakeUntil) {
+      const p = (state.shakeUntil - now) / 260;
+      ctx.translate((Math.random() - 0.5) * state.shakePower * p * 2, (Math.random() - 0.5) * state.shakePower * p * 2);
+    }
+
+    // 1. Colab Sunlit Citrus Cafe Backdrop
     const bg = getArcadeImg("bg_suika");
     if (bg && bg.complete && bg.naturalWidth > 0) {
       ctx.drawImage(bg, 0, 0, SUIKA_W, SUIKA_H);
@@ -471,58 +496,101 @@ export function createSuikaEngine(ui) {
       ctx.fillRect(0, 0, SUIKA_W, SUIKA_H);
     }
 
-    // 2. Frosted Glass Jar Body
+    // Dreamy floating golden sun motes
+    state.sunMotes.forEach((m) => {
+      m.y += m.vy;
+      if (m.y < -10) { m.y = SUIKA_H + 10; m.x = Math.random() * SUIKA_W; }
+      const alpha = 0.28 + 0.25 * Math.sin(now * 0.003 + m.phase);
+      ctx.fillStyle = `rgba(255, 248, 210, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(m.x + Math.sin(now * 0.001 + m.phase) * 4, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 2. Luxury 3D Crystal Showcase Jar
     ctx.save();
-    ctx.fillStyle = "rgba(255, 252, 244, 0.72)";
+    const jarGrad = ctx.createLinearGradient(SUIKA_JAR_L, SUIKA_DANGER_Y, SUIKA_JAR_R, SUIKA_JAR_B);
+    jarGrad.addColorStop(0, "rgba(255, 253, 246, 0.72)");
+    jarGrad.addColorStop(0.5, "rgba(255, 250, 238, 0.62)");
+    jarGrad.addColorStop(1, "rgba(255, 244, 224, 0.78)");
+    ctx.fillStyle = jarGrad;
     ctx.beginPath();
-    ctx.roundRect(SUIKA_JAR_L, SUIKA_DANGER_Y - 12, SUIKA_JAR_R - SUIKA_JAR_L, SUIKA_JAR_B - SUIKA_DANGER_Y + 14, [8, 8, 22, 22]);
+    ctx.roundRect(SUIKA_JAR_L, SUIKA_DANGER_Y - 12, SUIKA_JAR_R - SUIKA_JAR_L, SUIKA_JAR_B - SUIKA_DANGER_Y + 14, [10, 10, 26, 26]);
     ctx.fill();
 
-    // Subtle vertical glass gloss streaks
-    ctx.fillStyle = "rgba(255, 255, 255, 0.38)";
-    ctx.fillRect(SUIKA_JAR_L + 8, SUIKA_DANGER_Y, 10, SUIKA_JAR_B - SUIKA_DANGER_Y - 14);
-    ctx.fillRect(SUIKA_JAR_R - 16, SUIKA_DANGER_Y + 12, 5, SUIKA_JAR_B - SUIKA_DANGER_Y - 30);
+    // Specular curved glass reflections
+    ctx.fillStyle = "rgba(255, 255, 255, 0.44)";
+    ctx.beginPath();
+    ctx.roundRect(SUIKA_JAR_L + 9, SUIKA_DANGER_Y + 4, 9, SUIKA_JAR_B - SUIKA_DANGER_Y - 26, 5);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+    ctx.beginPath();
+    ctx.roundRect(SUIKA_JAR_R - 17, SUIKA_DANGER_Y + 16, 5, SUIKA_JAR_B - SUIKA_DANGER_Y - 40, 3);
+    ctx.fill();
 
-    // Danger line
-    const dangerPulse = state.overflowSec > 0 ? 0.55 + 0.45 * Math.sin(now * 0.02) : 0.42;
+    // Warm oak wooden base tray underneath jar!
+    const baseGrad = ctx.createLinearGradient(0, SUIKA_JAR_B, 0, SUIKA_H);
+    baseGrad.addColorStop(0, "#b66d32");
+    baseGrad.addColorStop(1, "#6c3812");
+    ctx.fillStyle = baseGrad;
+    ctx.beginPath();
+    ctx.roundRect(SUIKA_JAR_L - 6, SUIKA_JAR_B - 2, SUIKA_JAR_R - SUIKA_JAR_L + 12, 18, [4, 4, 12, 12]);
+    ctx.fill();
+    ctx.strokeStyle = "#4a2511";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Danger line & glowing alert bar
+    const dangerPulse = state.overflowSec > 0 ? 0.55 + 0.45 * Math.sin(now * 0.022) : 0.4;
     ctx.strokeStyle = `rgba(229, 57, 53, ${dangerPulse})`;
-    ctx.lineWidth = state.overflowSec > 0 ? 3 : 1.8;
+    ctx.lineWidth = state.overflowSec > 0 ? 3.2 : 1.8;
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
-    ctx.moveTo(SUIKA_JAR_L + 4, SUIKA_DANGER_Y);
-    ctx.lineTo(SUIKA_JAR_R - 4, SUIKA_DANGER_Y);
+    ctx.moveTo(SUIKA_JAR_L + 6, SUIKA_DANGER_Y);
+    ctx.lineTo(SUIKA_JAR_R - 6, SUIKA_DANGER_Y);
     ctx.stroke();
     ctx.setLineDash([]);
 
     if (state.overflowSec > 0.2) {
       const left = Math.max(0, 2.8 - state.overflowSec).toFixed(1);
+      ctx.fillStyle = "rgba(229, 57, 53, 0.14)";
+      ctx.fillRect(SUIKA_JAR_L, SUIKA_DANGER_Y - 12, SUIKA_JAR_R - SUIKA_JAR_L, 26);
       ctx.fillStyle = "#c62828";
-      ctx.font = "900 12px sans-serif";
+      ctx.font = "900 12.5px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(`⚠️ 即将溢出 ${left}s`, SUIKA_W / 2, SUIKA_DANGER_Y - 5);
+      ctx.fillText(`⚠️ 即将溢出 ${left}s`, SUIKA_W / 2, SUIKA_DANGER_Y - 4);
     }
 
-    // Wooden jar walls & floor
-    ctx.strokeStyle = "#7a431d";
-    ctx.lineWidth = 6;
+    // Double-layered oak & gold crystal jar walls
+    ctx.strokeStyle = "#6d3b1e";
+    ctx.lineWidth = 6.5;
+    ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(SUIKA_JAR_L, SUIKA_DANGER_Y - 10);
-    ctx.lineTo(SUIKA_JAR_L, SUIKA_JAR_B - 14);
-    ctx.quadraticCurveTo(SUIKA_JAR_L, SUIKA_JAR_B + 2, SUIKA_JAR_L + 16, SUIKA_JAR_B + 2);
-    ctx.lineTo(SUIKA_JAR_R - 16, SUIKA_JAR_B + 2);
-    ctx.quadraticCurveTo(SUIKA_JAR_R, SUIKA_JAR_B + 2, SUIKA_JAR_R, SUIKA_JAR_B - 14);
+    ctx.lineTo(SUIKA_JAR_L, SUIKA_JAR_B - 18);
+    ctx.quadraticCurveTo(SUIKA_JAR_L, SUIKA_JAR_B + 2, SUIKA_JAR_L + 20, SUIKA_JAR_B + 2);
+    ctx.lineTo(SUIKA_JAR_R - 20, SUIKA_JAR_B + 2);
+    ctx.quadraticCurveTo(SUIKA_JAR_R, SUIKA_JAR_B + 2, SUIKA_JAR_R, SUIKA_JAR_B - 18);
     ctx.lineTo(SUIKA_JAR_R, SUIKA_DANGER_Y - 10);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#f2be6b";
+    ctx.lineWidth = 2;
     ctx.stroke();
     ctx.restore();
 
-    // 3. Aim Guide + Hovering Next Ball
+    // 3. Glowing Aim Guide + Hovering Next Ball (subtle floating bob!)
     if (!state.gameOver && now >= state.canDropAt - 120) {
       const spec = SUIKA_TIERS[state.curTier] || SUIKA_TIERS[0];
       const cx = Math.max(SUIKA_JAR_L + spec.r + 2, Math.min(SUIKA_JAR_R - spec.r - 2, state.aimX));
+      const hoverBob = Math.sin(now * 0.006) * 2.5;
       ctx.save();
-      ctx.strokeStyle = "rgba(122, 67, 29, 0.35)";
-      ctx.lineWidth = 1.8;
-      ctx.setLineDash([5, 5]);
+      const beam = ctx.createLinearGradient(cx, SUIKA_DROP_Y + spec.r, cx, SUIKA_JAR_B);
+      beam.addColorStop(0, "rgba(255, 193, 7, 0.55)");
+      beam.addColorStop(1, "rgba(255, 193, 7, 0.05)");
+      ctx.strokeStyle = beam;
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([6, 6]);
       ctx.beginPath();
       ctx.moveTo(cx, SUIKA_DROP_Y + spec.r);
       ctx.lineTo(cx, SUIKA_JAR_B - 4);
@@ -530,55 +598,93 @@ export function createSuikaEngine(ui) {
       ctx.setLineDash([]);
       ctx.restore();
 
-      drawBall(ctx, cx, SUIKA_DROP_Y, spec.r, state.curTier, 0, 1, false);
+      drawBall(ctx, cx, SUIKA_DROP_Y + hoverBob, spec.r, state.curTier, 0, 1, 0, false);
     }
 
-    // 4. Physics Balls
+    // 4. Floating NEXT Crystal Orb Badge inside Top-Right Corner!
+    const nextSpec = SUIKA_TIERS[state.nextTier] || SUIKA_TIERS[0];
+    ctx.save();
+    ctx.fillStyle = "rgba(255, 253, 245, 0.9)";
+    ctx.strokeStyle = "#8d4e1f";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(SUIKA_W - 32, 34, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#8d4e1f";
+    ctx.font = "900 8px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("NEXT", SUIKA_W - 32, 16);
+    drawBall(ctx, SUIKA_W - 32, 38, 14, state.nextTier, 0, 1, 0, false);
+    ctx.restore();
+
+    // 5. Physics Balls
     for (const b of state.balls) {
-      drawBall(ctx, b.x, b.y, b.r, b.tier, b.angle, b.popScale, b.isGarbage);
+      drawBall(ctx, b.x, b.y, b.r, b.tier, b.angle, b.popScale, b.squash, b.isGarbage);
     }
 
-    // 5. Merge Particles & Floating Popups
-    state.particles = state.particles.filter((p) => now - p.born < 650);
+    // 6. Luminous Merge Shockwaves!
+    state.shockwaves = state.shockwaves.filter((sw) => now - sw.born < sw.dur);
+    state.shockwaves.forEach((sw) => {
+      if (now < sw.born) return;
+      const p = (now - sw.born) / sw.dur;
+      const curR = sw.r0 + (sw.r1 - sw.r0) * (1 - Math.pow(1 - p, 2));
+      ctx.save();
+      ctx.globalAlpha = (1 - p) * 0.85;
+      ctx.strokeStyle = sw.col;
+      ctx.lineWidth = 4.5 * (1 - p);
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, curR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // 7. Sparkle Particles & Confetti
+    state.particles = state.particles.filter((p) => now - p.born < p.life);
     for (const p of state.particles) {
       p.x += p.vx;
       p.y += p.vy;
-      p.vy += 0.08;
-      const alpha = 1 - (now - p.born) / 650;
+      p.vy += 0.085;
+      const alpha = Math.max(0, 1 - (now - p.born) / p.life);
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r * alpha, 0, Math.PI * 2);
       ctx.fillStyle = p.col;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * (0.35 + alpha * 0.65), 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    state.popups = state.popups.filter((p) => now - p.born < 950);
+    // 8. Juicy Popups
+    state.popups = state.popups.filter((p) => now - p.born < 1050);
     for (const p of state.popups) {
-      const prog = (now - p.born) / 950;
+      const prog = (now - p.born) / 1050;
+      const popSc = prog < 0.16 ? 0.6 + (prog / 0.16) * 0.55 : 1.05;
       ctx.save();
-      ctx.globalAlpha = 1 - prog;
-      ctx.font = "900 15px sans-serif";
+      ctx.globalAlpha = Math.max(0, 1 - Math.pow(prog, 1.8));
+      ctx.translate(p.x, p.y - prog * 40);
+      ctx.scale(popSc, popSc);
+      ctx.font = p.big ? "900 17px sans-serif" : "900 14.5px sans-serif";
       ctx.textAlign = "center";
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = "#fff";
-      ctx.strokeText(p.text, p.x, p.y - prog * 34);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#ffffff";
+      ctx.strokeText(p.text, 0, 0);
       ctx.fillStyle = p.col;
-      ctx.fillText(p.text, p.x, p.y - prog * 34);
+      ctx.fillText(p.text, 0, 0);
       ctx.restore();
     }
+
+    ctx.restore();
   }
 
   function updateHud() {
     if (!state.active) return;
     const hud = document.getElementById("suika-hud");
-    const nextStrip = document.getElementById("suika-next-strip");
+    const evoStrip = document.getElementById("suika-next-strip");
     const myRole = net.mode === "online" && net.role >= 0 ? net.role : 0;
     const oppRole = 1 - myRole;
     const mySpec = SUIKA_TIERS[state.maxTier] || SUIKA_TIERS[0];
     const oppSpec = SUIKA_TIERS[state.oppMaxTier] || SUIKA_TIERS[0];
-    const nextSpec = SUIKA_TIERS[state.nextTier] || SUIKA_TIERS[0];
 
     const mm = Math.floor(state.timeLeft / 60);
     const ss = String(state.timeLeft % 60).padStart(2, "0");
@@ -623,11 +729,12 @@ export function createSuikaEngine(ui) {
       }
     }
 
-    if (nextStrip) {
-      nextStrip.innerHTML = `
-        <span>${tShort("下一个", "Tiếp")}: <b>${nextSpec.emoji} ${tShort(nextSpec.zh, nextSpec.vi)}</b></span>
-        <span>${tShort("进化阶", "Cấp")}: 🫐→🍒→🍊→🍋→🥝→🍑→🥥→🐾→🛁→👑</span>
-      `;
+    if (evoStrip) {
+      evoStrip.innerHTML = SUIKA_TIERS.map((sp) => {
+        const unlocked = sp.tier <= state.maxTier;
+        const src = getArcadeImgSrc(sp.img);
+        return `<img class="suika-evo-ico${unlocked ? " unlocked" : ""}" src="${src}" title="${sp.zh}" alt="${sp.zh}" />`;
+      }).join(`<span class="suika-evo-arr">›</span>`);
     }
   }
 
@@ -641,9 +748,9 @@ export function createSuikaEngine(ui) {
     if (!stage) return;
     stage.innerHTML = `
       <div id="suika-hud" class="suika-hud-bar"></div>
-      <div id="suika-next-strip" class="suika-next-strip"></div>
+      <div id="suika-next-strip" class="suika-next-strip suika-evo-strip"></div>
       <div id="suika-board-wrap" class="arc-board-wrap">
-        <canvas id="suika-canvas" class="arc-canvas"></canvas>
+        <canvas id="suika-canvas" class="arc-canvas suika-canvas"></canvas>
       </div>
       <div class="arc-footer">
         <button id="suika-drop" class="arc-btn m-btn-gold">👇 放下水豚 • Thả ngay</button>
@@ -662,9 +769,7 @@ export function createSuikaEngine(ui) {
     });
     state.canvas.addEventListener("pointermove", (ev) => {
       if (!state.active || state.gameOver) return;
-      if (state.dragging || ev.pointerType === "mouse") {
-        state.aimX = pointerToCanvasX(ev);
-      }
+      if (state.dragging || ev.pointerType === "mouse") state.aimX = pointerToCanvasX(ev);
     });
     state.canvas.addEventListener("pointerup", (ev) => {
       if (!state.active || state.gameOver) return;
@@ -723,13 +828,13 @@ export function createSuikaEngine(ui) {
       state.rafId = requestAnimationFrame(tick);
     };
     state.rafId = requestAnimationFrame(tick);
-
     state.syncTimer = setInterval(sendTelemetry, 1200);
   }
 
   function enter({ mode = "race" } = {}) {
     clearLoops();
     state.active = true;
+    initSunMotes();
     resetRun(mode);
     mountDOM();
     sound.playBgm("arcade");
@@ -740,9 +845,7 @@ export function createSuikaEngine(ui) {
     }
   }
 
-  function enterAsGuest() {
-    enter({ mode: "race" });
-  }
+  function enterAsGuest() { enter({ mode: "race" }); }
 
   function exit() {
     clearLoops();
@@ -765,7 +868,7 @@ export function createSuikaEngine(ui) {
         const dropX = SUIKA_JAR_L + 40 + Math.random() * (SUIKA_JAR_R - SUIKA_JAR_L - 80);
         spawnBall(2, dropX, SUIKA_DROP_Y + 6, { isGarbage: true });
         sound.playAlert();
-        addBurst(dropX, SUIKA_DROP_Y + 20, "#ff5722", "😈 捣蛋橘!");
+        addBurst(dropX, SUIKA_DROP_Y + 22, "#ff5722", "😈 捣蛋橘空投!", 34, true);
         ui.showToast(t("😈 对方发来连击！给你空投了 1 颗捣蛋小橘子！", "😈 Đối phương combo! Ném 1 trái quýt vào hũ bạn!"));
       }
       updateHud();
@@ -779,9 +882,7 @@ export function createSuikaEngine(ui) {
     }
   }
 
-  window.addEventListener("resize", () => {
-    if (state.active) resizeCanvas();
-  });
+  window.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
 
   return {
     state,

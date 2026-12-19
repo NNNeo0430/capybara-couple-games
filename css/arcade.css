@@ -1,4 +1,4 @@
-/* 6-in-1 Capybara Arcade Lobby Grid + Shared Mini-Game Stage & 4 New Game Styles */
+/* 6-in-1 Capybara Arcade v11 — Luxury Storybook UI, Ludo 3D Dice, Gourmet 3D Memory Cards, Zen Gomoku & Suika */
 
 .arcade-grid {
   display: grid;
@@ -69,19 +69,19 @@
 }
 
 .game-shell.ludo-active {
-  background: radial-gradient(circle at 50% 30%, #fff4dc 0%, #ebd2a4 65%, #cba26b 100%);
+  background: radial-gradient(circle at 50% 25%, #fff6e3 0%, #ead1a6 58%, #bc8a55 100%);
 }
 
-.game-shell.battleship-active {
-  background: radial-gradient(circle at 50% 25%, #2b9eb3 0%, #166078 60%, #0d3a4d 100%);
+.game-shell.memory-active {
+  background: radial-gradient(circle at 50% 22%, #6d2c1c 0%, #3d160d 62%, #200a05 100%);
 }
 
 .game-shell.gomoku-active {
-  background: radial-gradient(circle at 50% 30%, #f5e1be 0%, #d4ab75 68%, #9d6b3b 100%);
+  background: radial-gradient(circle at 50% 28%, #f7e4c1 0%, #cfa166 64%, #8d5b2b 100%);
 }
 
 .game-shell.suika-active {
-  background: radial-gradient(circle at 50% 20%, #fff2d6 0%, #f9cb86 58%, #de934a 100%);
+  background: radial-gradient(circle at 50% 20%, #fff3d8 0%, #f7c57c 58%, #d78a3e 100%);
 }
 
 .arcade-stage {
@@ -99,7 +99,7 @@
   overflow: hidden;
 }
 
-/* Shared Arcade Top Bar (Scores / Turns) & Bottom Controls */
+/* Shared Arcade Top Bar & Bottom Controls */
 .arc-header {
   display: flex;
   align-items: center;
@@ -110,28 +110,28 @@
 
 .arc-seat {
   flex: 1;
-  background: linear-gradient(180deg, #fffdf8 0%, #f5e0ba 100%);
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.96) 0%, rgba(245, 224, 186, 0.96) 100%);
   border: 2.5px solid var(--wood-border);
-  border-radius: 15px;
+  border-radius: 16px;
   padding: 4px 8px 4px 5px;
   display: flex;
   align-items: center;
   gap: 6px;
-  box-shadow: 0 3px 0 #4a2511;
-  transition: transform 0.14s ease, box-shadow 0.14s ease;
+  box-shadow: 0 3px 0 #4a2511, 0 5px 12px rgba(0, 0, 0, 0.16);
+  transition: transform 0.2s cubic-bezier(0.22, 1.35, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
   min-width: 0;
 }
 
 .arc-seat.active {
-  background: linear-gradient(180deg, #fffef4 0%, #ffe082 100%);
+  background: linear-gradient(180deg, #fffef6 0%, #ffe082 100%);
   border-color: #ef6c00;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 0 #8d4200, 0 0 12px rgba(255, 202, 40, 0.85);
+  transform: translateY(-2px) scale(1.015);
+  box-shadow: 0 4px 0 #8d4200, 0 0 15px rgba(255, 202, 40, 0.9);
 }
 
 .arc-seat img {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: 2px solid var(--wood-border);
   background: #fff8e1;
@@ -142,6 +142,7 @@
 .arc-seat-info {
   min-width: 0;
   line-height: 1.15;
+  flex: 1;
 }
 
 .arc-seat-name {
@@ -161,15 +162,15 @@
 }
 
 .arc-status-pill {
-  background: rgba(58, 28, 10, 0.86);
+  background: linear-gradient(180deg, rgba(66, 32, 12, 0.9) 0%, rgba(44, 20, 7, 0.92) 100%);
   color: #fff8e1;
   border: 2px solid #ffca28;
   border-radius: 999px;
-  padding: 4px 12px;
+  padding: 4.5px 12px;
   font-size: 11.5px;
   font-weight: 900;
   text-align: center;
-  box-shadow: 0 2.5px 8px rgba(0,0,0,0.28);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   flex-shrink: 0;
   line-height: 1.25;
 }
@@ -189,9 +190,9 @@
   max-width: 100%;
   max-height: 100%;
   touch-action: none;
-  border-radius: 18px;
-  border: 3.5px solid var(--wood-border);
-  box-shadow: 0 7px 20px rgba(0, 0, 0, 0.32), 0 4px 0 var(--wood-border);
+  border-radius: 16px;
+  border: 3px solid var(--wood-border);
+  box-shadow: 0 7px 20px rgba(0, 0, 0, 0.3), 0 4px 0 var(--wood-border);
   background: #fff9ec;
 }
 
@@ -199,33 +200,47 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
 }
 
 .arc-btn {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   border: 2.5px solid var(--wood-border);
-  border-radius: 14px;
-  padding: 8px 8px;
-  font-size: 12px;
+  border-radius: 15px;
+  padding: 8.5px 6px;
+  font-size: 11.5px;
   font-weight: 900;
   color: #fff;
   cursor: pointer;
-  box-shadow: inset 0 2px 0 rgba(255,255,255,0.4), 0 3.5px 0 var(--wood-border);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,0.42), 0 3.5px 0 var(--wood-border);
   text-shadow: 0 1px 0 rgba(0,0,0,0.4);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
 .arc-btn:active { transform: translateY(2px); box-shadow: 0 1.5px 0 var(--wood-border); }
 .arc-btn:disabled { opacity: 0.52; cursor: not-allowed; }
-.arc-btn-sm { flex: 0 0 auto; padding: 8px 11px; }
+.arc-btn-sm { flex: 0 0 auto; padding: 8.5px 10px; }
 
-/* ================= Ludo Dice Dock ================= */
+.arc-btn.pulse-cta {
+  animation: arcCtaPulse 1.3s ease-in-out infinite;
+}
+@keyframes arcCtaPulse {
+  0%, 100% { box-shadow: inset 0 2px 0 rgba(255,255,255,0.45), 0 3.5px 0 var(--wood-border), 0 0 0 0 rgba(255, 202, 40, 0.7); }
+  50%      { box-shadow: inset 0 2px 0 rgba(255,255,255,0.55), 0 3.5px 0 var(--wood-border), 0 0 0 6px rgba(255, 202, 40, 0); }
+}
+
+/* ================= Ludo Luxury Wooden Frame & 3D Dice ================= */
 .ludo-seats-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -233,144 +248,384 @@
   flex-shrink: 0;
 }
 
-.ludo-seats-grid.four-p .arc-seat {
-  padding: 3px 6px 3px 4px;
+.ludo-seats-grid.four-p .arc-seat { padding: 3px 6px 3px 4px; }
+
+.ludo-goal-pips {
+  display: flex;
+  gap: 4px;
+  margin-top: 3px;
 }
 
+.ludo-goal-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--dot-col, #6d3b1e);
+  background: rgba(255, 255, 255, 0.75);
+  transition: transform 0.25s ease, background 0.25s ease;
+}
+.ludo-goal-dot.done {
+  background: var(--dot-col, #ff9800);
+  box-shadow: 0 0 6px var(--dot-col, #ff9800);
+  transform: scale(1.15);
+}
+
+.ludo-wooden-frame,
+.gmk-wooden-frame {
+  padding: 6px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, #c68642 0%, #8d5524 52%, #5c3114 100%);
+  border: 2.5px solid #4a2511;
+  box-shadow: 0 10px 26px rgba(42, 18, 5, 0.42), inset 0 2px 1px rgba(255, 236, 198, 0.55);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.ludo-canvas,
+.gmk-canvas {
+  border-radius: 15px;
+  border: 2px solid rgba(74, 37, 17, 0.75);
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.16);
+}
+
+/* Center-stage 3D Tumbling Dice Overlay for Ludo */
+.ludo-dice-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(35, 16, 6, 0.34) 0%, rgba(35, 16, 6, 0) 68%);
+  pointer-events: none;
+}
+.ludo-dice-overlay.hidden { display: none; }
+
+.ludo-dice-scene {
+  width: 82px;
+  height: 82px;
+  perspective: 520px;
+  filter: drop-shadow(0 14px 18px rgba(32, 12, 4, 0.5));
+}
+
+.ludo-cube.rolling {
+  animation: ludoSpinDice 0.36s linear infinite;
+}
+@keyframes ludoSpinDice {
+  0%   { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1.16); }
+  50%  { transform: rotateX(190deg) rotateY(220deg) rotateZ(105deg) scale(1.3); }
+  100% { transform: rotateX(360deg) rotateY(360deg) rotateZ(360deg) scale(1.16); }
+}
+
+.ludo-dice-pop {
+  margin-top: 14px;
+  font-size: 28px;
+  font-weight: 900;
+  color: #ffeb3b;
+  text-shadow: 0 3px 0 #4a210a, 0 0 16px rgba(255, 202, 40, 0.9);
+  opacity: 0;
+  transform: scale(0.5);
+  transition: all 0.24s cubic-bezier(0.22, 1.48, 0.36, 1);
+}
+.ludo-dice-pop.show {
+  opacity: 1;
+  transform: scale(1.12);
+}
+
+/* Tactile Mini Pip Die in Footer */
 .ludo-dice-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  background: linear-gradient(180deg, #ffffff 0%, #ffe8c2 100%);
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #ffffff 0%, #f6e2be 100%);
   border: 2.5px solid var(--wood-border);
-  box-shadow: 0 3px 0 var(--wood-border);
-  font-size: 20px;
-  font-weight: 900;
-  color: #d84315;
+  box-shadow: inset 0 2px 0 #fff, 0 3.5px 0 var(--wood-border);
+  cursor: pointer;
   flex-shrink: 0;
 }
-
-.ludo-dice-badge.rolling {
-  animation: ludoDiceShake 0.16s infinite alternate;
-}
-
+.ludo-dice-badge.rolling { animation: ludoDiceShake 0.14s infinite alternate; }
 @keyframes ludoDiceShake {
-  0%   { transform: rotate(-12deg) scale(1.06); }
-  100% { transform: rotate(12deg) scale(0.95); }
+  0%   { transform: rotate(-14deg) scale(1.08); }
+  100% { transform: rotate(14deg) scale(0.95); }
 }
 
-/* ================= Hot-Spring Battleship ================= */
-.bs-fleet-bar {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.bs-ship-pill {
-  background: rgba(255, 253, 245, 0.92);
-  border: 2px solid var(--wood-border);
-  border-radius: 999px;
-  padding: 2px 7px;
-  font-size: 10px;
-  font-weight: 900;
-  color: var(--text-dark);
-  cursor: pointer;
-}
-
-.bs-ship-pill.selected {
-  background: #ffe082;
-  border-color: #ef6c00;
-  box-shadow: 0 0 0 2px rgba(255, 202, 40, 0.85);
-}
-
-.bs-ship-pill.sunk {
-  background: #cfd8dc;
-  color: #607d8b;
-  text-decoration: line-through;
-  opacity: 0.72;
-}
-
-.bs-grid-frame {
-  background: linear-gradient(180deg, #b8804a 0%, #8b562a 100%);
-  border: 3.5px solid #4a2511;
-  border-radius: 20px;
-  padding: 8px;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4), inset 0 2px 0 rgba(255, 232, 195, 0.45);
-  width: min(100%, 364px);
-  aspect-ratio: 1 / 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.bs-grid {
-  flex: 1;
+.ludo-mini-pips {
+  width: 28px;
+  height: 28px;
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  grid-template-rows: repeat(8, 1fr);
-  gap: 3px;
-  background: #0d5c75;
-  padding: 4px;
-  border-radius: 13px;
-  border: 2px solid #093c4d;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  place-items: center;
+}
+.ludo-pip { width: 6px; height: 6px; border-radius: 50%; opacity: 0; }
+.ludo-pip.on { opacity: 1; background: #4a2511; }
+.ludo-pip.on.red { background: #e53935; width: 7.5px; height: 7.5px; }
+
+/* ================= CN-VN Gourmet Memory Match (中越美食翻翻乐) ================= */
+.mem-fx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 95;
+  overflow: hidden;
 }
 
-.bs-cell {
+.mem-spark {
+  position: fixed;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 0 8px #ffca28;
+}
+
+.mem-seat .mem-bento-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 2px;
+  min-height: 15px;
+}
+.mem-bento-ico { font-size: 12.5px; line-height: 1; }
+.mem-bento-empty { font-size: 9.5px; font-weight: 800; color: #8d5a34; }
+
+.mem-table-wrap {
   position: relative;
-  border: none;
-  border-radius: 7px;
-  background: linear-gradient(180deg, #64d2e8 0%, #2ca3be 100%);
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), 0 1.5px 0 rgba(0, 50, 70, 0.45);
-  cursor: pointer;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border-radius: 22px;
+  border: 3.5px solid #a86b32;
+  background-color: #421c0e;
+  background-size: cover;
+  background-position: center;
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.45), 0 8px 22px rgba(0, 0, 0, 0.45), 0 4px 0 #3a1709;
+  padding: 9px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
-  font-weight: 900;
+  overflow: hidden;
+}
+
+.mem-banner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -40%) scale(0.5);
+  z-index: 30;
+  background: linear-gradient(180deg, rgba(64, 24, 10, 0.96) 0%, rgba(36, 12, 5, 0.96) 100%);
+  border: 2.5px solid #ffd54f;
+  border-radius: 18px;
+  padding: 8px 16px;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 20px rgba(255, 202, 40, 0.65);
+  pointer-events: none;
+  opacity: 0;
+  white-space: nowrap;
+}
+.mem-banner.show { animation: memBannerPop 1.35s cubic-bezier(0.22, 1.38, 0.36, 1) forwards; }
+@keyframes memBannerPop {
+  0%   { opacity: 0; transform: translate(-50%, -25%) scale(0.45); }
+  18%  { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  78%  { opacity: 1; transform: translate(-50%, -54%) scale(1.0); }
+  100% { opacity: 0; transform: translate(-50%, -76%) scale(0.92); }
+}
+
+.mem-banner-main { font-size: 14px; font-weight: 900; color: #fff8e1; }
+.mem-banner-sub  { font-size: 11px; font-weight: 800; color: #ffd54f; margin-top: 2px; }
+.mem-streak-tag  {
+  background: #ff5722;
   color: #fff;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  margin-right: 4px;
+}
+
+.mem-grid {
+  width: 100%;
+  height: 100%;
+  max-width: 392px;
+  max-height: 496px;
+  display: grid;
+  gap: 7px;
+  perspective: 1000px;
+}
+
+.mem-grid.grid-4x4 {
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+}
+
+.mem-grid.grid-4x6 {
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  gap: 5.5px;
+}
+
+.mem-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
   padding: 0;
-  transition: transform 0.1s ease;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  perspective: 900px;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.bs-cell:active { transform: scale(0.92); }
-.bs-cell.has-ship {
-  background: linear-gradient(180deg, #ffca62 0%, #ef8a22 100%);
-  box-shadow: inset 0 2px 0 rgba(255,255,255,0.5), 0 1.5px 0 #7b3e06;
+.mem-card.deal-in {
+  animation: memDealIn 0.44s cubic-bezier(0.22, 1.32, 0.36, 1) backwards;
+  animation-delay: var(--deal-delay, 0ms);
 }
-.bs-cell.miss {
-  background: linear-gradient(180deg, #9adbe8 0%, #579eb0 100%);
-  opacity: 0.85;
-}
-.bs-cell.hit {
-  background: linear-gradient(180deg, #ff8a65 0%, #d84315 100%);
-  box-shadow: inset 0 2px 0 rgba(255,255,255,0.4), 0 0 8px rgba(255, 87, 34, 0.8);
-}
-.bs-cell.sunk {
-  background: linear-gradient(180deg, #8d4b2d 0%, #4e2212 100%);
-  box-shadow: inset 0 0 0 1.5px #ffca28;
-}
-.bs-cell.sonar-lit {
-  box-shadow: inset 0 0 0 2.5px #ffeb3b, 0 0 8px rgba(255, 235, 59, 0.9);
+@keyframes memDealIn {
+  0%   { opacity: 0; transform: translateY(-26px) scale(0.55) rotate(-8deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
 }
 
-.bs-cover {
+.mem-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.52s cubic-bezier(0.22, 1.24, 0.36, 1);
+  border-radius: 13px;
+}
+
+.mem-card.flipped .mem-card-inner,
+.mem-card.matched .mem-card-inner {
+  transform: rotateY(180deg);
+}
+
+.mem-card:active:not(.flipped):not(.matched) .mem-card-inner {
+  transform: scale(0.94);
+}
+
+.mem-card.mismatch .mem-card-inner {
+  animation: memMismatchShake 0.42s ease;
+}
+@keyframes memMismatchShake {
+  0%, 100% { transform: rotateY(180deg) translateX(0); }
+  25%      { transform: rotateY(180deg) translateX(-6px) rotate(-3deg); }
+  50%      { transform: rotateY(180deg) translateX(6px) rotate(3deg); }
+  75%      { transform: rotateY(180deg) translateX(-4px) rotate(-2deg); }
+}
+
+.mem-card.matched .mem-card-inner {
+  animation: memMatchCelebrate 0.5s cubic-bezier(0.22, 1.45, 0.36, 1);
+}
+@keyframes memMatchCelebrate {
+  0%   { transform: rotateY(180deg) scale(1); }
+  45%  { transform: rotateY(180deg) scale(1.12); }
+  100% { transform: rotateY(180deg) scale(0.96); }
+}
+
+.mem-face {
   position: absolute;
   inset: 0;
-  z-index: 20;
-  background: rgba(15, 55, 72, 0.94);
-  border-radius: 18px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 13px;
+  overflow: hidden;
+  border: 2.5px solid #f7d288;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.mem-back {
+  background: linear-gradient(155deg, #9d1e1e 0%, #5e0d0d 100%);
+}
+.mem-back img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mem-back-shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(125deg, rgba(255,255,255,0) 30%, rgba(255, 232, 160, 0.22) 50%, rgba(255,255,255,0) 70%);
+  pointer-events: none;
+}
+
+.mem-card.hint-glow .mem-back {
+  border-color: #ffeb3b;
+  box-shadow: 0 0 0 3px #ffeb3b, 0 0 18px rgba(255, 235, 59, 0.95);
+  animation: memHintPulse 0.6s ease-in-out infinite alternate;
+}
+@keyframes memHintPulse {
+  from { transform: scale(1); }
+  to   { transform: scale(1.06); }
+}
+
+.mem-front {
+  transform: rotateY(180deg);
+  background: linear-gradient(180deg, #fffdf7 0%, #fde9c9 100%);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 18px;
-  text-align: center;
+}
+.mem-front img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mem-dish-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, rgba(42, 16, 6, 0) 0%, rgba(42, 16, 6, 0.86) 45%, rgba(30, 11, 4, 0.94) 100%);
   color: #fff8e1;
+  font-size: 9.5px;
+  font-weight: 900;
+  text-align: center;
+  padding: 8px 2px 3px;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.mem-grid.grid-4x6 .mem-dish-label {
+  font-size: 8.5px;
+  padding: 5px 1px 2px;
+}
+
+.mem-card.matched.own-p0 .mem-front {
+  border-color: #ff9800;
+  box-shadow: 0 0 0 2px #ff9800, 0 0 12px rgba(255, 152, 0, 0.72);
+  opacity: 0.92;
+}
+.mem-card.matched.own-p1 .mem-front {
+  border-color: #ec407a;
+  box-shadow: 0 0 0 2px #ec407a, 0 0 12px rgba(236, 64, 122, 0.72);
+  opacity: 0.92;
+}
+
+/* ================= Gomoku Zen Score Pill ================= */
+.gmk-score-pill {
+  background: linear-gradient(180deg, #5d2e14 0%, #3a1a08 100%);
+  color: #ffd54f;
+  border: 2.5px solid #ffca28;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 13px;
+  font-weight: 900;
+  box-shadow: 0 3px 0 #2a1004;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* ================= Suika Merge Battle ================= */
@@ -386,7 +641,7 @@
   flex: 1;
   background: linear-gradient(180deg, #fffdf8 0%, #fae3b8 100%);
   border: 2.5px solid var(--wood-border);
-  border-radius: 14px;
+  border-radius: 15px;
   padding: 4px 8px;
   box-shadow: 0 3px 0 var(--wood-border);
   display: flex;
@@ -418,17 +673,34 @@
   flex-shrink: 0;
 }
 
-.suika-next-strip {
+.suika-next-strip.suika-evo-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  background: rgba(255, 250, 238, 0.92);
+  gap: 2px;
+  background: linear-gradient(180deg, rgba(255, 252, 244, 0.94) 0%, rgba(250, 232, 198, 0.94) 100%);
   border: 2px solid var(--wood-border);
-  border-radius: 12px;
-  padding: 3px 10px;
-  font-size: 11px;
-  font-weight: 900;
-  color: var(--text-dark);
+  border-radius: 13px;
+  padding: 3px 7px;
   flex-shrink: 0;
+  box-shadow: 0 2px 0 rgba(74, 37, 17, 0.25);
+}
+
+.suika-evo-ico {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  opacity: 0.42;
+  filter: grayscale(0.5);
+  transition: transform 0.25s ease, opacity 0.25s ease, filter 0.25s ease;
+}
+.suika-evo-ico.unlocked {
+  opacity: 1;
+  filter: none;
+  transform: scale(1.1);
+}
+.suika-evo-arr {
+  font-size: 10px;
+  font-weight: 900;
+  color: #9e6b43;
 }

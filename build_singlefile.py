@@ -5,7 +5,7 @@ import os
 import re
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-OUT_HTML = os.path.join(ROOT, "dist", "capybara_arcade_v10_singlefile.html")
+OUT_HTML = os.path.join(ROOT, "dist", "capybara_arcade_v11_singlefile.html")
 os.makedirs(os.path.dirname(OUT_HTML), exist_ok=True)
 
 
@@ -64,7 +64,7 @@ def main():
         "js/monopoly/engine.js",
         "js/uno/uno.js",
         "js/games/ludo.js",
-        "js/games/battleship.js",
+        "js/games/memory.js",
         "js/games/gomoku.js",
         "js/games/suika.js",
         "js/main.js",

@@ -1,4 +1,5 @@
-// Capybara Gomoku (水豚五子棋 • Cờ Caro Capybara) — 15x15 Kaya Wood Board, Figurine Stones, Smart AI, Online 2P
+// Capybara Gomoku (水豚五子棋 • Cờ Caro Capybara v11)
+// Zen Luxury Kaya Wood Goban, Elastic Stone Drop-In Bounce, Wood Ripple Rings, Drifting Sakura Petals & Flowing Victory Beam
 import { t, tShort } from "../i18n.js";
 import { sound } from "../audio.js";
 import { net } from "../network.js";
@@ -13,16 +14,22 @@ export function createGomokuEngine(ui) {
   const state = {
     active: false,
     vsAi: false,
-    board: [],       // 15x15: -1 empty, 0 Lulu, 1 Lumei
-    history: [],     // [{ r, c, player }]
-    firstPlayer: 0,  // Swaps each rematch for fairness
+    board: [],
+    history: [],     // [{ r, c, player, born }]
+    firstPlayer: 0,
     turn: 0,
     winnerId: null,
-    winLine: [],     // [[r,c], ...]
+    winLine: [],
+    winBorn: 0,
     seriesScore: [0, 0],
     precisionMode: false,
-    previewCell: null, // { r, c } when precisionMode is on
+    previewCell: null,
     statusText: "",
+
+    // High-Craft Canvas FX
+    ripples: [],     // [{ r, c, color, born }]
+    petals: [],      // ambient drifting sakura petals
+    winSparks: [],   // celebratory sparkles
 
     canvas: null,
     ctx: null,
@@ -38,13 +45,28 @@ export function createGomokuEngine(ui) {
     if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = null; }
   }
 
+  function initPetals() {
+    state.petals = Array.from({ length: 7 }, (_, i) => ({
+      x: Math.random() * 380,
+      y: Math.random() * 380,
+      vx: 0.16 + Math.random() * 0.22,
+      vy: 0.22 + Math.random() * 0.24,
+      rot: Math.random() * Math.PI * 2,
+      vRot: (Math.random() - 0.5) * 0.025,
+      size: 3.5 + (i % 3) * 1.4,
+    }));
+  }
+
   function resetBoard(keepScores = true) {
     state.board = Array.from({ length: GMK_N }, () => Array(GMK_N).fill(-1));
     state.history = [];
     state.turn = state.firstPlayer;
     state.winnerId = null;
     state.winLine = [];
+    state.winBorn = 0;
     state.previewCell = null;
+    state.ripples = [];
+    state.winSparks = [];
     if (!keepScores) state.seriesScore = [0, 0];
     updateStatusLabel();
   }
@@ -98,6 +120,27 @@ export function createGomokuEngine(ui) {
     return null;
   }
 
+  function spawnVictoryConfetti(cells) {
+    const now = performance.now();
+    cells.forEach(([r, c]) => {
+      const cx = state.padPx + c * state.stepPx;
+      const cy = state.padPx + r * state.stepPx;
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + Math.random() * 0.4;
+        const spd = 1.1 + Math.random() * 2.4;
+        state.winSparks.push({
+          x: cx, y: cy,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 0.6,
+          col: i % 2 === 0 ? "#ffca28" : "#ff80ab",
+          r: 2.5 + Math.random() * 2.5,
+          born: now,
+          life: 950 + Math.random() * 350,
+        });
+      }
+    });
+  }
+
   function placeStone(r, c, fromRemote = false, isAiMove = false) {
     if (!state.active || state.winnerId !== null) return;
     if (r < 0 || r >= GMK_N || c < 0 || c >= GMK_N) return;
@@ -107,9 +150,11 @@ export function createGomokuEngine(ui) {
       return;
     }
 
+    const now = performance.now();
     const pid = state.turn;
     state.board[r][c] = pid;
-    state.history.push({ r, c, player: pid });
+    state.history.push({ r, c, player: pid, born: now });
+    state.ripples.push({ r, c, color: pid === state.firstPlayer ? "#ffca28" : "#f06292", born: now });
     state.previewCell = null;
     sound.playStone();
 
@@ -117,12 +162,14 @@ export function createGomokuEngine(ui) {
     if (win) {
       state.winnerId = pid;
       state.winLine = win;
+      state.winBorn = now;
       state.seriesScore[pid] = (state.seriesScore[pid] || 0) + 1;
+      spawnVictoryConfetti(win);
       updateStatusLabel();
       sound.playWin();
       updateUI();
       if (!fromRemote) net.send({ gameType: "gomoku", eventType: "GMK_MOVE", r, c, player: pid });
-      setTimeout(() => { if (state.active) showWinModal(pid); }, 650);
+      setTimeout(() => { if (state.active) showWinModal(pid); }, 900);
       return;
     }
 
@@ -141,7 +188,7 @@ export function createGomokuEngine(ui) {
     if (!fromRemote) net.send({ gameType: "gomoku", eventType: "GMK_MOVE", r, c, player: pid });
 
     if (state.vsAi && state.turn === 1 && state.winnerId === null) {
-      state.aiTimer = setTimeout(playAiMove, 420);
+      state.aiTimer = setTimeout(playAiMove, 460);
     }
   }
 
@@ -150,7 +197,6 @@ export function createGomokuEngine(ui) {
     if (state.aiTimer) { clearTimeout(state.aiTimer); state.aiTimer = null; }
 
     if (state.vsAi && !fromRemote) {
-      // Undo AI reply + player move
       const popCount = state.turn === 0 && state.history.length >= 2 ? 2 : 1;
       for (let i = 0; i < popCount; i++) {
         const last = state.history.pop();
@@ -180,7 +226,6 @@ export function createGomokuEngine(ui) {
     }
   }
 
-  // Heuristic Gomoku AI (Evaluates open/blocked 2/3/4/5 patterns across 4 directions)
   function evalPoint(r, c, pid) {
     const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
     let total = 0;
@@ -195,9 +240,7 @@ export function createGomokuEngine(ui) {
           nr += dr * sign;
           nc += dc * sign;
         }
-        if (nr >= 0 && nr < GMK_N && nc >= 0 && nc < GMK_N && state.board[nr][nc] === -1) {
-          openEnds += 1;
-        }
+        if (nr >= 0 && nr < GMK_N && nc >= 0 && nc < GMK_N && state.board[nr][nc] === -1) openEnds += 1;
       }
       if (cnt >= 5) total += 1000000;
       else if (cnt === 4) total += openEnds === 2 ? 90000 : openEnds === 1 ? 14000 : 0;
@@ -219,26 +262,21 @@ export function createGomokuEngine(ui) {
     for (let r = 0; r < GMK_N; r++) {
       for (let c = 0; c < GMK_N; c++) {
         if (state.board[r][c] !== -1) continue;
-        // Consider cells within distance 2 of any placed stone
         let near = false;
         for (let dr = -2; dr <= 2 && !near; dr++) {
           for (let dc = -2; dc <= 2 && !near; dc++) {
             const rr = r + dr;
             const cc = c + dc;
-            if (rr >= 0 && rr < GMK_N && cc >= 0 && cc < GMK_N && state.board[rr][cc] !== -1) {
-              near = true;
-            }
+            if (rr >= 0 && rr < GMK_N && cc >= 0 && cc < GMK_N && state.board[rr][cc] !== -1) near = true;
           }
         }
         if (!near) continue;
         const atk = evalPoint(r, c, 1);
         const def = evalPoint(r, c, 0);
         const centerBonus = 14 - (Math.abs(r - 7) + Math.abs(c - 7));
-        const score = atk * 1.08 + def * 0.96 + centerBonus + Math.random() * 4;
-        candidates.push({ r, c, score });
+        candidates.push({ r, c, score: atk * 1.08 + def * 0.96 + centerBonus + Math.random() * 4 });
       }
     }
-
     candidates.sort((a, b) => b.score - a.score);
     const pick = candidates[0] || { r: 7, c: 7 };
     placeStone(pick.r, pick.c, false, true);
@@ -286,7 +324,7 @@ export function createGomokuEngine(ui) {
       winnerId: state.winnerId,
       winLine: state.winLine,
       seriesScore: [...state.seriesScore],
-      history: state.history,
+      history: state.history.map(({ r, c, player }) => ({ r, c, player })),
     });
   }
 
@@ -294,10 +332,12 @@ export function createGomokuEngine(ui) {
     const stage = document.getElementById("arcade-stage");
     if (!stage) return;
     stage.innerHTML = `
-      <div id="gmk-header" class="arc-header"></div>
+      <div id="gmk-header" class="arc-header gmk-header"></div>
       <div id="gmk-status" class="arc-status-pill"></div>
       <div id="gmk-board-wrap" class="arc-board-wrap">
-        <canvas id="gmk-canvas" class="arc-canvas"></canvas>
+        <div class="gmk-wooden-frame">
+          <canvas id="gmk-canvas" class="arc-canvas gmk-canvas"></canvas>
+        </div>
       </div>
       <div class="arc-footer">
         <button id="gmk-undo" class="arc-btn m-btn-gold">🙏 悔棋</button>
@@ -338,12 +378,12 @@ export function createGomokuEngine(ui) {
     const wrap = document.getElementById("gmk-board-wrap");
     if (!wrap || !state.canvas) return;
     const rect = wrap.getBoundingClientRect();
-    const maxW = Math.min(rect.width - 8, (window.innerWidth || 412) - 28);
-    const maxH = rect.height - 8;
-    const size = Math.max(220, Math.floor(Math.min(maxW, maxH, 420)));
+    const maxW = Math.min(rect.width - 18, (window.innerWidth || 412) - 34);
+    const maxH = rect.height - 18;
+    const size = Math.max(220, Math.floor(Math.min(maxW, maxH, 412)));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     state.boardPx = size;
-    state.padPx = Math.round(size * 0.055);
+    state.padPx = Math.round(size * 0.056);
     state.stepPx = (size - state.padPx * 2) / (GMK_N - 1);
     state.canvas.style.width = `${size}px`;
     state.canvas.style.height = `${size}px`;
@@ -390,14 +430,15 @@ export function createGomokuEngine(ui) {
         <div class="arc-seat${state.turn === 0 && state.winnerId === null ? " active" : ""}">
           <img src="${getSkinSrc(0)}" alt="Lulu" />
           <div class="arc-seat-info">
-            <div class="arc-seat-name">🧡 ${tShort("噜噜", "Lulu")} (${state.seriesScore[0]})</div>
+            <div class="arc-seat-name">🧡 ${tShort("噜噜", "Lulu")}</div>
             <div class="arc-seat-sub">${p0Mark}</div>
           </div>
         </div>
+        <div class="gmk-score-pill">${state.seriesScore[0]} : ${state.seriesScore[1]}</div>
         <div class="arc-seat${state.turn === 1 && state.winnerId === null ? " active" : ""}">
           <img src="${getSkinSrc(1)}" alt="Lumei" />
           <div class="arc-seat-info">
-            <div class="arc-seat-name">💖 ${playerLabel(1)} (${state.seriesScore[1]})</div>
+            <div class="arc-seat-name">💖 ${playerLabel(1)}</div>
             <div class="arc-seat-sub">${p1Mark}</div>
           </div>
         </div>
@@ -406,7 +447,7 @@ export function createGomokuEngine(ui) {
 
     if (statusEl) statusEl.textContent = state.statusText;
     if (precBtn) {
-      precBtn.textContent = state.precisionMode ? t("🎯 防误触:开", "🎯 Xác nhận:Bật") : t("🎯 防误触:关", "🎯 Xác nhận:Tắt");
+      precBtn.textContent = state.precisionMode ? tShort("🎯 防误触:开", "🎯 Xác nhận:Bật") : tShort("🎯 防误触:关", "🎯 Xác nhận:Tắt");
     }
     if (confirmBtn) {
       confirmBtn.style.display = state.precisionMode && state.previewCell ? "inline-flex" : "none";
@@ -416,55 +457,84 @@ export function createGomokuEngine(ui) {
     }
   }
 
-  function drawStone(ctx, x, y, r, pid, isLast) {
+  function drawStone(ctx, x, y, r, pid, isLast, bornMs, now, ghostAlpha = 1) {
     const isBlack = pid === state.firstPlayer;
+    // Elastic drop-in bounce over 240ms!
+    let scale = 1;
+    let liftY = 0;
+    if (bornMs && now - bornMs < 240) {
+      const p = (now - bornMs) / 240;
+      if (p < 0.45) {
+        const k = p / 0.45;
+        scale = 1.42 - 0.5 * k;
+        liftY = (1 - k) * 9;
+      } else {
+        const k = (p - 0.45) / 0.55;
+        scale = 0.92 + 0.08 * Math.sin(k * Math.PI * 0.5) + Math.sin(k * Math.PI) * 0.08;
+      }
+    }
 
-    // Drop shadow
+    ctx.save();
+    ctx.globalAlpha = ghostAlpha;
+
+    // Ground drop shadow
     ctx.beginPath();
-    ctx.arc(x + 1.5, y + 2.2, r, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(42, 20, 6, 0.36)";
+    ctx.arc(x + 1.8, y + 2.5 + liftY * 0.2, r * (scale > 1 ? 0.92 : 1), 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(42, 20, 6, 0.34)";
     ctx.fill();
 
-    // Sculpted 3D glossy stone base
-    const grad = ctx.createRadialGradient(x - r * 0.32, y - r * 0.35, r * 0.12, x, y, r);
+    ctx.translate(x, y - liftY);
+    ctx.scale(scale, scale);
+
+    // Sculpted 3D jade/obsidian glossy stone
+    const grad = ctx.createRadialGradient(-r * 0.32, -r * 0.35, r * 0.1, 0, 0, r);
     if (isBlack) {
-      grad.addColorStop(0, "#6d4c3d");
-      grad.addColorStop(0.55, "#331e14");
-      grad.addColorStop(1, "#170c07");
+      grad.addColorStop(0, "#755242");
+      grad.addColorStop(0.5, "#331e14");
+      grad.addColorStop(1, "#140a05");
     } else {
       grad.addColorStop(0, "#ffffff");
-      grad.addColorStop(0.7, "#fff4e6");
-      grad.addColorStop(1, "#e2c4a8");
+      grad.addColorStop(0.7, "#fff5e8");
+      grad.addColorStop(1, "#dfbfa0");
     }
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fillStyle = grad;
     ctx.fill();
     ctx.lineWidth = 1.6;
     ctx.strokeStyle = isBlack ? "#ffca28" : "#ec407a";
     ctx.stroke();
 
-    // Capybara avatar clipped neatly inside the stone!
+    // Specular glaze dot
+    ctx.beginPath();
+    ctx.arc(-r * 0.32, -r * 0.34, r * 0.22, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+    ctx.fill();
+
+    // Capybara avatar clipped neatly inside
     const sprite = getSkinSprite(pid);
     if (sprite && sprite.complete && sprite.naturalWidth > 0) {
       ctx.save();
       ctx.beginPath();
-      ctx.arc(x, y, r * 0.78, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
       ctx.clip();
       const sw = sprite.naturalWidth;
       const sh = sprite.naturalHeight;
-      ctx.drawImage(sprite, sw * 0.14, sh * 0.04, sw * 0.72, sh * 0.62, x - r * 0.82, y - r * 0.82, r * 1.64, r * 1.64);
+      ctx.drawImage(sprite, sw * 0.14, sh * 0.04, sw * 0.72, sh * 0.62, -r * 0.82, -r * 0.82, r * 1.64, r * 1.64);
       ctx.restore();
     }
 
-    // Last-move pulsing indicator
+    // Last-move breathing amber halo
     if (isLast) {
+      const pulse = 0.5 + 0.5 * Math.sin(now * 0.008);
       ctx.beginPath();
-      ctx.arc(x, y, r + 2.2, 0, Math.PI * 2);
-      ctx.strokeStyle = "#ff3d00";
+      ctx.arc(0, 0, r + 1.8 + pulse * 2.2, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 61, 0, ${0.65 + pulse * 0.35})`;
       ctx.lineWidth = 2.2;
       ctx.stroke();
     }
+
+    ctx.restore();
   }
 
   function drawBoard(now) {
@@ -474,11 +544,11 @@ export function createGomokuEngine(ui) {
     const P = state.padPx;
     const D = state.stepPx;
 
-    // 1. Colab Golden Kaya/Hinoki Wood Texture
+    // 1. Colab Heirloom Golden Kaya Wood Texture
     const bg = getArcadeImg("bg_gomoku");
     if (bg && bg.complete && bg.naturalWidth > 0) {
       ctx.drawImage(bg, 0, 0, S, S);
-      ctx.fillStyle = "rgba(246, 212, 152, 0.22)";
+      ctx.fillStyle = "rgba(248, 218, 162, 0.14)";
       ctx.fillRect(0, 0, S, S);
     } else {
       const grad = ctx.createLinearGradient(0, 0, S, S);
@@ -488,8 +558,15 @@ export function createGomokuEngine(ui) {
       ctx.fillRect(0, 0, S, S);
     }
 
-    // 2. Crisp 15x15 Grid Lines
-    ctx.strokeStyle = "rgba(74, 37, 17, 0.78)";
+    // Subtle warm sunlit bevel inset
+    const vig = ctx.createRadialGradient(S * 0.45, S * 0.4, S * 0.2, S * 0.5, S * 0.5, S * 0.74);
+    vig.addColorStop(0, "rgba(255, 250, 230, 0.08)");
+    vig.addColorStop(1, "rgba(92, 48, 16, 0.18)");
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, S, S);
+
+    // 2. Hand-Inked 15x15 Grid Lines
+    ctx.strokeStyle = "rgba(68, 32, 12, 0.8)";
     ctx.lineWidth = 1.05;
     for (let i = 0; i < GMK_N; i++) {
       const pos = P + i * D;
@@ -497,70 +574,130 @@ export function createGomokuEngine(ui) {
       ctx.moveTo(P, pos);
       ctx.lineTo(S - P, pos);
       ctx.stroke();
-
       ctx.beginPath();
       ctx.moveTo(pos, P);
       ctx.lineTo(pos, S - P);
       ctx.stroke();
     }
 
-    // Outer double border
-    ctx.strokeStyle = "rgba(74, 37, 17, 0.92)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(P - 3, P - 3, S - P * 2 + 6, S - P * 2 + 6);
+    ctx.strokeStyle = "rgba(68, 32, 12, 0.94)";
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(P - 3.5, P - 3.5, S - P * 2 + 7, S - P * 2 + 7);
 
-    // 5 Star points
-    ctx.fillStyle = "#4a2511";
+    // Polished brass/ink star points
     GMK_STARS.forEach(([sr, sc]) => {
       ctx.beginPath();
-      ctx.arc(P + sc * D, P + sr * D, 3.2, 0, Math.PI * 2);
+      ctx.arc(P + sc * D, P + sr * D, 3.4, 0, Math.PI * 2);
+      ctx.fillStyle = "#3e1d0b";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(P + sc * D - 0.8, P + sr * D - 0.8, 1.1, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255, 232, 180, 0.55)";
       ctx.fill();
     });
 
-    // 3. Stones
+    // 3. Concentric Zen Wood Ripples on Fresh Placements!
+    state.ripples = state.ripples.filter((rp) => now - rp.born < 620);
+    state.ripples.forEach((rp) => {
+      const p = (now - rp.born) / 620;
+      ctx.save();
+      ctx.globalAlpha = (1 - p) * 0.75;
+      ctx.strokeStyle = rp.color;
+      ctx.lineWidth = 2.6 * (1 - p);
+      ctx.beginPath();
+      ctx.arc(P + rp.c * D, P + rp.r * D, D * (0.45 + p * 1.35), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // 4. Placed Stones (lookup born timestamp for drop bounce!)
+    const bornMap = new Map();
+    state.history.forEach((h) => bornMap.set(`${h.r},${h.c}`, h.born || 0));
     const last = state.history[state.history.length - 1];
-    const stoneR = Math.max(7.5, D * 0.45);
+    const stoneR = Math.max(7.5, D * 0.455);
+
     for (let r = 0; r < GMK_N; r++) {
       for (let c = 0; c < GMK_N; c++) {
         const pid = state.board[r][c];
         if (pid === -1) continue;
         const isLast = last && last.r === r && last.c === c;
-        drawStone(ctx, P + c * D, P + r * D, stoneR, pid, isLast);
+        drawStone(ctx, P + c * D, P + r * D, stoneR, pid, isLast, bornMap.get(`${r},${c}`), now);
       }
     }
 
-    // 4. Precision Mode Crosshair Preview
+    // 5. Precision Mode Ghost Stone Preview
     if (state.previewCell && state.winnerId === null) {
       const px = P + state.previewCell.c * D;
       const py = P + state.previewCell.r * D;
       const pulse = 0.5 + 0.5 * Math.sin(now * 0.01);
+      drawStone(ctx, px, py, stoneR, state.turn, false, 0, now, 0.56);
       ctx.save();
       ctx.strokeStyle = "#d84315";
       ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(px, py, stoneR * (0.95 + pulse * 0.2), 0, Math.PI * 2);
+      ctx.arc(px, py, stoneR * (1.05 + pulse * 0.2), 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // 5. Golden 5-in-a-Row Victory Laser
+    // 6. Flowing Animated Golden 5-in-a-Row Victory Laser
     if (state.winLine.length >= 5) {
       const first = state.winLine[0];
       const end = state.winLine[state.winLine.length - 1];
-      const pulse = 0.65 + 0.35 * Math.sin(now * 0.012);
+      const grow = Math.min(1, (now - state.winBorn) / 480);
+      const sx = P + first[1] * D;
+      const sy = P + first[0] * D;
+      const ex = sx + (P + end[1] * D - sx) * grow;
+      const ey = sy + (P + end[0] * D - sy) * grow;
+      const pulse = 0.68 + 0.32 * Math.sin(now * 0.012);
       ctx.save();
       ctx.lineCap = "round";
+      ctx.shadowColor = "#ffca28";
+      ctx.shadowBlur = 16;
       ctx.strokeStyle = `rgba(255, 215, 0, ${pulse})`;
-      ctx.lineWidth = 9;
+      ctx.lineWidth = 10;
       ctx.beginPath();
-      ctx.moveTo(P + first[1] * D, P + first[0] * D);
-      ctx.lineTo(P + end[1] * D, P + end[0] * D);
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(ex, ey);
       ctx.stroke();
       ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.2;
       ctx.stroke();
       ctx.restore();
     }
+
+    // 7. Victory Confetti & Ambient Drifting Sakura Petals
+    state.winSparks = state.winSparks.filter((sp) => now - sp.born < sp.life);
+    state.winSparks.forEach((sp) => {
+      sp.x += sp.vx;
+      sp.y += sp.vy;
+      sp.vy += 0.06;
+      const alpha = Math.max(0, 1 - (now - sp.born) / sp.life);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = sp.col;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    state.petals.forEach((pt) => {
+      pt.x += pt.vx;
+      pt.y += pt.vy;
+      pt.rot += pt.vRot;
+      if (pt.x > S + 12) pt.x = -10;
+      if (pt.y > S + 12) pt.y = -10;
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(pt.rot);
+      ctx.globalAlpha = 0.34;
+      ctx.fillStyle = "#f48fb1";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, pt.size, pt.size * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
   }
 
   function startLoop() {
@@ -578,6 +715,7 @@ export function createGomokuEngine(ui) {
     state.active = true;
     state.vsAi = net.mode === "online" ? false : !!vsAi;
     state.firstPlayer = 0;
+    initPetals();
     resetBoard(false);
     mountDOM();
     sound.playBgm("arcade");
@@ -586,9 +724,7 @@ export function createGomokuEngine(ui) {
     if (net.mode === "online" && net.role === 0) sendSync("SYNC_FULL");
   }
 
-  function enterAsGuest() {
-    enter({ vsAi: false });
-  }
+  function enterAsGuest() { enter({ vsAi: false }); }
 
   function exit() {
     clearTimers();
@@ -614,22 +750,21 @@ export function createGomokuEngine(ui) {
         data.history.forEach((m) => {
           if (m.r >= 0 && m.r < GMK_N && m.c >= 0 && m.c < GMK_N) {
             state.board[m.r][m.c] = m.player;
-            state.history.push(m);
+            state.history.push({ ...m, born: 0 });
           }
         });
       }
       state.turn = typeof data.turn === "number" ? data.turn : state.firstPlayer;
       state.winnerId = typeof data.winnerId === "number" ? data.winnerId : null;
       state.winLine = Array.isArray(data.winLine) ? data.winLine : [];
+      state.winBorn = performance.now();
       updateStatusLabel();
       updateUI();
       if (data.extra?.toast) ui.showToast(data.extra.toast);
     }
   }
 
-  window.addEventListener("resize", () => {
-    if (state.active) resizeCanvas();
-  });
+  window.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
 
   return {
     state,

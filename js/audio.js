@@ -26,6 +26,8 @@ const SFX_PATHS = {
   boom:   "assets/audio/sfx_boom.mp3",
   stone:  "assets/audio/sfx_stone.mp3",
   pop:    "assets/audio/sfx_pop.mp3",
+  flip:   "assets/audio/sfx_flip.mp3",
+  match:  "assets/audio/sfx_match.mp3",
 };
 
 class SoundManager {
@@ -267,6 +269,21 @@ class SoundManager {
     const base = 380 + Math.min(9, tier) * 72;
     this.playTone(base, "sine", 0.11, 0, 0.13);
     this.playTone(base * 1.35, "triangle", 0.14, 0.045, 0.11);
+  }
+
+  playFlip() {
+    if (!this._playSample("flip", 0.92)) {
+      this.playTone(580, "triangle", 0.055, 0, 0.11);
+      this.playTone(860, "sine", 0.05, 0.025, 0.08);
+    }
+  }
+
+  playMatch(streak = 1) {
+    if (streak <= 1 && this._playSample("match", 0.92)) return;
+    const shift = Math.pow(1.06, Math.min(6, Math.max(0, streak - 1)));
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      this.playTone(f * shift, "sine", 0.18, i * 0.055, 0.12);
+    });
   }
 }
 

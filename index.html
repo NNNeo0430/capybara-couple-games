@@ -22,8 +22,8 @@
   <div id="app" class="game-shell">
     <!-- ==================== 联机与六合一游戏大厅 ==================== -->
     <section id="lobby-screen" class="lobby-screen">
-      <div class="lobby-title-badge">中越双语六合一游乐园 • Capybara Arcade v10</div>
-      <h1 class="lobby-main-title">水豚情侣游乐园<br/><small>Capybara 6-in-1 • Cờ Tỷ Phú • UNO • Cá Ngựa</small></h1>
+      <div class="lobby-title-badge">中越双语六合一游乐园 • Capybara Arcade v11</div>
+      <h1 class="lobby-main-title">水豚情侣游乐园<br/><small>Capybara 6-in-1 • 大富翁 • UNO • 飞行棋 • 美食翻翻乐</small></h1>
 
       <div class="lobby-heroes">
         <div class="hero-preview" onclick="app.openSkinModal(0)">
@@ -50,8 +50,8 @@
           <button id="opt-game-ludo" class="game-switch-btn" onclick="app.selectLobbyGame('ludo')">
             ✈️ 水豚飞行棋<br/><small>Cờ Cá Ngựa • 撞飞</small>
           </button>
-          <button id="opt-game-battleship" class="game-switch-btn" onclick="app.selectLobbyGame('battleship')">
-            🚢 温泉海战<br/><small>Bắn Tàu • 炸泳圈</small>
+          <button id="opt-game-memory" class="game-switch-btn" onclick="app.selectLobbyGame('memory')">
+            🍜 美食翻翻乐<br/><small>Ẩm Thực • 3D翻牌</small>
           </button>
           <button id="opt-game-gomoku" class="game-switch-btn" onclick="app.selectLobbyGame('gomoku')">
             ⚫⚪ 五子棋<br/><small>Cờ Caro • 头像棋子</small>
@@ -78,9 +78,16 @@
           </div>
         </div>
 
-        <div id="battleship-lobby-config" class="lobby-sub-config" style="display:none;">
-          <div class="lobby-label">2. 温泉海战规则 • Luật Bắn Tàu Suối Nước Nóng:</div>
-          <div class="lobby-mini-note">🛁 8×8 温泉池藏好 5 只水豚泳圈，轮流扔水球互炸（命中连炸！每局附赠 1 次 📡 声呐扫描）</div>
+        <div id="memory-lobby-config" class="lobby-sub-config" style="display:none;">
+          <div class="lobby-label">2. 美食翻翻乐设置 • Chế độ Lật Thẻ Ẩm Thực:</div>
+          <div class="mode-select-row">
+            <button id="opt-mem-4x4" class="map-opt selected" onclick="app.selectMemoryGrid('4x4')">🍜 4×4 经典夜市<br/><small>8对招牌美食</small></button>
+            <button id="opt-mem-4x6" class="map-opt" onclick="app.selectMemoryGrid('4x6')">🍲 4×6 满汉全席<br/><small>12对豪华盛宴</small></button>
+          </div>
+          <div class="mode-select-row">
+            <button id="opt-mem-pvp" class="map-opt selected" onclick="app.selectMemoryAi(false)">👥 情侣对战<br/><small>同屏 / 联机连击</small></button>
+            <button id="opt-mem-ai" class="map-opt" onclick="app.selectMemoryAi(true)">🤖 挑战大厨 AI<br/><small>单人记忆大作战</small></button>
+          </div>
         </div>
 
         <div id="gomoku-lobby-config" class="lobby-sub-config" style="display:none;">
@@ -141,7 +148,7 @@
         </div>
 
         <div id="room-status-box" class="room-status-box">
-          ✨ 六合一情侣游乐园：大富翁 + UNO + 飞行棋 + 温泉海战 + 五子棋 + 合成大水豚！零外链三线路联机，中越跨网秒连！
+          ✨ 六合一情侣游乐园：大富翁 + UNO + 飞行棋 + 中越美食翻翻乐 + 五子棋 + 合成大水豚！全套 3D 动效与零外链跨网联机！
         </div>
         <button id="btn-pwa-install" class="pwa-install-btn hidden" onclick="app.promptPwaInstall()">
           📲 添加到手机桌面 (当 App 全屏玩 • Thêm vào màn hình chính)
@@ -250,9 +257,12 @@
 
     <!-- ==================== 独立高颜值水豚 UNO 牌桌舞台 ==================== -->
     <section id="uno-stage" class="uno-stage hidden">
+      <div id="uno-fx-layer" class="uno-fx-layer"></div>
       <div id="uno-seats-row" class="uno-seats-row"></div>
 
-      <div class="uno-table-felt">
+      <div id="uno-table-felt" class="uno-table-felt">
+        <div id="uno-color-wave" class="uno-color-wave"></div>
+        <div id="uno-dir-ring" class="uno-dir-ring"></div>
         <div id="uno-table-burst" class="uno-table-burst"></div>
         <div id="uno-status-line" class="uno-status-line"></div>
 
@@ -261,7 +271,11 @@
             <div class="uno-back-oval">UNO</div>
             <div class="uno-deck-pill">剩余 <span id="uno-deck-count">90</span></div>
           </button>
-          <div id="uno-discard-pile" class="uno-card-ui"></div>
+          <div class="uno-discard-stack">
+            <div id="uno-discard-under" class="uno-card-ui uno-discard-under hidden"></div>
+            <div id="uno-discard-shock" class="uno-discard-shock"></div>
+            <div id="uno-discard-pile" class="uno-card-ui"></div>
+          </div>
         </div>
 
         <div class="uno-action-bar">
@@ -280,7 +294,7 @@
         </div>
       </div>
 
-      <div class="uno-hand-panel">
+      <div id="uno-hand-panel" class="uno-hand-panel">
         <div class="uno-hand-top">
           <span id="uno-hand-title" class="uno-hand-title"></span>
           <button id="btn-uno-hide-toggle" class="glossy-chip chip-teal" onclick="app.unoPrivacy()">
