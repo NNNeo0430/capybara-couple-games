@@ -1,5 +1,5 @@
 // Capybara 6-in-1 Arcade PWA Service Worker — Offline-Capable & Fast Media Cache
-const CACHE_NAME = "capy-arcade-v11-1";
+const CACHE_NAME = "capy-arcade-v11-2";
 const CORE_ASSETS = [
   "./",
   "./index.html",

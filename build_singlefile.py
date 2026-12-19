@@ -72,9 +72,10 @@ def main():
     js_bundle = "\n\n".join(f"// ===== {p} =====\n" + strip_es_module(read_text(p)) for p in js_order)
     assets_script = f"window.__INLINE_ASSETS__ = {json.dumps(inline_assets, ensure_ascii=False)};"
 
-    html = html.replace(
-        '<script type="module" src="./js/main.js"></script>',
-        f"<script>\n{assets_script}\n(function(){{\n{js_bundle}\n}})();\n</script>",
+    html = re.sub(
+        r'<script\s+type="module"\s+src="\./js/main\.js(?:\?[^"]*)?"></script>',
+        lambda _: f"<script>\n{assets_script}\n(function(){{\n{js_bundle}\n}})();\n</script>",
+        html,
     )
 
     with open(OUT_HTML, "w", encoding="utf-8") as f:

@@ -7,7 +7,7 @@ export function resolveImageAsset(relPath) {
   if (window.__INLINE_ASSETS__ && window.__INLINE_ASSETS__[relPath]) {
     return window.__INLINE_ASSETS__[relPath];
   }
-  return `./${relPath}`;
+  return `./${relPath}?v=11`;
 }
 
 export const SKIN_CATALOG = {
