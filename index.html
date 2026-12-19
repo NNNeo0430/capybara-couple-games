@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="水豚游乐园" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#ff8f00" />
+  <title>水豚情侣游乐园 • Capybara 6-in-1 Arcade</title>
+  <link rel="icon" type="image/x-icon" href="./favicon.ico" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./css/base.css" />
+  <link rel="stylesheet" href="./css/monopoly.css" />
+  <link rel="stylesheet" href="./css/uno.css" />
+  <link rel="stylesheet" href="./css/arcade.css" />
+</head>
+<body>
+  <div id="app" class="game-shell">
+    <!-- ==================== 联机与六合一游戏大厅 ==================== -->
+    <section id="lobby-screen" class="lobby-screen">
+      <div class="lobby-title-badge">中越双语六合一游乐园 • Capybara Arcade v10</div>
+      <h1 class="lobby-main-title">水豚情侣游乐园<br/><small>Capybara 6-in-1 • Cờ Tỷ Phú • UNO • Cá Ngựa</small></h1>
+
+      <div class="lobby-heroes">
+        <div class="hero-preview" onclick="app.openSkinModal(0)">
+          <img id="lobby-img-lulu" alt="噜噜 Lulu" />
+          <span>🇨🇳 噜噜 Lulu</span>
+          <div id="lobby-skin-lulu" class="hero-skin-tag">👗 经典手办</div>
+        </div>
+        <div class="hero-preview" onclick="app.openSkinModal(1)">
+          <img id="lobby-img-lumei" alt="噜妹 Lumei" />
+          <span>🇻🇳 噜妹 Lumei</span>
+          <div id="lobby-skin-lumei" class="hero-skin-tag">👗 经典手办</div>
+        </div>
+      </div>
+
+      <div class="lobby-card">
+        <div class="lobby-label">1. 选择游戏 • Chọn trò chơi (6 合 1):</div>
+        <div class="arcade-grid">
+          <button id="opt-game-monopoly" class="game-switch-btn active" onclick="app.selectLobbyGame('monopoly')">
+            🎲 水豚大富翁<br/><small>Cờ Tỷ Phú • 双地图</small>
+          </button>
+          <button id="opt-game-uno" class="game-switch-btn" onclick="app.selectLobbyGame('uno')">
+            🃏 水豚 UNO<br/><small>高颜值牌桌 • 2–4人</small>
+          </button>
+          <button id="opt-game-ludo" class="game-switch-btn" onclick="app.selectLobbyGame('ludo')">
+            ✈️ 水豚飞行棋<br/><small>Cờ Cá Ngựa • 撞飞</small>
+          </button>
+          <button id="opt-game-battleship" class="game-switch-btn" onclick="app.selectLobbyGame('battleship')">
+            🚢 温泉海战<br/><small>Bắn Tàu • 炸泳圈</small>
+          </button>
+          <button id="opt-game-gomoku" class="game-switch-btn" onclick="app.selectLobbyGame('gomoku')">
+            ⚫⚪ 五子棋<br/><small>Cờ Caro • 头像棋子</small>
+          </button>
+          <button id="opt-game-suika" class="game-switch-btn" onclick="app.selectLobbyGame('suika')">
+            🍉 合成大水豚<br/><small>Ghép Capy • 丢橘子</small>
+          </button>
+        </div>
+
+        <div id="uno-lobby-config" class="lobby-sub-config" style="display:none;">
+          <div class="lobby-label">2. UNO 对战人数 • Số người chơi:</div>
+          <div class="mode-select-row">
+            <button id="opt-uno-p2" class="map-opt selected" onclick="app.selectUnoCount(2)">2 人对战<br/><small>双人专属</small></button>
+            <button id="opt-uno-p3" class="map-opt" onclick="app.selectUnoCount(3)">3 人局<br/><small>含1智能AI</small></button>
+            <button id="opt-uno-p4" class="map-opt" onclick="app.selectUnoCount(4)">4 人混战<br/><small>含2智能AI</small></button>
+          </div>
+        </div>
+
+        <div id="ludo-lobby-config" class="lobby-sub-config" style="display:none;">
+          <div class="lobby-label">2. 飞行棋人数 • Chế độ Cờ Cá Ngựa:</div>
+          <div class="map-select-row">
+            <button id="opt-ludo-p2" class="map-opt selected" onclick="app.selectLudoCount(2)">2 人对决<br/><small>噜噜 vs 噜妹</small></button>
+            <button id="opt-ludo-p4" class="map-opt" onclick="app.selectLudoCount(4)">4 人混战<br/><small>含 2 名智能水豚AI</small></button>
+          </div>
+        </div>
+
+        <div id="battleship-lobby-config" class="lobby-sub-config" style="display:none;">
+          <div class="lobby-label">2. 温泉海战规则 • Luật Bắn Tàu Suối Nước Nóng:</div>
+          <div class="lobby-mini-note">🛁 8×8 温泉池藏好 5 只水豚泳圈，轮流扔水球互炸（命中连炸！每局附赠 1 次 📡 声呐扫描）</div>
+        </div>
+
+        <div id="gomoku-lobby-config" class="lobby-sub-config" style="display:none;">
+          <div class="lobby-label">2. 五子棋模式 • Chế độ Cờ Caro:</div>
+          <div class="map-select-row">
+            <button id="opt-gomoku-pvp" class="map-opt selected" onclick="app.selectGomokuAi(false)">👥 情侣对战<br/><small>同屏 / 联机</small></button>
+            <button id="opt-gomoku-ai" class="map-opt" onclick="app.selectGomokuAi(true)">🤖 单人战 AI<br/><small>智能水豚陪练</small></button>
+          </div>
+        </div>
+
+        <div id="suika-lobby-config" class="lobby-sub-config" style="display:none;">
+          <div class="lobby-label">2. 合成大水豚模式 • Chế độ Ghép Capybara:</div>
+          <div class="map-select-row">
+            <button id="opt-suika-race" class="map-opt selected" onclick="app.selectSuikaMode('race')">⏱️ 3分钟竞速赛<br/><small>连击丢捣蛋橘子!</small></button>
+            <button id="opt-suika-endless" class="map-opt" onclick="app.selectSuikaMode('endless')">♾️ 无限冲分<br/><small>合成金冠大豚王</small></button>
+          </div>
+        </div>
+
+        <div id="monopoly-lobby-config" class="lobby-sub-config" style="display:flex;">
+          <div class="lobby-label">2. 选择出发地图 • Chọn bản đồ:</div>
+          <div class="map-select-row">
+            <button id="opt-map-cn" class="map-opt selected" onclick="app.selectLobbyMap('cn')">
+              🇨🇳 中国锦绣大地图<br/><small>36格 • 24座名城</small>
+            </button>
+            <button id="opt-map-vn" class="map-opt" onclick="app.selectLobbyMap('vn')">
+              🇻🇳 越南风情大地图<br/><small>40格 • 28座名城</small>
+            </button>
+          </div>
+
+          <div class="lobby-label">3. 胜利条件 • Chế độ thắng:</div>
+          <div class="mode-select-row">
+            <button id="opt-win-bankrupt" class="map-opt selected" onclick="app.selectLobbyWinMode('bankrupt')">
+              ♾️ 破产决胜<br/><small>含抵押自救</small>
+            </button>
+            <button id="opt-win-rounds25" class="map-opt" onclick="app.selectLobbyWinMode('rounds25')">
+              ⏱️ 25回合<br/><small>总资产称王</small>
+            </button>
+            <button id="opt-win-target40k" class="map-opt" onclick="app.selectLobbyWinMode('target40k')">
+              🏆 4万冲刺<br/><small>Đạt 40k</small>
+            </button>
+          </div>
+        </div>
+
+        <button class="lobby-btn-big btn-orange" onclick="app.startLocalGame()">
+          🎮 双人同屏直接开玩 • Chơi ngay
+        </button>
+
+        <div class="lobby-label" style="margin-top:2px;">异地联机 (安卓+苹果/5G跨国秒连 • 零外链三线路):</div>
+        <button class="lobby-btn-big btn-pink" onclick="app.createOnlineRoom()">
+          🏠 创建房间 (当噜噜 P1) • Tạo phòng
+        </button>
+
+        <div class="room-join-row">
+          <input id="input-room-code" class="room-input" maxlength="32" inputmode="numeric" placeholder="输入4位房号 Mã phòng" />
+          <button class="lobby-btn-big btn-teal" style="width:auto;padding:9px 15px;" onclick="app.joinOnlineRoom()">
+            加入噜妹 P2
+          </button>
+        </div>
+
+        <div id="room-status-box" class="room-status-box">
+          ✨ 六合一情侣游乐园：大富翁 + UNO + 飞行棋 + 温泉海战 + 五子棋 + 合成大水豚！零外链三线路联机，中越跨网秒连！
+        </div>
+        <button id="btn-pwa-install" class="pwa-install-btn hidden" onclick="app.promptPwaInstall()">
+          📲 添加到手机桌面 (当 App 全屏玩 • Thêm vào màn hình chính)
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== 顶部紧凑控制栏 ==================== -->
+    <header class="top-hud">
+      <div class="hud-row-top">
+        <div class="brand-group">
+          <button class="brand-pill" onclick="app.backToLobby()" title="返回大厅">
+            <span>🏠</span>
+          </button>
+          <button class="brand-pill room-pill-btn" onclick="app.openInviteModal()" title="联机房间状态">
+            <span id="net-status-dot" class="net-dot dot-offline"></span>
+            <span id="ui-room-badge" class="brand-text">同屏 • 大厅</span>
+          </button>
+        </div>
+
+        <div class="control-group">
+          <button id="btn-audio" class="glossy-chip chip-green" onclick="app.openAudioModal()">🎵 音乐</button>
+          <button id="btn-skin" class="glossy-chip chip-pink" onclick="app.openSkinModal()">👗 换装</button>
+          <button id="btn-map" class="glossy-chip chip-teal" onclick="app.toggleMapOrBackMonopoly()">🇨🇳 中国图</button>
+          <button id="btn-lang" class="glossy-chip chip-gold" onclick="app.cycleLang()">中/Việt</button>
+        </div>
+      </div>
+
+      <div class="players-bar">
+        <div id="card-p1" class="player-card p1-card active-turn">
+          <div class="avatar-ring p1-ring" onclick="app.openSkinModal(0)" title="点击换装">
+            <img id="avatar-p1" alt="Lulu" />
+          </div>
+          <div class="player-info">
+            <div class="player-name-row">
+              <span class="p-name">噜噜 Lulu</span>
+              <span class="turn-badge" id="badge-p1">行动中</span>
+            </div>
+            <div class="player-money">
+              💰 <span id="money-p1">18,000</span>
+              <span id="buff-p1" class="buff-pill">×2</span>
+            </div>
+            <div class="player-props">
+              <span>🏠 <span id="props-p1">0处</span></span>
+              <span>💎 <span id="asset-p1">18k</span></span>
+            </div>
+          </div>
+        </div>
+
+        <div id="card-p2" class="player-card p2-card">
+          <div class="avatar-ring p2-ring" onclick="app.openSkinModal(1)" title="点击换装">
+            <img id="avatar-p2" alt="Lumei" />
+          </div>
+          <div class="player-info">
+            <div class="player-name-row">
+              <span class="p-name">噜妹 Lumei</span>
+              <span class="turn-badge" id="badge-p2">行动中</span>
+            </div>
+            <div class="player-money">
+              💰 <span id="money-p2">18,000</span>
+              <span id="buff-p2" class="buff-pill">×2</span>
+            </div>
+            <div class="player-props">
+              <span>🏠 <span id="props-p2">0处</span></span>
+              <span>💎 <span id="asset-p2">18k</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="status-strip">
+        <div id="weather-pill" class="weather-pill" onclick="app.openWeather()">🌸 春分花朝 (4轮)</div>
+        <div class="status-right-group">
+          <button id="btn-cam-toggle" class="cam-pill" onclick="app.toggleCam()">🔍 全图</button>
+          <div id="round-pill" class="round-pill">第 1 回合</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 放置路障提示横幅 -->
+    <div id="place-banner" class="place-banner hidden">
+      <span id="place-banner-text">🍊 点击地图任意城市/功能格放置橘子路障</span>
+      <button class="place-cancel-btn" onclick="app.cancelRoadblock()">取消</button>
+    </div>
+
+    <!-- ==================== 核心 2.5D 棋盘画布与动效层 ==================== -->
+    <main class="board-stage">
+      <canvas id="board-canvas"></canvas>
+
+      <div id="dice-overlay" class="dice-overlay hidden">
+        <div class="dice-scene">
+          <div id="cube-dice" class="cube">
+            <div class="cube-face face-1"><span class="dot red-dot"></span></div>
+            <div class="cube-face face-2"><span class="dot"></span><span class="dot"></span></div>
+            <div class="cube-face face-3"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+            <div class="cube-face face-4"><span class="dot red-dot"></span><span class="dot red-dot"></span><span class="dot red-dot"></span><span class="dot red-dot"></span></div>
+            <div class="cube-face face-5"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+            <div class="cube-face face-6"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+          </div>
+        </div>
+        <div id="dice-result-pop" class="dice-result-pop">+6</div>
+      </div>
+
+      <div id="toast-banner" class="toast-banner hidden"></div>
+    </main>
+
+    <!-- ==================== 独立高颜值水豚 UNO 牌桌舞台 ==================== -->
+    <section id="uno-stage" class="uno-stage hidden">
+      <div id="uno-seats-row" class="uno-seats-row"></div>
+
+      <div class="uno-table-felt">
+        <div id="uno-table-burst" class="uno-table-burst"></div>
+        <div id="uno-status-line" class="uno-status-line"></div>
+
+        <div class="uno-piles-row">
+          <button type="button" id="uno-draw-pile" class="uno-card-ui uno-card-back" onclick="app.unoDraw()">
+            <div class="uno-back-oval">UNO</div>
+            <div class="uno-deck-pill">剩余 <span id="uno-deck-count">90</span></div>
+          </button>
+          <div id="uno-discard-pile" class="uno-card-ui"></div>
+        </div>
+
+        <div class="uno-action-bar">
+          <button id="btn-uno-pass" class="m-btn m-btn-gray" style="display:none;" onclick="app.unoPass()">
+            ⏭️ 过牌
+          </button>
+          <button id="btn-uno-call" class="m-btn m-btn-pink" onclick="app.unoCall()">
+            📣 喊 UNO!
+          </button>
+          <button id="btn-uno-catch" class="m-btn m-btn-gold" onclick="app.unoCatch()">
+            🚨 抓未喊
+          </button>
+          <button class="m-btn m-btn-teal" onclick="app.openQuickChatModal()">
+            💬 喊话
+          </button>
+        </div>
+      </div>
+
+      <div class="uno-hand-panel">
+        <div class="uno-hand-top">
+          <span id="uno-hand-title" class="uno-hand-title"></span>
+          <button id="btn-uno-hide-toggle" class="glossy-chip chip-teal" onclick="app.unoPrivacy()">
+            🙈 防偷看
+          </button>
+        </div>
+        <div id="uno-hand-scroll" class="uno-hand-scroll"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 通用迷你游戏舞台（飞行棋/海战/五子棋/合成大水豚） ==================== -->
+    <section id="arcade-stage" class="arcade-stage hidden"></section>
+
+    <!-- ==================== 底部操作台（大富翁模式） ==================== -->
+    <footer class="bottom-dock">
+      <div class="ticker-emote-row">
+        <div class="log-ticker" id="log-ticker">
+          请噜噜掷骰子 • 轻点城市查地契/抵押，双指自由缩放或点「🔍 全图」看全局！
+        </div>
+        <div class="emote-bar">
+          <button class="emote-btn chat-trigger-btn" onclick="app.openQuickChatModal()" title="双语快捷喊话">💬</button>
+          <button class="emote-btn" onclick="app.sendEmote('❤️')">❤️</button>
+          <button class="emote-btn" onclick="app.sendEmote('😂')">😂</button>
+          <button class="emote-btn" onclick="app.sendEmote('🧋')">🧋</button>
+        </div>
+      </div>
+
+      <div class="action-buttons">
+        <button id="btn-bag" class="dock-btn btn-bag" onclick="app.openBag()">
+          <span id="bag-count-dot" class="bag-count-dot">1</span>
+          <span class="btn-ico">🎒</span>
+          <span class="btn-lbl">道具 Thẻ</span>
+        </button>
+
+        <button id="btn-roll" class="dock-btn btn-primary" onclick="app.rollDice()">
+          <span class="dice-mini">🎲</span>
+          <div class="roll-text-wrap">
+            <span id="lbl-roll-main" class="roll-main">掷骰子</span>
+            <span id="lbl-roll-sub" class="roll-sub">Tung xúc xắc</span>
+          </div>
+        </button>
+
+        <button id="btn-props" class="dock-btn btn-secondary" onclick="app.openAssets()">
+          <span class="btn-ico">🗺️</span>
+          <span class="btn-lbl">地产 Đất</span>
+        </button>
+
+        <button id="btn-rules" class="dock-btn btn-secondary" onclick="app.openRules()">
+          <span class="btn-ico">📖</span>
+          <span class="btn-lbl">规则 Luật</span>
+        </button>
+      </div>
+    </footer>
+
+    <!-- ==================== 通用立体弹窗 ==================== -->
+    <div id="modal-backdrop" class="modal-backdrop hidden">
+      <div id="modal-card" class="modal-card">
+        <div id="modal-ribbon" class="modal-ribbon"></div>
+        <div id="modal-icon" class="modal-icon"></div>
+        <h2 id="modal-title" class="modal-title"></h2>
+        <p id="modal-desc" class="modal-desc"></p>
+        <div id="modal-custom" class="modal-custom hidden"></div>
+        <div id="modal-price-tag" class="modal-price-tag"></div>
+        <div id="modal-actions" class="modal-actions"></div>
+      </div>
+    </div>
+
+    <!-- ==================== 同格红包雨彩蛋层 ==================== -->
+    <div id="cuddle-overlay" class="cuddle-overlay hidden">
+      <div class="cuddle-header">
+        <div class="cuddle-heroes">
+          <img id="cuddle-img-lulu" alt="Lulu" />
+          <span style="font-size:28px;">💖</span>
+          <img id="cuddle-img-lumei" alt="Lumei" />
+        </div>
+        <div class="cuddle-title-txt" id="cuddle-title">💖 水豚同格红包雨触发！</div>
+        <div class="cuddle-sub-txt" id="cuddle-sub">5 秒内狂点掉落的橘子和红包，双方共享收益！</div>
+      </div>
+      <div id="cuddle-arena" class="cuddle-arena"></div>
+      <div id="cuddle-score-pill" class="cuddle-score-pill">⏱️ 5s • 💰 +300</div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,203 @@
+// Character Figurine Skins Manager (Lulu & Lumei)
+import { t, getLangMode } from "./i18n.js";
+
+const SKIN_STORAGE_KEY = "capy_skins_v90";
+
+export function resolveImageAsset(relPath) {
+  if (window.__INLINE_ASSETS__ && window.__INLINE_ASSETS__[relPath]) {
+    return window.__INLINE_ASSETS__[relPath];
+  }
+  return `./${relPath}`;
+}
+
+export const SKIN_CATALOG = {
+  0: [
+    { id: "classic", zh: "经典手办", vi: "Cổ điển", tagZh: "磨砂原版", tagVi: "Bản gốc", file: "assets/images/lulu_classic.webp" },
+    { id: "bag",     zh: "黑袋蒙面", vi: "Túi đen",  tagZh: "青蛙挎包", tagVi: "Túi ếch", file: "assets/images/lulu_bag.webp" },
+    { id: "fox",     zh: "狐狸尼克", vi: "Cáo Nick", tagZh: "动物城",   tagVi: "Zootopia", file: "assets/images/lulu_fox.webp" },
+  ],
+  1: [
+    { id: "classic", zh: "经典手办",   vi: "Cổ điển",   tagZh: "粉嫩原版", tagVi: "Bản gốc",  file: "assets/images/lumei_classic.webp" },
+    { id: "bag",     zh: "黑袋双马尾", vi: "Túi 2 bím", tagZh: "彩虹波点", tagVi: "Chấm bi",  file: "assets/images/lumei_bag.webp" },
+    { id: "bunny",   zh: "兔警官朱迪", vi: "Thỏ Judy",  tagZh: "动物城",   tagVi: "Zootopia", file: "assets/images/lumei_bunny.webp" },
+  ],
+};
+
+export const MAP_IMAGE_FILES = {
+  cn: "assets/images/map_cn.webp",
+  vn: "assets/images/map_vn.webp",
+};
+
+export const ARCADE_IMAGE_FILES = {
+  bg_ludo:      "assets/images/bg_ludo.webp",
+  bg_hotspring: "assets/images/bg_hotspring.webp",
+  bg_gomoku:    "assets/images/bg_gomoku.webp",
+  bg_suika:     "assets/images/bg_suika.webp",
+  suika_0:      "assets/images/suika_0.webp",
+  suika_1:      "assets/images/suika_1.webp",
+  suika_2:      "assets/images/suika_2.webp",
+  suika_3:      "assets/images/suika_3.webp",
+  suika_4:      "assets/images/suika_4.webp",
+  suika_5:      "assets/images/suika_5.webp",
+  suika_6:      "assets/images/suika_6.webp",
+  suika_7:      "assets/images/suika_7.webp",
+  suika_8:      "assets/images/suika_8.webp",
+  suika_9:      "assets/images/suika_9.webp",
+  ship_0:       "assets/images/ship_0.webp",
+  ship_1:       "assets/images/ship_1.webp",
+  ship_2:       "assets/images/ship_2.webp",
+  ship_3:       "assets/images/ship_3.webp",
+  ship_4:       "assets/images/ship_4.webp",
+};
+
+export const skinImages = { 0: {}, 1: {} };
+export const mapImages = {};
+export const arcadeImages = {};
+export const activeSkins = { 0: "classic", 1: "classic" };
+
+export function getArcadeImg(key) {
+  return arcadeImages[key] || null;
+}
+
+export function getArcadeImgSrc(key) {
+  const file = ARCADE_IMAGE_FILES[key];
+  return file ? resolveImageAsset(file) : "";
+}
+
+export function getSkinMeta(playerId, skinId) {
+  const list = SKIN_CATALOG[playerId] || SKIN_CATALOG[0];
+  return list.find((s) => s.id === skinId) || list[0];
+}
+
+export function getSkinSrc(playerId, skinId = activeSkins[playerId]) {
+  const meta = getSkinMeta(playerId, skinId);
+  return resolveImageAsset(meta.file);
+}
+
+export function getSkinSprite(playerId) {
+  const sid = activeSkins[playerId] || "classic";
+  return (skinImages[playerId] && skinImages[playerId][sid]) || null;
+}
+
+export function saveSkinsLocal() {
+  try {
+    localStorage.setItem(SKIN_STORAGE_KEY, JSON.stringify({ p0: activeSkins[0], p1: activeSkins[1] }));
+  } catch (e) {}
+}
+
+export function initAllVisualAssets(onSkinUpdated) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SKIN_STORAGE_KEY) || "null");
+    if (saved) {
+      if (SKIN_CATALOG[0].some((s) => s.id === saved.p0)) activeSkins[0] = saved.p0;
+      if (SKIN_CATALOG[1].some((s) => s.id === saved.p1)) activeSkins[1] = saved.p1;
+    }
+  } catch (e) {}
+
+  [0, 1].forEach((pid) => {
+    SKIN_CATALOG[pid].forEach((item) => {
+      const img = new Image();
+      img.src = resolveImageAsset(item.file);
+      skinImages[pid][item.id] = img;
+    });
+  });
+
+  Object.entries(MAP_IMAGE_FILES).forEach(([k, file]) => {
+    const img = new Image();
+    img.src = resolveImageAsset(file);
+    mapImages[k] = img;
+  });
+
+  Object.entries(ARCADE_IMAGE_FILES).forEach(([k, file]) => {
+    const img = new Image();
+    img.src = resolveImageAsset(file);
+    arcadeImages[k] = img;
+  });
+
+  refreshSkinDOM();
+  if (onSkinUpdated) onSkinUpdated();
+}
+
+export function refreshSkinDOM() {
+  const mode = getLangMode();
+  [0, 1].forEach((pid) => {
+    const meta = getSkinMeta(pid, activeSkins[pid]);
+    const src = resolveImageAsset(meta.file);
+    const ids =
+      pid === 0
+        ? ["lobby-img-lulu", "avatar-p1", "cuddle-img-lulu"]
+        : ["lobby-img-lumei", "avatar-p2", "cuddle-img-lumei"];
+    ids.forEach((elId) => {
+      const el = document.getElementById(elId);
+      if (el) el.src = src;
+    });
+    const tagEl = document.getElementById(pid === 0 ? "lobby-skin-lulu" : "lobby-skin-lumei");
+    if (tagEl) tagEl.textContent = `👗 ${mode === "vi" ? meta.vi : meta.zh}`;
+  });
+}
+
+export function setSkin(playerId, skinId, { save = true, onSync = null } = {}) {
+  const meta = getSkinMeta(playerId, skinId);
+  activeSkins[playerId] = meta.id;
+  if (save) saveSkinsLocal();
+  refreshSkinDOM();
+  if (onSync) onSync(playerId, meta.id, meta);
+  return meta;
+}
+
+export function buildSkinModalContent({ focusPlayerId, mode, myRole, onPickSkin, onPickCoupleSet }) {
+  const wrap = document.createElement("div");
+  wrap.className = "skin-modal-wrap";
+
+  const presetRow = document.createElement("div");
+  presetRow.className = "skin-preset-row";
+  [
+    { key: "classic", label: t("✨ 经典情侣套", "Cổ điển") },
+    { key: "bag",     label: t("🛍️ 黑袋蒙面CP", "Túi đen CP") },
+    { key: "zoo",     label: t("🦊 动物城警官CP", "Zootopia CP") },
+  ].forEach((ps) => {
+    const btn = document.createElement("button");
+    btn.className = "skin-preset-btn";
+    btn.textContent = ps.label;
+    btn.onclick = () => onPickCoupleSet(ps.key);
+    presetRow.appendChild(btn);
+  });
+  wrap.appendChild(presetRow);
+
+  const roles = focusPlayerId === 1 ? [1, 0] : [0, 1];
+  const langMode = getLangMode();
+
+  roles.forEach((pid) => {
+    const sec = document.createElement("div");
+    sec.className = "skin-section";
+    const isPartnerLocked = mode === "online" && myRole >= 0 && pid !== myRole;
+
+    const head = document.createElement("div");
+    head.className = "skin-section-head";
+    head.innerHTML =
+      pid === 0
+        ? `<span>🧡 噜噜 Lulu</span><small>${isPartnerLocked ? t("对方形象", "Nhân vật đối phương") : t("点击切换", "Chạm để đổi")}</small>`
+        : `<span>💖 噜妹 Lumei</span><small>${isPartnerLocked ? t("对方形象", "Nhân vật đối phương") : t("点击切换", "Chạm để đổi")}</small>`;
+    sec.appendChild(head);
+
+    const grid = document.createElement("div");
+    grid.className = "skin-grid";
+    SKIN_CATALOG[pid].forEach((item) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `skin-item-card${activeSkins[pid] === item.id ? " active" : ""}`;
+      if (isPartnerLocked) card.disabled = true;
+      card.innerHTML = `
+        <img src="${resolveImageAsset(item.file)}" alt="${item.zh}" />
+        <div class="skin-item-name">${langMode === "vi" ? item.vi : item.zh}</div>
+        <div class="skin-item-sub">${langMode === "vi" ? item.tagVi : item.tagZh}</div>
+      `;
+      card.onclick = () => onPickSkin(pid, item.id);
+      grid.appendChild(card);
+    });
+    sec.appendChild(grid);
+    wrap.appendChild(sec);
+  });
+
+  return wrap;
+}

@@ -1,0 +1,1645 @@
+// Upgraded Monopoly Engine:
+// - 30 Pure In-Game Bilingual Event Cards (zero real-world prompts!)
+// - Bargain Dice Duel (50% rent discount vs +15% risk — pure game mechanic!)
+// - Property Mortgage / Redeem rescue before bankruptcy
+// - True Curved Airplane Flight (with Start salary + arrival landing trigger)
+// - Synchronized Online Lucky Wheel, Cuddle Rain, Emotes/Bilingual Chat, and Game Over Modal
+// - Complete Dice settle timing (no premature hide)
+
+import { MAPS, REGIONS } from "../data/maps.js";
+import { ITEM_DEFS, ITEM_KEYS, WEATHER_EVENTS, WHEEL_SLICES, EVENT_CARDS } from "../data/events.js";
+import { t, tShort, getLangMode } from "../i18n.js";
+import { sound } from "../audio.js";
+import { net } from "../network.js";
+import { activeSkins, setSkin } from "../skins.js";
+import { BoardRenderer } from "./renderer.js";
+
+const DICE_ROTATIONS = {
+  1: "rotateX(0deg) rotateY(0deg)",
+  2: "rotateX(0deg) rotateY(-90deg)",
+  3: "rotateX(0deg) rotateY(180deg)",
+  4: "rotateX(0deg) rotateY(90deg)",
+  5: "rotateX(-90deg) rotateY(0deg)",
+  6: "rotateX(90deg) rotateY(0deg)",
+};
+
+export function createMonopolyEngine(ui) {
+  const state = {
+    active: false,
+    mapKey: "cn",
+    winMode: "bankrupt", // bankrupt | rounds25 | target40k
+    turn: 0,
+    round: 1,
+    hasMovedOnce: false,
+    cuddleDoneThisTurn: false,
+    extraTurnPending: false,
+    isAnimating: false,
+    placingRoadblock: false,
+    players: [
+      { id: 0, nameZh: "噜噜", nameVi: "Lulu", color: "#ff8f00", money: 18000, pos: 0, visualPos: 0, hopHeight: 0, skipTurn: 0, items: [], doubleBuff: false, nextDiceForced: null },
+      { id: 1, nameZh: "噜妹", nameVi: "Lumei", color: "#ec407a", money: 18000, pos: 0, visualPos: 0, hopHeight: 0, skipTurn: 0, items: [], doubleBuff: false, nextDiceForced: null },
+    ],
+    ownership: {},
+    roadblocks: {},
+    weatherIdx: 0,
+    weatherTurnsLeft: 4,
+    stats: { cuddles: 0, wheels: 0, itemsUsed: 0, duelsWon: 0 },
+    particles: [],
+    ambientParticles: [],
+    camera: { x: 0, y: 0, zoom: 1.52, targetZoom: 1.52, manualMode: false, overviewMode: false, initialized: false },
+  };
+
+  let remoteAnimQueue = Promise.resolve();
+  let wheelAngle = 0;
+  let wheelSpinning = false;
+  let renderer = null;
+
+  function enqueueRemote(fn) {
+    remoteAnimQueue = remoteAnimQueue.then(() => fn()).catch((e) => console.error("[RemoteQueue]", e));
+    return remoteAnimQueue;
+  }
+
+  function getMapObj() { return MAPS[state.mapKey]; }
+  function getCoords() { return MAPS[state.mapKey].coords; }
+  function getWeather() { return WEATHER_EVENTS[state.weatherIdx] || WEATHER_EVENTS[0]; }
+
+  function getRegionTiles(regionKey) {
+    const out = [];
+    getMapObj().tiles.forEach((tl, idx) => {
+      if (tl.type === "city" && tl.region === regionKey) out.push(idx);
+    });
+    return out;
+  }
+
+  function hasRegionalMonopoly(ownerId, tileIdx) {
+    const tile = getMapObj().tiles[tileIdx];
+    if (!tile || tile.type !== "city" || !tile.region) return false;
+    const group = getRegionTiles(tile.region);
+    return group.length > 0 && group.every((idx) => {
+      const o = state.ownership[idx];
+      return o && o.owner === ownerId && !o.mortgaged;
+    });
+  }
+
+  function countMonopolies(ownerId) {
+    return Object.keys(REGIONS[state.mapKey]).filter((rk) => {
+      const group = getRegionTiles(rk);
+      return group.length > 0 && group.every((idx) => {
+        const o = state.ownership[idx];
+        return o && o.owner === ownerId && !o.mortgaged;
+      });
+    }).length;
+  }
+
+  function getBuyPrice(tile) { return Math.round(tile.price * getWeather().buyMul); }
+  function getUpgradePrice(tile) { return Math.round(tile.price * 0.6 * getWeather().buyMul); }
+
+  function getTileRent(tileIdx, own) {
+    const tile = getMapObj().tiles[tileIdx];
+    if (!tile || !own || own.mortgaged) return 0;
+    let rent = tile.price * 0.35 * own.level;
+    if (hasRegionalMonopoly(own.owner, tileIdx)) rent *= 1.5;
+    rent *= getWeather().rentMul;
+    return Math.round(rent);
+  }
+
+  function getMortgageValue(tileIdx, own) {
+    const tile = getMapObj().tiles[tileIdx];
+    if (!tile || !own) return 0;
+    const invested = tile.price + (own.level - 1) * Math.round(tile.price * 0.6);
+    return Math.round(invested * 0.6);
+  }
+
+  function getRedeemCost(tileIdx, own) { return Math.round(getMortgageValue(tileIdx, own) * 1.12); }
+
+  function getTotalAssets(playerId) {
+    const p = state.players[playerId];
+    let total = p.money;
+    const tiles = getMapObj().tiles;
+    Object.entries(state.ownership).forEach(([idx, o]) => {
+      if (o.owner === playerId && tiles[idx]) {
+        const base = tiles[idx].price + (o.level - 1) * Math.round(tiles[idx].price * 0.6);
+        total += o.mortgaged ? Math.round(base * 0.4) : base;
+      }
+    });
+    return total;
+  }
+
+  function grantRandomItem(player) {
+    if (player.items.length >= 4) return null;
+    const key = ITEM_KEYS[Math.floor(Math.random() * ITEM_KEYS.length)];
+    player.items.push(key);
+    return ITEM_DEFS[key];
+  }
+
+  function seedAmbientParticles() {
+    state.ambientParticles = [];
+    for (let i = 0; i < 24; i++) {
+      state.ambientParticles.push({
+        x: Math.random(), y: Math.random(),
+        size: 4 + Math.random() * 6,
+        speedY: 0.001 + Math.random() * 0.0022,
+        speedX: (Math.random() - 0.5) * 0.0012,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  function formatShortK(n) {
+    if (Math.abs(n) >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, "") + "k";
+    return String(n);
+  }
+
+  function floatDelta(tileIdx, delta) {
+    if (!renderer || !delta) return;
+    const c = getCoords()[tileIdx] || getCoords()[0];
+    renderer.spawnFloatingText(c.x, c.y, delta > 0 ? `+${delta.toLocaleString()}` : `${delta.toLocaleString()}`, delta > 0 ? "#ffe066" : "#ff8a80");
+  }
+
+  function initRenderer(canvas) {
+    if (renderer) return renderer;
+    renderer = new BoardRenderer(canvas, state, {
+      getMapKey: () => state.mapKey,
+      getWeather,
+      hasMonopoly: hasRegionalMonopoly,
+      getTileRent,
+      getBuyPrice,
+      onTileTap: (tileIdx) => {
+        if (state.isAnimating) return;
+        if (state.placingRoadblock) placeRoadblockOnTile(tileIdx);
+        else openTileDeedModal(tileIdx);
+      },
+      onCameraChange: () => updateCameraButtonUI(),
+    });
+    return renderer;
+  }
+
+  function updateCameraButtonUI() {
+    const btn = document.getElementById("btn-cam-toggle");
+    if (!btn) return;
+    const isFree = state.camera.manualMode || state.camera.overviewMode;
+    btn.classList.toggle("follow-ready", isFree);
+    btn.textContent = isFree ? tShort("🎯 跟随", "🎯 Theo") : tShort("🔍 全图", "🔍 Toàn");
+  }
+
+  function refreshHUD() {
+    if (!state.active) return;
+    const langMode = getLangMode();
+    const badgeLabel = langMode === "vi" ? "Lượt" : "行动中";
+    state.players.forEach((p, idx) => {
+      const card = document.getElementById(`card-p${idx + 1}`);
+      if (card) card.classList.toggle("active-turn", state.turn === idx);
+      const b = document.getElementById(`badge-p${idx + 1}`);
+      if (b) b.textContent = badgeLabel;
+      const m = document.getElementById(`money-p${idx + 1}`);
+      if (m) m.textContent = p.money.toLocaleString();
+      const bf = document.getElementById(`buff-p${idx + 1}`);
+      if (bf) bf.classList.toggle("show", !!p.doubleBuff);
+      const count = Object.values(state.ownership).filter((o) => o.owner === idx).length;
+      const monos = countMonopolies(idx);
+      const pr = document.getElementById(`props-p${idx + 1}`);
+      if (pr) pr.textContent = monos > 0 ? `${count}(✨${monos})` : `${count}${tShort("处", " ô")}`;
+      const as = document.getElementById(`asset-p${idx + 1}`);
+      if (as) as.textContent = formatShortK(getTotalAssets(idx));
+    });
+
+    const wObj = getWeather();
+    const wp = document.getElementById("weather-pill");
+    if (wp) wp.textContent = `${wObj.icon} ${langMode === "vi" ? wObj.vi : wObj.zh} (${state.weatherTurnsLeft}轮)`;
+    updateCameraButtonUI();
+
+    const rp = document.getElementById("round-pill");
+    if (rp) {
+      let roundText = `第 ${state.round} 回合`;
+      if (state.winMode === "rounds25") roundText = `⏱️ ${Math.min(state.round, 25)}/25 轮`;
+      else if (state.winMode === "target40k") roundText = `🏆 目标40k • R${state.round}`;
+      rp.textContent = roundText;
+    }
+
+    const cur = state.players[state.turn];
+    const isMyTurn = net.mode === "local" || net.role === state.turn;
+    const bagPlayer = net.mode === "online" && net.role >= 0 ? state.players[net.role] : cur;
+    const dot = document.getElementById("bag-count-dot");
+    if (dot) dot.textContent = String(bagPlayer.items.length);
+
+    const mainEl = document.getElementById("lbl-roll-main");
+    const subEl = document.getElementById("lbl-roll-sub");
+    if (mainEl && subEl) {
+      if (cur.nextDiceForced && isMyTurn) {
+        mainEl.textContent = `🎯 遥控 ${cur.nextDiceForced} 点`;
+        subEl.textContent = t(`${cur.nameZh} 出发`, `${cur.nameVi} đi ngay`);
+      } else if (langMode === "bilingual") {
+        mainEl.textContent = isMyTurn ? `${cur.nameZh} 掷骰子` : `等待 ${cur.nameZh}`;
+        subEl.textContent = isMyTurn ? `${cur.nameVi} • Tung xúc xắc` : `Chờ ${cur.nameVi}`;
+      } else if (langMode === "zh") {
+        mainEl.textContent = isMyTurn ? `${cur.nameZh} 掷骰子` : `等待 ${cur.nameZh}`;
+        subEl.textContent = isMyTurn ? "点击掷骰子" : "对方思考中";
+      } else {
+        mainEl.textContent = isMyTurn ? `${cur.nameVi} Tung` : `Chờ ${cur.nameVi}`;
+        subEl.textContent = isMyTurn ? "Bấm tung xúc xắc" : "Lượt đối phương";
+      }
+    }
+
+    const btnRoll = document.getElementById("btn-roll");
+    if (btnRoll) btnRoll.disabled = state.isAnimating || !isMyTurn || state.placingRoadblock;
+    const btnBag = document.getElementById("btn-bag");
+    if (btnBag) btnBag.disabled = state.isAnimating;
+
+    const btnMap = document.getElementById("btn-map");
+    if (btnMap) btnMap.textContent = state.mapKey === "cn" ? "🇨🇳 中国图" : "🇻🇳 越南图";
+    if (ui.onHudRefresh) ui.onHudRefresh();
+  }
+
+  function resetGameData({ mapKey = state.mapKey, winMode = state.winMode } = {}) {
+    state.mapKey = mapKey;
+    state.winMode = winMode;
+    state.ownership = {};
+    state.roadblocks = {};
+    state.turn = 0;
+    state.round = 1;
+    state.hasMovedOnce = false;
+    state.cuddleDoneThisTurn = false;
+    state.extraTurnPending = false;
+    state.isAnimating = false;
+    state.placingRoadblock = false;
+    state.weatherIdx = 0;
+    state.weatherTurnsLeft = 4;
+    state.stats = { cuddles: 0, wheels: 0, itemsUsed: 0, duelsWon: 0 };
+    state.particles = [];
+    state.camera.initialized = false;
+    state.camera.manualMode = false;
+    state.camera.overviewMode = false;
+    const z = renderer ? renderer.getFollowZoom() : 1.52;
+    state.camera.zoom = z;
+    state.camera.targetZoom = z;
+    const pb = document.getElementById("place-banner");
+    if (pb) pb.classList.add("hidden");
+
+    state.players.forEach((p) => {
+      p.pos = 0; p.visualPos = 0; p.hopHeight = 0;
+      p.money = 18000; p.skipTurn = 0;
+      p.items = []; p.doubleBuff = false; p.nextDiceForced = null;
+      grantRandomItem(p);
+    });
+    seedAmbientParticles();
+  }
+
+  function buildSnapshot(eventType, extra = {}) {
+    return {
+      gameType: "monopoly", eventType, extra,
+      mapKey: state.mapKey, winMode: state.winMode,
+      turn: state.turn, round: state.round,
+      hasMovedOnce: state.hasMovedOnce,
+      weatherIdx: state.weatherIdx, weatherTurnsLeft: state.weatherTurnsLeft,
+      ownership: state.ownership, roadblocks: state.roadblocks, stats: state.stats,
+      players: state.players.map((p) => ({
+        id: p.id, money: p.money, pos: p.pos, skipTurn: p.skipTurn,
+        skin: activeSkins[p.id], items: p.items,
+        doubleBuff: p.doubleBuff, nextDiceForced: p.nextDiceForced,
+      })),
+    };
+  }
+
+  function syncOnline(eventType, extra = {}) {
+    if (net.mode !== "online") return;
+    net.send(buildSnapshot(eventType, extra));
+  }
+
+  function applySnapshotFields(data, { suppressToast = false } = {}) {
+    if (data.mapKey && data.mapKey !== state.mapKey) {
+      state.mapKey = data.mapKey;
+      state.camera.initialized = false;
+      sound.playBgm(state.mapKey);
+    }
+    if (data.winMode) state.winMode = data.winMode;
+    if (typeof data.round === "number") state.round = data.round;
+    if (typeof data.hasMovedOnce === "boolean") state.hasMovedOnce = data.hasMovedOnce;
+    if (typeof data.weatherIdx === "number") state.weatherIdx = data.weatherIdx;
+    if (typeof data.weatherTurnsLeft === "number") state.weatherTurnsLeft = data.weatherTurnsLeft;
+    if (data.stats) state.stats = data.stats;
+    if (typeof data.turn === "number") state.turn = data.turn;
+
+    const prevOwn = state.ownership || {};
+    state.ownership = data.ownership || {};
+    Object.keys(state.ownership).forEach((idxStr) => {
+      const idx = Number(idxStr);
+      const cur = state.ownership[idx];
+      const old = prevOwn[idx];
+      if (!old || old.level !== cur.level || old.owner !== cur.owner) {
+        if (renderer) renderer.triggerBuildPop(idx);
+      }
+    });
+    state.roadblocks = data.roadblocks || {};
+
+    let moved = false;
+    (data.players || []).forEach((rp, idx) => {
+      const lp = state.players[idx];
+      if (!lp) return;
+      if (lp.pos !== rp.pos) moved = true;
+      const diff = rp.money - lp.money;
+      lp.money = rp.money;
+      lp.pos = rp.pos;
+      lp.visualPos = rp.pos;
+      lp.hopHeight = 0;
+      lp.skipTurn = rp.skipTurn;
+      lp.items = Array.isArray(rp.items) ? rp.items : [];
+      lp.doubleBuff = !!rp.doubleBuff;
+      lp.nextDiceForced = rp.nextDiceForced || null;
+      if (diff !== 0 && data.eventType !== "SYNC_FULL") floatDelta(lp.pos, diff);
+      if (rp.skin && rp.skin !== activeSkins[idx] && idx !== net.role) {
+        setSkin(idx, rp.skin, { save: false });
+      }
+    });
+
+    if (moved || data.eventType === "TURN_END") {
+      if (renderer) renderer.resetCameraToFollow();
+    }
+    if (!suppressToast && data.extra && data.extra.toast) ui.showToast(data.extra.toast);
+    refreshHUD();
+  }
+
+  async function animateStepBetween(actor, startIdx, nextIdx, totalTiles) {
+    sound.playHop();
+    const duration = 200;
+    const t0 = performance.now();
+    await new Promise((resolve) => {
+      function step(now) {
+        const p = Math.min(1, (now - t0) / duration);
+        actor.visualPos = startIdx + p;
+        actor.hopHeight = Math.sin(p * Math.PI) * 34;
+        if (p < 1) requestAnimationFrame(step);
+        else {
+          actor.pos = nextIdx % totalTiles;
+          actor.visualPos = nextIdx % totalTiles;
+          actor.hopHeight = 0;
+          resolve();
+        }
+      }
+      requestAnimationFrame(step);
+    });
+  }
+
+  async function showDiceAnimation(steps) {
+    const overlay = document.getElementById("dice-overlay");
+    const cube = document.getElementById("cube-dice");
+    const pop = document.getElementById("dice-result-pop");
+    if (!overlay || !cube || !pop) return;
+
+    overlay.classList.remove("hidden");
+    pop.classList.remove("show");
+    cube.style.transition = "none";
+    cube.classList.add("rolling");
+    sound.playDice();
+
+    await new Promise((r) => setTimeout(r, 640));
+    cube.classList.remove("rolling");
+    cube.style.transition = "transform 0.72s cubic-bezier(0.22, 1.28, 0.36, 1)";
+    cube.style.transform = DICE_ROTATIONS[steps];
+
+    await new Promise((r) => setTimeout(r, 520));
+    pop.textContent = `+${steps}`;
+    pop.classList.add("show");
+    sound.playCoin();
+
+    await new Promise((r) => setTimeout(r, 480));
+    overlay.classList.add("hidden");
+    pop.classList.remove("show");
+  }
+
+  async function handleRemoteMessage(data) {
+    if (!data || data.gameType !== "monopoly") return;
+
+    if (data.eventType === "DICE_ROLL" && data.extra) {
+      const { actorId, steps, fromPos } = data.extra;
+      enqueueRemote(async () => {
+        const actor = state.players[actorId];
+        if (!actor) return;
+        state.isAnimating = true;
+        state.hasMovedOnce = true;
+        if (renderer) renderer.resetCameraToFollow();
+        refreshHUD();
+        if (typeof fromPos === "number") { actor.pos = fromPos; actor.visualPos = fromPos; }
+        await showDiceAnimation(steps);
+        const total = getCoords().length;
+        for (let s = 0; s < steps; s++) {
+          const sIdx = actor.pos;
+          const nIdx = (sIdx + 1) % total;
+          await animateStepBetween(actor, sIdx, nIdx, total);
+          if (state.roadblocks[nIdx] !== undefined) {
+            delete state.roadblocks[nIdx];
+            if (renderer) renderer.spawnParticles(getCoords()[nIdx].x, getCoords()[nIdx].y, "🍊", 18);
+            break;
+          }
+        }
+        state.isAnimating = false;
+        refreshHUD();
+      });
+      return;
+    }
+
+    if (data.eventType === "FLIGHT_ANIM" && data.extra) {
+      const { actorId, fromIdx, toIdx } = data.extra;
+      enqueueRemote(async () => {
+        const actor = state.players[actorId];
+        if (!actor || !renderer) return;
+        sound.playPlane();
+        await renderer.playFlightAnimation(actorId, fromIdx, toIdx, 880);
+        actor.pos = toIdx; actor.visualPos = toIdx;
+        renderer.spawnParticles(getCoords()[toIdx].x, getCoords()[toIdx].y, "✈️", 16);
+      });
+      return;
+    }
+
+    if (data.eventType === "WHEEL_SPIN" && data.extra) {
+      const { actorId, targetSliceIdx } = data.extra;
+      enqueueRemote(async () => {
+        const actor = state.players[actorId];
+        if (actor) openLuckyWheelModal(actor, { readOnly: true, forcedSliceIdx: targetSliceIdx });
+      });
+      return;
+    }
+
+    if (data.eventType === "CUDDLE_START") {
+      enqueueRemote(async () => { triggerCuddleEasterEgg(null, { isSpectatorSync: true }); });
+      return;
+    }
+
+    if (data.eventType === "GAME_OVER") {
+      enqueueRemote(async () => {
+        applySnapshotFields(data, { suppressToast: false });
+        const { winnerId, loserId, reasonZh, reasonVi } = data.extra || {};
+        if (typeof winnerId === "number" && typeof loserId === "number") {
+          openWinnerVoucherModal(state.players[winnerId], state.players[loserId], reasonZh, reasonVi);
+        }
+      });
+      return;
+    }
+
+    if (data.eventType === "TURN_END") {
+      enqueueRemote(async () => {
+        const actorId = typeof data.turn === "number" ? 1 - data.turn : 0;
+        const rp = (data.players || [])[actorId];
+        const lp = state.players[actorId];
+        if (rp && lp && lp.pos !== rp.pos) {
+          const total = getCoords().length;
+          const dist = (rp.pos - lp.pos + total) % total;
+          if (dist > 0 && dist <= 6) {
+            for (let k = 0; k < dist; k++) await animateStepBetween(lp, lp.pos, (lp.pos + 1) % total, total);
+          }
+        }
+        applySnapshotFields(data, { suppressToast: false });
+      });
+      return;
+    }
+
+    enqueueRemote(async () => { applySnapshotFields(data, { suppressToast: false }); });
+  }
+
+  async function handleRollDice() {
+    if (state.isAnimating || state.placingRoadblock || !state.active) return;
+    if (net.mode === "online" && net.role !== state.turn) return;
+
+    const player = state.players[state.turn];
+    state.cuddleDoneThisTurn = false;
+    state.extraTurnPending = false;
+
+    if (player.skipTurn > 0) {
+      player.skipTurn -= 1;
+      const msg = t(`${player.nameZh} 在小黑屋休息一回合`, `${player.nameVi} nghỉ 1 lượt tại nhà tù`);
+      ui.showToast(msg);
+      endTurn(msg);
+      return;
+    }
+
+    state.isAnimating = true;
+    if (renderer) renderer.resetCameraToFollow();
+    refreshHUD();
+
+    let steps;
+    if (player.nextDiceForced) { steps = player.nextDiceForced; player.nextDiceForced = null; }
+    else steps = Math.floor(Math.random() * 6) + 1;
+
+    if (net.mode === "online") syncOnline("DICE_ROLL", { actorId: state.turn, steps, fromPos: player.pos });
+
+    await showDiceAnimation(steps);
+    await movePlayerSteps(player, steps);
+  }
+
+  async function movePlayerSteps(player, steps, { direction = 1 } = {}) {
+    if (renderer) renderer.resetCameraToFollow();
+    state.hasMovedOnce = true;
+    const coords = getCoords();
+    const mapObj = getMapObj();
+    const totalTiles = coords.length;
+
+    for (let s = 0; s < steps; s++) {
+      const startIdx = player.pos;
+      const nextIdx = (startIdx + direction + totalTiles) % totalTiles;
+
+      if (direction === 1) {
+        await animateStepBetween(player, startIdx, nextIdx, totalTiles);
+      } else {
+        sound.playHop();
+        const t0 = performance.now();
+        await new Promise((resolve) => {
+          function backStep(now) {
+            const p = Math.min(1, (now - t0) / 210);
+            player.visualPos = startIdx - p;
+            player.hopHeight = Math.sin(p * Math.PI) * 30;
+            if (p < 1) requestAnimationFrame(backStep);
+            else { player.pos = nextIdx; player.visualPos = nextIdx; player.hopHeight = 0; resolve(); }
+          }
+          requestAnimationFrame(backStep);
+        });
+      }
+
+      if (direction === 1 && nextIdx === 0) grantStartSalary(player);
+
+      if (direction === 1 && state.roadblocks[nextIdx] !== undefined) {
+        delete state.roadblocks[nextIdx];
+        const tile = mapObj.tiles[nextIdx];
+        if (renderer) renderer.spawnParticles(coords[nextIdx].x, coords[nextIdx].y, "🍊", 20);
+        sound.playAlert();
+        ui.showToast(t(`🍊 撞上橘子路障！${player.nameZh} 被拦停在【${tile.zh}】！`, `🍊 Dính rào chắn cam tại ${tile.vi}!`));
+        await new Promise((r) => setTimeout(r, 380));
+        break;
+      }
+    }
+
+    try { onLandTile(player); }
+    catch (err) { console.error("onLandTile error:", err); finishTileResolution(player, "", 180); }
+  }
+
+  function grantStartSalary(player) {
+    const wObj = getWeather();
+    let salary = wObj.startSalary;
+    if (player.doubleBuff) { salary *= 2; player.doubleBuff = false; }
+    player.money += salary;
+    let bonusTxt = "";
+    if (wObj.id === "spring" || Math.random() < 0.5) {
+      const gained = grantRandomItem(player);
+      if (gained) bonusTxt = ` + 🎁${gained.zh}`;
+    }
+    sound.playCoin();
+    const c = getCoords()[0];
+    if (renderer) renderer.spawnParticles(c.x, c.y, "💰", 18);
+    floatDelta(0, salary);
+    ui.showToast(t(`${player.nameZh} 经过起点 +${salary.toLocaleString()}${bonusTxt}！`, `${player.nameVi} qua Bắt đầu +${salary.toLocaleString()}!`));
+    refreshHUD();
+  }
+
+  async function flyPlayerToTile(player, targetIdx, { checkPassStart = true, triggerLanding = true } = {}) {
+    const fromIdx = player.pos;
+    if (net.mode === "online") syncOnline("FLIGHT_ANIM", { actorId: player.id, fromIdx, toIdx: targetIdx });
+    sound.playPlane();
+    if (renderer) await renderer.playFlightAnimation(player.id, fromIdx, targetIdx, 920);
+    player.pos = targetIdx;
+    player.visualPos = targetIdx;
+    player.hopHeight = 0;
+    if (renderer) {
+      renderer.spawnParticles(getCoords()[targetIdx].x, getCoords()[targetIdx].y, "✈️", 18);
+      renderer.resetCameraToFollow();
+    }
+    if (checkPassStart && targetIdx < fromIdx && targetIdx !== 0) grantStartSalary(player);
+    refreshHUD();
+    if (triggerLanding) {
+      await new Promise((r) => setTimeout(r, 260));
+      onLandTile(player);
+    }
+  }
+
+  function finishTileResolution(player, toastMsg = "", delayMs = 0) {
+    const other = state.players[1 - player.id];
+    if (state.hasMovedOnce && !state.cuddleDoneThisTurn && player.pos === other.pos) {
+      state.cuddleDoneThisTurn = true;
+      setTimeout(() => {
+        if (net.mode === "online") syncOnline("CUDDLE_START");
+        triggerCuddleEasterEgg(() => endTurn(toastMsg, 220));
+      }, Math.max(180, delayMs));
+      return;
+    }
+    endTurn(toastMsg, delayMs);
+  }
+
+  function openBargainDiceDuel(player, ownerPlayer, tile, baseRent, ownerDoubled) {
+    const halfRent = Math.round(baseRent * 0.5);
+    const highRent = Math.round(baseRent * 1.15);
+    const pRoll = Math.floor(Math.random() * 6) + 1;
+    const oRoll = Math.floor(Math.random() * 6) + 1;
+    const won = pRoll >= oRoll;
+    const finalRent = won ? halfRent : highRent;
+
+    if (won) state.stats.duelsWon += 1;
+    if (ownerDoubled) ownerPlayer.doubleBuff = false;
+
+    const customEl = document.getElementById("modal-custom");
+    customEl.innerHTML = `
+      <div class="duel-arena">
+        <div class="duel-box"><div class="duel-name">${player.nameZh}</div><div class="duel-die ${won ? "win" : ""}">🎲 ${pRoll}</div></div>
+        <div class="duel-vs">VS</div>
+        <div class="duel-box"><div class="duel-name">${ownerPlayer.nameZh}</div><div class="duel-die ${!won ? "win" : ""}">🎲 ${oRoll}</div></div>
+      </div>
+    `;
+    sound.playDice();
+    setTimeout(() => (won ? sound.playSweet() : sound.playAlert()), 250);
+
+    ui.openModal({
+      ribbon: t("🎲 租金砍价骰子对决", "🎲 Đấu Xúc Xắc Giảm Tiền Thuê"),
+      icon: won ? "🎉" : "😅",
+      title: won ? t("砍价成功！租金直接打 5 折！", "Thắng kèo! Giảm 50% tiền thuê!") : t("砍价失败，按 115% 支付租金", "Thua kèo, trả 115% tiền thuê"),
+      desc: t(`你在【${tile.zh}】掷出 ${pRoll} 点，${ownerPlayer.nameZh} 掷出 ${oRoll} 点。`, `Bạn tung ${pRoll}, ${ownerPlayer.nameVi} tung ${oRoll} tại ${tile.vi}.`),
+      price: `💸 ${baseRent.toLocaleString()} → ${finalRent.toLocaleString()}`,
+      customHtmlReady: true,
+      buttons: [{
+        text: t("确认结算", "Xác nhận"),
+        cls: won ? "m-btn-green" : "m-btn-gold",
+        onClick: () => {
+          player.money -= finalRent; ownerPlayer.money += finalRent;
+          floatDelta(player.pos, -finalRent);
+          sound.playCoin();
+          if (renderer) renderer.spawnParticles(getCoords()[player.pos].x, getCoords()[player.pos].y, won ? "🎉" : "💸", 16);
+          const m = t(`🎲 砍价${won ? "成功(5折)" : "失败"}：${player.nameZh} 支付 ${finalRent.toLocaleString()} 金币`, `🎲 Đấu giảm giá ${won ? "thắng" : "thua"}: trả ${finalRent.toLocaleString()} xu`);
+          ui.showToast(m); ui.closeModal();
+          finishTileResolution(player, m, 200);
+        },
+      }],
+    });
+  }
+
+  function onLandTile(player) {
+    const mapObj = getMapObj();
+    const coords = mapObj.coords;
+    const tile = mapObj.tiles[player.pos];
+    const coord = coords[player.pos];
+    const wObj = getWeather();
+    let lastMsg = "";
+
+    if (tile.type === "city") {
+      const own = state.ownership[player.pos];
+      if (!own) {
+        const buyCost = getBuyPrice(tile);
+        const regInfo = REGIONS[state.mapKey][tile.region];
+        if (player.money >= buyCost) {
+          const discountTag = wObj.buyMul < 1 ? ` (${wObj.icon}${Math.round(wObj.buyMul * 100)}%)` : "";
+          ui.openModal({
+            ribbon: t(`发现新地标 • ${regInfo ? regInfo.zh : ""}`, "Khám phá địa danh mới"),
+            icon: tile.icon,
+            title: `${tile.zh} • ${tile.vi}`,
+            desc: t(`属于【${regInfo ? regInfo.zh : ""}】区域！买下立刻插上你的水豚头像标记，集齐连片租金 ×1.5！`, `Thuộc khu ${regInfo ? regInfo.vi : ""}! Mua để gắn huy hiệu Capybara, đủ bộ khu tăng thuê ×1.5!`),
+            price: `💰 ${buyCost.toLocaleString()}${discountTag}`,
+            buttons: [
+              {
+                text: t("买下占地！", "Mua ngay"),
+                cls: "m-btn-green",
+                onClick: () => {
+                  player.money -= buyCost;
+                  state.ownership[player.pos] = { owner: player.id, level: 1, mortgaged: false };
+                  sound.playBuild();
+                  floatDelta(player.pos, -buyCost);
+                  if (renderer) { renderer.triggerBuildPop(player.pos); renderer.spawnParticles(coord.x, coord.y, player.id === 0 ? "🏠" : "🏡", 16); }
+                  let m = t(`${player.nameZh} 买下并建起了【${tile.zh}】！`, `${player.nameVi} đã mua ${tile.vi}!`);
+                  if (hasRegionalMonopoly(player.id, player.pos) && regInfo) {
+                    sound.playSweet();
+                    if (renderer) renderer.spawnParticles(coord.x, coord.y, "🌟", 22);
+                    m = t(`✨ ${player.nameZh} 集齐【${regInfo.zh}】连片！该区租金 ×1.5！`, `✨ Đủ bộ khu ${regInfo.vi}! Tiền thuê ×1.5!`);
+                  }
+                  ui.showToast(m); ui.closeModal();
+                  finishTileResolution(player, m, 180);
+                },
+              },
+              { text: t("先不买", "Bỏ qua"), cls: "m-btn-gray", onClick: () => { ui.closeModal(); finishTileResolution(player, "", 120); } },
+            ],
+          });
+          return;
+        }
+        lastMsg = t(`金币不足，暂时买不起 ${tile.zh}`, `Không đủ xu mua ${tile.vi}`);
+        ui.showToast(lastMsg);
+      } else if (own.owner === player.id) {
+        if (own.mortgaged) {
+          const redeemCost = getRedeemCost(player.pos, own);
+          if (player.money >= redeemCost) {
+            ui.openModal({
+              ribbon: t("🏦 赎回抵押地产", "🏦 Chuộc lại đất thế chấp"),
+              icon: "🏦", title: `${tile.zh} • ${tile.vi}`,
+              desc: t("是否赎回这座城市恢复收租能力？", "Chuộc lại thành phố này để thu tiền thuê trở lại?"),
+              price: `💰 ${redeemCost.toLocaleString()}`,
+              buttons: [
+                {
+                  text: t("立刻赎回", "Chuộc lại"), cls: "m-btn-green",
+                  onClick: () => {
+                    player.money -= redeemCost; own.mortgaged = false;
+                    sound.playBuild(); floatDelta(player.pos, -redeemCost);
+                    if (renderer) renderer.triggerBuildPop(player.pos);
+                    const m = t(`${player.nameZh} 赎回了【${tile.zh}】！`, `${player.nameVi} đã chuộc lại ${tile.vi}!`);
+                    ui.showToast(m); ui.closeModal();
+                    finishTileResolution(player, m, 180);
+                  },
+                },
+                { text: t("暂不赎回", "Để sau"), cls: "m-btn-gray", onClick: () => { ui.closeModal(); finishTileResolution(player, "", 120); } },
+              ],
+            });
+            return;
+          }
+        }
+        const upCost = getUpgradePrice(tile);
+        if (!own.mortgaged && own.level < 3 && player.money >= upCost) {
+          const nextName = own.level === 1 ? t("Lv.2 双头徽章", "Cấp 2 (2 đầu)") : t("Lv.3 三头皇冠叠罗汉", "Cấp 3 (3 đầu Vương miện)");
+          const discountTag = wObj.buyMul < 1 ? ` (${wObj.icon}${Math.round(wObj.buyMul * 100)}%)` : "";
+          ui.openModal({
+            ribbon: t(`升级加头 ★${own.level} → ★${own.level + 1}`, `Nâng cấp ★${own.level + 1}`),
+            icon: own.level === 1 ? "✨" : "👑", title: `${tile.zh} • ${tile.vi}`,
+            desc: t(`回到自己的城市啦！升级为【${nextName}】，地图上多叠一个水豚头，过路费大幅飙升！`, `Nâng cấp thành ${nextName} để tăng mạnh tiền thuê!`),
+            price: `🔨 ${upCost.toLocaleString()}${discountTag}`,
+            buttons: [
+              {
+                text: t("升级加头！", "Nâng cấp"), cls: "m-btn-green",
+                onClick: () => {
+                  player.money -= upCost; own.level += 1;
+                  sound.playBuild(); floatDelta(player.pos, -upCost);
+                  if (renderer) { renderer.triggerBuildPop(player.pos); renderer.spawnParticles(coord.x, coord.y, own.level === 3 ? "👑" : "✨", 20); }
+                  const m = t(`${tile.zh} 建成 ${nextName}！`, `${tile.vi} lên cấp ★${own.level}!`);
+                  ui.showToast(m); ui.closeModal();
+                  finishTileResolution(player, m, 180);
+                },
+              },
+              { text: t("下次再说", "Để sau"), cls: "m-btn-gray", onClick: () => { ui.closeModal(); finishTileResolution(player, "", 120); } },
+            ],
+          });
+          return;
+        }
+        lastMsg = t(`巡视自己的 ${tile.zh} (★${own.level})`, `Thăm ${tile.vi} (★${own.level})`);
+        ui.showToast(lastMsg);
+      } else if (own.mortgaged) {
+        lastMsg = t(`${tile.zh} 处于银行抵押中，本次免过路费！`, `${tile.vi} đang thế chấp, miễn tiền thuê!`);
+        ui.showToast(lastMsg);
+      } else {
+        const ownerPlayer = state.players[own.owner];
+        let rent = getTileRent(player.pos, own);
+        let ownerDoubled = false;
+        if (ownerPlayer.doubleBuff) { rent *= 2; ownerDoubled = true; }
+
+        const freeIdx = player.items.indexOf("freerent");
+        const canDuel = rent >= 650;
+        if (freeIdx !== -1 || canDuel) {
+          const buttons = [];
+          if (freeIdx !== -1) {
+            buttons.push({
+              text: t("🛡️ 免租护盾全免", "🛡️ Dùng khiên miễn thuê"), cls: "m-btn-green",
+              onClick: () => {
+                consumeItem(player, freeIdx);
+                if (ownerDoubled) ownerPlayer.doubleBuff = false;
+                sound.playSweet();
+                if (renderer) renderer.spawnParticles(coord.x, coord.y, "🛡️", 18);
+                const m = t(`${player.nameZh} 用免租护盾免除了 ${rent.toLocaleString()} 租金！`, `${player.nameVi} dùng Khiên miễn ${rent.toLocaleString()} xu!`);
+                ui.showToast(m); ui.closeModal();
+                finishTileResolution(player, m, 200);
+              },
+            });
+          }
+          if (canDuel) {
+            buttons.push({
+              text: t("🎲 骰子砍价(赢5折/输+15%)", "🎲 Đấu xúc xắc (Thắng -50%)"), cls: "m-btn-pink",
+              onClick: () => { ui.closeModal(); openBargainDiceDuel(player, ownerPlayer, tile, rent, ownerDoubled); },
+            });
+          }
+          buttons.push({
+            text: t(`照常支付 ${rent.toLocaleString()}`, `Trả ${rent.toLocaleString()}`), cls: "m-btn-gray",
+            onClick: () => {
+              if (ownerDoubled) ownerPlayer.doubleBuff = false;
+              player.money -= rent; ownerPlayer.money += rent;
+              floatDelta(player.pos, -rent); sound.playCoin();
+              if (renderer) renderer.spawnParticles(coord.x, coord.y, "💸", 14);
+              const m = t(`踩中 ${ownerPlayer.nameZh} 的 ${tile.zh}，付租 ${rent.toLocaleString()}`, `Trả ${rent.toLocaleString()} xu tại ${tile.vi}`);
+              ui.showToast(m); ui.closeModal();
+              finishTileResolution(player, m, 200);
+            },
+          });
+
+          ui.openModal({
+            ribbon: t("💸 踩中对方地标", "💸 Nộp tiền thuê"),
+            icon: tile.icon,
+            title: `${ownerPlayer.nameZh} 的 ${tile.zh} (★${own.level})`,
+            desc: t(`需支付过路费 ${rent.toLocaleString()} 金币${ownerDoubled ? "（含对方双倍卡）" : ""}。可以直接付款、用护盾，或发起【骰子砍价对决】！`, `Tiền thuê: ${rent.toLocaleString()} xu. Trả ngay, dùng khiên hoặc đấu xúc xắc giảm 50%!`),
+            price: `💸 ${rent.toLocaleString()}`,
+            buttons,
+          });
+          return;
+        }
+
+        if (ownerDoubled) ownerPlayer.doubleBuff = false;
+        player.money -= rent; ownerPlayer.money += rent;
+        floatDelta(player.pos, -rent); sound.playCoin();
+        if (renderer) renderer.spawnParticles(coord.x, coord.y, "💸", 14);
+        lastMsg = t(`踩中 ${ownerPlayer.nameZh} 的 ${tile.zh}，付租 ${rent.toLocaleString()}！`, `Trả ${rent.toLocaleString()} xu tại ${tile.vi}!`);
+        ui.showToast(lastMsg);
+      }
+    } else if (tile.type === "fate") {
+      openLuckyWheelModal(player); return;
+    } else if (tile.type === "chance") {
+      openEventCardModal(player, EVENT_CARDS[Math.floor(Math.random() * EVENT_CARDS.length)]); return;
+    } else if (tile.type === "jail") {
+      player.skipTurn = 1; sound.playAlert();
+      lastMsg = t(`${player.nameZh} 误入小黑屋，下回合休息一次！`, `${player.nameVi} vào nhà tù, nghỉ 1 lượt!`);
+      ui.showToast(lastMsg);
+    } else if (tile.type === "shop") {
+      openShopModal(player); return;
+    } else if (tile.type === "flight") {
+      const flyDist = Math.round(coords.length * 0.22);
+      const target = (player.pos + flyDist) % coords.length;
+      const targetTile = mapObj.tiles[target];
+      ui.showToast(t(`✈️ 爱情航班起飞！直飞 ${flyDist} 格前往【${targetTile.zh}】！`, `✈️ Bay ${flyDist} ô tới ${targetTile.vi}!`));
+      flyPlayerToTile(player, target, { checkPassStart: true, triggerLanding: true });
+      return;
+    } else if (tile.type === "park") {
+      let bonus = wObj.parkBonus;
+      if (player.doubleBuff) { bonus *= 2; player.doubleBuff = false; }
+      player.money += bonus; floatDelta(player.pos, bonus); sound.playCoin();
+      if (renderer) renderer.spawnParticles(coord.x, coord.y, "☕", 16);
+      lastMsg = t(`在${tile.zh}放松休整，获得基金 +${bonus.toLocaleString()}！`, `Thư giãn tại ${tile.vi} +${bonus.toLocaleString()} xu!`);
+      ui.showToast(lastMsg);
+    }
+
+    finishTileResolution(player, lastMsg, 520);
+  }
+
+  function openShopModal(player) {
+    const coord = getCoords()[player.pos];
+    const saleKey = ITEM_KEYS[Math.floor(Math.random() * ITEM_KEYS.length)];
+    const saleItem = ITEM_DEFS[saleKey];
+    const halfPrice = Math.round(saleItem.price * 0.5);
+    const freeGained = grantRandomItem(player);
+    const freeText = freeGained
+      ? t(`🎁 进店免费获赠【${freeGained.icon}${freeGained.zh}】！`, `🎁 Tặng miễn phí ${freeGained.icon}${freeGained.vi}!`)
+      : t(`💰 背包已满，贴心折现 +600 金币！`, `💰 Túi đầy, đổi thành +600 xu!`);
+    if (!freeGained) { player.money += 600; floatDelta(player.pos, 600); }
+    sound.playSweet();
+    if (renderer) renderer.spawnParticles(coord.x, coord.y, "🛍️", 16);
+
+    const canBuySale = player.items.length < 4 && player.money >= halfPrice;
+    const buttons = [];
+    if (canBuySale) {
+      buttons.push({
+        text: t(`5折抢购 ${saleItem.icon}${saleItem.zh} (${halfPrice})`, `Mua nửa giá (${halfPrice})`),
+        cls: "m-btn-gold",
+        onClick: () => {
+          player.money -= halfPrice; player.items.push(saleKey);
+          floatDelta(player.pos, -halfPrice); sound.playCoin();
+          const m = t(`${player.nameZh} 半价购入【${saleItem.zh}】！`, `${player.nameVi} mua nửa giá ${saleItem.vi}!`);
+          ui.showToast(m); ui.closeModal();
+          finishTileResolution(player, m, 200);
+        },
+      });
+    }
+    buttons.push({ text: t("收下离开", "Nhận ngay"), cls: "m-btn-green", onClick: () => { ui.closeModal(); finishTileResolution(player, freeText, 180); } });
+
+    ui.openModal({
+      ribbon: t("🛍️ 水豚道具铺", "🛍️ Tiệm Đạo Cụ"),
+      icon: "🛍️", title: t("欢迎光临道具铺！", "Chào mừng đến Tiệm Thẻ!"),
+      desc: freeText + (canBuySale ? `\n\n🔥 ${t(`今日 5 折特惠：${saleItem.icon}${saleItem.zh}（${saleItem.descZh}）`, `Giảm 50%: ${saleItem.icon}${saleItem.vi}`)}` : ""),
+      price: canBuySale ? `🔥 5折特惠 💰 ${halfPrice}` : "🎁 免费福利",
+      buttons,
+    });
+  }
+
+  function openEventCardModal(player, card) {
+    const coord = getCoords()[player.pos];
+    let badgeText = "✨ 惊喜事件";
+    if (card.moneyDelta) badgeText = `${card.moneyDelta > 0 ? "+" : ""}${card.moneyDelta.toLocaleString()} 💰`;
+    else if (card.transferFromOther) badgeText = `+${card.transferFromOther.toLocaleString()} 🧧`;
+    else if (card.bothMoneyDelta) badgeText = `双方 +${card.bothMoneyDelta.toLocaleString()} 🎊`;
+    else if (card.extraTurn) badgeText = "⚡ 额外连动";
+    else if (card.moveForward) badgeText = `🚄 前冲 +${card.moveForward} 格`;
+    else if (card.moveBackward) badgeText = `🦀 后退 ${card.moveBackward} 格`;
+
+    ui.openModal({
+      ribbon: t("💌 奇遇事件卡", "💌 Thẻ Cơ Hội"),
+      icon: card.icon, title: `${card.titleZh} • ${card.titleVi}`,
+      desc: `${card.descZh}\n\n🇻🇳 ${card.descVi}`,
+      price: badgeText,
+      buttons: [{ text: t("执行效果", "Nhận ngay"), cls: "m-btn-pink", onClick: () => { ui.closeModal(); resolveEventCard(player, card, coord); } }],
+    });
+  }
+
+  function resolveEventCard(player, card, coord) {
+    const other = state.players[1 - player.id];
+    let msg = `${card.icon} ${card.titleZh}`;
+
+    if (card.moneyDelta) {
+      let delta = card.moneyDelta;
+      if (delta > 0 && player.doubleBuff) { delta *= 2; player.doubleBuff = false; }
+      player.money += delta; floatDelta(player.pos, delta);
+    }
+    if (card.bothMoneyDelta) {
+      state.players[0].money += card.bothMoneyDelta; state.players[1].money += card.bothMoneyDelta;
+      floatDelta(player.pos, card.bothMoneyDelta);
+    }
+    if (card.perOwnedBonus) {
+      const ownedCnt = Object.values(state.ownership).filter((o) => o.owner === player.id && !o.mortgaged).length;
+      let bonus = Math.max(card.minBonus || 0, ownedCnt * card.perOwnedBonus);
+      if (player.doubleBuff) { bonus *= 2; player.doubleBuff = false; }
+      player.money += bonus; floatDelta(player.pos, bonus); msg += ` (+${bonus.toLocaleString()})`;
+    }
+    if (card.tierDividend) {
+      let sum = 0;
+      Object.values(state.ownership).forEach((o) => { if (o.owner === player.id && !o.mortgaged) sum += o.level >= 3 ? card.tierDividend.lv3 : card.tierDividend.other; });
+      const bonus = Math.max(card.tierDividend.min, sum);
+      player.money += bonus; floatDelta(player.pos, bonus); msg += ` (+${bonus.toLocaleString()})`;
+    }
+    if (card.underdogBonus) {
+      const behind = getTotalAssets(player.id) < getTotalAssets(other.id);
+      const bonus = behind ? card.underdogBonus.behind : card.underdogBonus.ahead;
+      player.money += bonus; floatDelta(player.pos, bonus); msg += ` (+${bonus.toLocaleString()})`;
+    }
+    if (card.transferFromOther) {
+      other.money -= card.transferFromOther; player.money += card.transferFromOther;
+      floatDelta(player.pos, card.transferFromOther);
+    }
+    if (card.oppCityTaxHalfToMe) {
+      const oppCities = Object.values(state.ownership).filter((o) => o.owner === other.id).length;
+      const tax = Math.min(card.oppCityTaxHalfToMe.cap, oppCities * card.oppCityTaxHalfToMe.perCity);
+      if (tax > 0) {
+        other.money -= tax; const share = Math.round(tax / 2);
+        player.money += share; floatDelta(player.pos, share); msg += ` (+${share.toLocaleString()})`;
+      }
+    }
+    if (card.perOwnedTax) {
+      const cnt = Object.values(state.ownership).filter((o) => o.owner === player.id).length;
+      const tax = Math.min(card.taxCap || 1400, cnt * card.perOwnedTax);
+      if (tax > 0) { player.money -= tax; floatDelta(player.pos, -tax); msg += ` (-${tax.toLocaleString()})`; }
+    }
+    if (card.couplePoolRaffle) {
+      const { entry, prize } = card.couplePoolRaffle;
+      state.players[0].money -= entry; state.players[1].money -= entry;
+      const luckyId = Math.random() < 0.5 ? 0 : 1;
+      state.players[luckyId].money += prize;
+      floatDelta(state.players[luckyId].pos, prize - entry);
+      msg = t(`⚖️ 共享金库开奖！${state.players[luckyId].nameZh} 独中 ${prize.toLocaleString()}！`, `⚖️ ${state.players[luckyId].nameVi} trúng quỹ ${prize.toLocaleString()}!`);
+    }
+    if (card.giveItem) {
+      let overflow = 0;
+      for (let i = 0; i < card.giveItem; i++) if (!grantRandomItem(player)) overflow += card.overflowCash || 500;
+      if (overflow > 0) { player.money += overflow; floatDelta(player.pos, overflow); }
+    }
+    if (card.specificItem) {
+      if (player.items.length < 4) player.items.push(card.specificItem);
+      else if (card.overflowCash) { player.money += card.overflowCash; floatDelta(player.pos, card.overflowCash); }
+    }
+    if (card.activateDouble) player.doubleBuff = true;
+    if (card.extraTurn) state.extraTurnPending = true;
+
+    if (card.freeUpgradeOwned) {
+      const upgradable = Object.entries(state.ownership).filter(([, o]) => o.owner === player.id && !o.mortgaged && o.level < 3).map(([idx]) => Number(idx));
+      if (upgradable.length > 0) {
+        const pick = upgradable[Math.floor(Math.random() * upgradable.length)];
+        state.ownership[pick].level += 1; sound.playBuild();
+        if (renderer) renderer.triggerBuildPop(pick);
+        msg = t(`🏗️ 奇迹施工！${getMapObj().tiles[pick].zh} 免费升至 ★${state.ownership[pick].level}！`, `🏗️ ${getMapObj().tiles[pick].vi} miễn phí lên ★${state.ownership[pick].level}!`);
+      } else { player.money += card.fallbackCash || 1200; floatDelta(player.pos, card.fallbackCash || 1200); }
+    }
+    if (card.setWeatherId) {
+      const idx = WEATHER_EVENTS.findIndex((w) => w.id === card.setWeatherId);
+      if (idx !== -1) { state.weatherIdx = idx; state.weatherTurnsLeft = 4; }
+    }
+
+    sound.playCoin();
+    if (renderer) renderer.spawnParticles(coord.x, coord.y, card.icon, 16);
+    refreshHUD();
+
+    if (card.openWheelNow) { openLuckyWheelModal(player); return; }
+    if (card.moveToStart) {
+      grantStartSalary(player);
+      flyPlayerToTile(player, 0, { checkPassStart: false, triggerLanding: false }).then(() => finishTileResolution(player, msg, 180));
+      return;
+    }
+    if (card.jumpNearestUnowned) {
+      const tiles = getMapObj().tiles;
+      let target = -1;
+      for (let off = 1; off < tiles.length; off++) {
+        const idx = (player.pos + off) % tiles.length;
+        if (tiles[idx].type === "city" && !state.ownership[idx]) { target = idx; break; }
+      }
+      if (target !== -1) { flyPlayerToTile(player, target, { checkPassStart: true, triggerLanding: true }); return; }
+      player.money += 1500; floatDelta(player.pos, 1500);
+    }
+    if (card.jumpTileType) {
+      const tiles = getMapObj().tiles;
+      let target = -1;
+      for (let off = 1; off < tiles.length; off++) {
+        const idx = (player.pos + off) % tiles.length;
+        if (tiles[idx].type === card.jumpTileType) { target = idx; break; }
+      }
+      if (target !== -1) { flyPlayerToTile(player, target, { checkPassStart: true, triggerLanding: true }); return; }
+    }
+    if (card.moveForward) { movePlayerSteps(player, card.moveForward, { direction: 1 }); return; }
+    if (card.moveBackward) { movePlayerSteps(player, card.moveBackward, { direction: -1 }); return; }
+
+    ui.showToast(msg);
+    finishTileResolution(player, msg, 200);
+  }
+
+  function drawLuckyWheel(angleRad) {
+    const wc = document.getElementById("wheel-canvas");
+    if (!wc) return;
+    const wctx = wc.getContext("2d");
+    const size = wc.width, cx = size / 2, cy = size / 2, radius = size / 2 - 4;
+    const n = WHEEL_SLICES.length, arc = (Math.PI * 2) / n;
+    wctx.clearRect(0, 0, size, size);
+    wctx.save();
+    wctx.translate(cx, cy);
+    wctx.rotate(angleRad);
+    for (let i = 0; i < n; i++) {
+      const sl = WHEEL_SLICES[i];
+      const a0 = i * arc - Math.PI / 2, a1 = a0 + arc;
+      wctx.beginPath(); wctx.moveTo(0, 0); wctx.arc(0, 0, radius, a0, a1); wctx.closePath();
+      wctx.fillStyle = sl.color; wctx.fill();
+      wctx.lineWidth = 2.2; wctx.strokeStyle = "#fff8e1"; wctx.stroke();
+      wctx.save(); wctx.rotate(a0 + arc / 2);
+      wctx.textAlign = "right"; wctx.textBaseline = "middle"; wctx.fillStyle = sl.textColor;
+      wctx.font = "900 13px 'PingFang SC','Microsoft YaHei',sans-serif";
+      wctx.fillText(`${sl.icon} ${getLangMode() === "vi" ? sl.labelVi : sl.labelZh}`, radius - 12, 0);
+      wctx.restore();
+    }
+    wctx.beginPath(); wctx.arc(0, 0, 22, 0, Math.PI * 2);
+    wctx.fillStyle = "#fff8e1"; wctx.fill(); wctx.lineWidth = 3; wctx.strokeStyle = "#6d3b1e"; wctx.stroke();
+    wctx.font = "20px sans-serif"; wctx.textAlign = "center"; wctx.textBaseline = "middle"; wctx.fillText("🍊", 0, 1);
+    wctx.restore();
+  }
+
+  function openLuckyWheelModal(player, { readOnly = false, forcedSliceIdx = null } = {}) {
+    if (!readOnly) state.stats.wheels += 1;
+    wheelSpinning = false;
+    document.getElementById("modal-custom").innerHTML = `
+      <div class="wheel-wrap"><div class="wheel-pointer"></div><canvas id="wheel-canvas" width="256" height="256"></canvas></div>
+      <div id="wheel-status" style="text-align:center;font-size:12.5px;font-weight:900;color:#d84315;">
+        ${readOnly ? t(`${player.nameZh} 正在转动幸运大转盘！`, `${player.nameVi} đang quay Vòng Quay!`) : t("点击下方按钮转动幸运大转盘！", "Bấm nút để quay Vòng Quay May Mắn!")}
+      </div>`;
+    ui.openModal({
+      ribbon: t("🎡 命运幸运大转盘", "🎡 Vòng Quay May Mắn"),
+      icon: "", title: `${player.nameZh} 的好运时刻`, desc: "", customHtmlReady: true,
+      buttons: readOnly ? [] : [{ text: t("🎰 开始转动！", "🎰 Quay ngay!"), cls: "m-btn-pink", onClick: () => spinLuckyWheel(player) }],
+    });
+    drawLuckyWheel(wheelAngle);
+    if (readOnly && typeof forcedSliceIdx === "number") spinLuckyWheel(player, { readOnly: true, forcedSliceIdx });
+  }
+
+  function spinLuckyWheel(player, { readOnly = false, forcedSliceIdx = null } = {}) {
+    if (wheelSpinning) return;
+    wheelSpinning = true;
+    const btn = document.querySelector("#modal-actions button");
+    if (btn) btn.disabled = true;
+
+    const n = WHEEL_SLICES.length, arc = (Math.PI * 2) / n;
+    const targetSliceIdx = typeof forcedSliceIdx === "number" ? forcedSliceIdx : Math.floor(Math.random() * n);
+    if (!readOnly && net.mode === "online") syncOnline("WHEEL_SPIN", { actorId: player.id, targetSliceIdx });
+
+    const desiredMod = (Math.PI * 2 - (targetSliceIdx + 0.5) * arc) % (Math.PI * 2);
+    const startAngle = wheelAngle;
+    const curMod = ((startAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    const totalSpin = Math.PI * 2 * 5 + ((desiredMod - curMod + Math.PI * 2) % (Math.PI * 2));
+    const duration = 2400, t0 = performance.now();
+    let lastTickSlice = -1;
+
+    function animateWheel(now) {
+      const p = Math.min(1, (now - t0) / duration);
+      wheelAngle = startAngle + totalSpin * (1 - Math.pow(1 - p, 3.3));
+      drawLuckyWheel(wheelAngle);
+      const curSlice = Math.floor((((Math.PI * 2 - (wheelAngle % (Math.PI * 2))) % (Math.PI * 2)) / arc)) % n;
+      if (curSlice !== lastTickSlice) { lastTickSlice = curSlice; sound.playTone(620 + (curSlice % 2) * 140, "triangle", 0.035, 0, 0.08); }
+      if (p < 1) requestAnimationFrame(animateWheel);
+      else {
+        wheelSpinning = false;
+        if (readOnly) {
+          const sl = WHEEL_SLICES[targetSliceIdx];
+          const stEl = document.getElementById("wheel-status");
+          if (stEl) stEl.textContent = `${sl.icon} ${player.nameZh} 抽中【${sl.labelZh}】！`;
+          sound.playSweet();
+          setTimeout(() => ui.closeModal(), 1200);
+        } else resolveLuckyWheelSlice(player, WHEEL_SLICES[targetSliceIdx]);
+      }
+    }
+    requestAnimationFrame(animateWheel);
+  }
+
+  function resolveLuckyWheelSlice(player, sl) {
+    sound.playSweet();
+    const coord = getCoords()[player.pos];
+    const statusEl = document.getElementById("wheel-status");
+    let msg = "", triggerFly = false;
+    if (sl.id === "jackpot") {
+      let amt = 2500; if (player.doubleBuff) { amt *= 2; player.doubleBuff = false; }
+      player.money += amt; floatDelta(player.pos, amt);
+      msg = t(`🎉 抽中暴富大奖 +${amt.toLocaleString()} 金币！`, `🎉 Trúng lớn +${amt.toLocaleString()} xu!`);
+    } else if (sl.id === "item2") {
+      const names = [grantRandomItem(player), grantRandomItem(player)].filter(Boolean).map((x) => x.icon + x.zh).join(" + ");
+      if (names) msg = t(`🎁 抽中道具大礼包：${names}！`, `🎁 Nhận đạo cụ: ${names}!`);
+      else { player.money += 1000; floatDelta(player.pos, 1000); msg = t("🎁 背包已满，折现 +1,000 金币！", "🎁 Túi đầy, +1,000 xu!"); }
+    } else if (sl.id === "tea") {
+      let amt = 1200; if (player.doubleBuff) { amt *= 2; player.doubleBuff = false; }
+      player.money += amt; floatDelta(player.pos, amt);
+      msg = t(`🧋 获得奶茶基金 +${amt.toLocaleString()} 金币！`, `🧋 Quỹ trà sữa +${amt.toLocaleString()} xu!`);
+    } else if (sl.id === "double") {
+      if (player.items.length < 4) { player.items.push("double"); msg = t("✨ 获得【双倍收益卡】！", "✨ Nhận Thẻ nhân đôi!"); }
+      else { player.doubleBuff = true; msg = t("✨ 立刻激活【双倍收益】状态！", "✨ Kích hoạt ×2 ngay!"); }
+    } else if (sl.id === "fly3") {
+      triggerFly = true; msg = t("✈️ 顺风快车！立刻向前飞跃 3 格！", "✈️ Bay thẳng về phía trước 3 ô!");
+    } else if (sl.id === "redpkt") {
+      const other = state.players[1 - player.id];
+      other.money -= 800; player.money += 800; floatDelta(player.pos, 800);
+      msg = t(`🧧 抽中对方红包！从 ${other.nameZh} 账户转入 800 金币！`, `🧧 Lì xì +800 xu từ ${other.nameVi}!`);
+    } else if (sl.id === "treat") {
+      player.money -= 800; floatDelta(player.pos, -800); msg = t("🍜 抽中美食消费 -800 金币～", "🍜 Chi tiêu ẩm thực -800 xu!");
+    } else if (sl.id === "remote") {
+      if (player.items.length < 4) { player.items.push("remote"); msg = t("🎯 获得【遥控骰子】！", "🎯 Nhận Xúc xắc điều khiển!"); }
+      else { player.money += 800; floatDelta(player.pos, 800); msg = t("🎯 背包已满，折现 +800 金币！", "🎯 Túi đầy, +800 xu!"); }
+    }
+
+    if (statusEl) statusEl.textContent = msg;
+    if (renderer) renderer.spawnParticles(coord.x, coord.y, sl.icon, 20);
+    refreshHUD();
+    const actionsEl = document.getElementById("modal-actions");
+    actionsEl.innerHTML = "";
+    const okBtn = document.createElement("button");
+    okBtn.className = "m-btn m-btn-green";
+    okBtn.textContent = triggerFly ? t("✈️ 立刻起飞！", "✈️ Bay ngay!") : t("开心收下", "Nhận ngay");
+    okBtn.onclick = () => {
+      ui.closeModal(); ui.showToast(msg);
+      if (triggerFly) movePlayerSteps(player, 3);
+      else finishTileResolution(player, msg, 180);
+    };
+    actionsEl.appendChild(okBtn);
+  }
+
+  function triggerCuddleEasterEgg(onDone, { isSpectatorSync = false } = {}) {
+    if (!isSpectatorSync) state.stats.cuddles += 1;
+    const overlay = document.getElementById("cuddle-overlay");
+    const arena = document.getElementById("cuddle-arena");
+    const scorePill = document.getElementById("cuddle-score-pill");
+    document.getElementById("cuddle-title").textContent = t("💖 水豚同格红包雨触发！", "💖 Kích hoạt Mưa Lì Xì Capybara!");
+    document.getElementById("cuddle-sub").textContent = t("5 秒内狂点掉落的橘子和红包，双方共享收益！", "Chạm nhanh vào cam & lì xì trong 5 giây!");
+
+    arena.innerHTML = ""; overlay.classList.remove("hidden"); sound.playSweet();
+    const coord = getCoords()[state.players[state.turn].pos];
+    if (renderer) renderer.spawnParticles(coord.x, coord.y, "💖", 24);
+
+    let collected = 300, timeLeft = 5;
+    scorePill.textContent = `⏱️ ${timeLeft}s • 💰 +${collected}`;
+    const tokens = [{ emoji: "🍊", val: 150 }, { emoji: "🧋", val: 200 }, { emoji: "💖", val: 300 }, { emoji: "🧧", val: 250 }];
+
+    const spawnDrop = () => {
+      const tk = tokens[Math.floor(Math.random() * tokens.length)];
+      const el = document.createElement("div");
+      el.className = "rain-drop"; el.textContent = tk.emoji;
+      el.style.left = `${8 + Math.random() * 78}%`; el.style.top = "-48px";
+      arena.appendChild(el);
+      const dur = 1650 + Math.random() * 850, t0 = performance.now();
+      let caught = false;
+      el.addEventListener("pointerdown", (ev) => {
+        ev.stopPropagation(); if (caught) return; caught = true;
+        collected += tk.val;
+        sound.playTone(880 + Math.random() * 260, "sine", 0.08, 0, 0.1);
+        scorePill.textContent = `⏱️ ${timeLeft}s • 💰 +${collected}`;
+        el.textContent = `+${tk.val}`; el.style.fontSize = "20px"; el.style.fontWeight = "900"; el.style.color = "#ffeb3b";
+        setTimeout(() => el.remove(), 250);
+      });
+      function fall(now) {
+        if (caught || !el.parentElement) return;
+        const p = (now - t0) / dur;
+        if (p >= 1) { el.remove(); return; }
+        el.style.top = `${-48 + p * (arena.clientHeight + 90)}px`;
+        requestAnimationFrame(fall);
+      }
+      requestAnimationFrame(fall);
+    };
+
+    const spawnTimer = setInterval(spawnDrop, 250); spawnDrop(); spawnDrop();
+    const countTimer = setInterval(() => {
+      timeLeft -= 1;
+      if (timeLeft <= 0) {
+        clearInterval(spawnTimer); clearInterval(countTimer);
+        overlay.classList.add("hidden"); arena.innerHTML = "";
+        if (!isSpectatorSync) {
+          state.players[0].money += collected; state.players[1].money += collected;
+          floatDelta(state.players[0].pos, collected); sound.playWin();
+          ui.showToast(t(`💖 红包雨大丰收！双方各领 +${collected.toLocaleString()} 金币！`, `💖 Cả hai cùng nhận +${collected.toLocaleString()} xu!`));
+          refreshHUD();
+          if (onDone) onDone();
+        }
+      } else scorePill.textContent = `⏱️ ${timeLeft}s • 💰 +${collected}`;
+    }, 1000);
+  }
+
+  function openMortgageRescueModal(debtor, onResolved) {
+    const tiles = getMapObj().tiles;
+    const mortgageable = Object.entries(state.ownership)
+      .filter(([, o]) => o.owner === debtor.id && !o.mortgaged)
+      .map(([idx, o]) => ({ idx: Number(idx), own: o, tile: tiles[idx], val: getMortgageValue(Number(idx), o) }));
+    if (mortgageable.length === 0) { onResolved(false); return; }
+
+    const customEl = document.getElementById("modal-custom");
+    customEl.innerHTML = "";
+    const list = document.createElement("div"); list.className = "asset-list";
+    mortgageable.forEach((m) => {
+      const row = document.createElement("div"); row.className = "asset-item";
+      row.innerHTML = `<span>${m.tile.icon} ${m.tile.zh} ★${m.own.level}</span>`;
+      const btn = document.createElement("button"); btn.className = "item-use-btn";
+      btn.textContent = `🏦 +${m.val.toLocaleString()}`;
+      btn.onclick = () => {
+        m.own.mortgaged = true; debtor.money += m.val; floatDelta(m.idx, m.val);
+        sound.playCoin(); refreshHUD(); ui.closeModal();
+        if (debtor.money >= 0) {
+          ui.showToast(t(`🏦 ${debtor.nameZh} 抵押【${m.tile.zh}】成功续命！`, `🏦 ${debtor.nameVi} thế chấp ${m.tile.vi} thành công!`));
+          onResolved(true);
+        } else openMortgageRescueModal(debtor, onResolved);
+      };
+      row.appendChild(btn); list.appendChild(row);
+    });
+    customEl.appendChild(list);
+
+    ui.openModal({
+      ribbon: t("🏦 资金告急 • 抵押房产自救", "🏦 Thế chấp cứu nguy"),
+      icon: "🏦",
+      title: t(`${debtor.nameZh} 当前负债 ${debtor.money.toLocaleString()}`, `${debtor.nameVi} đang âm ${debtor.money.toLocaleString()}`),
+      desc: t("可抵押名下房产换取 60% 现金渡过危机（之后可随时赎回），避免直接破产！", "Thế chấp thành phố lấy 60% tiền mặt để tránh phá sản!"),
+      customHtmlReady: true,
+      buttons: [{ text: t("放弃并宣告破产", "Chấp nhận phá sản"), cls: "m-btn-gray", onClick: () => { ui.closeModal(); onResolved(false); } }],
+    });
+  }
+
+  function openWinnerVoucherModal(winner, loser, reasonZh, reasonVi) {
+    sound.playWin();
+    const p0 = state.players[0], p1 = state.players[1];
+    const p0Props = Object.values(state.ownership).filter((o) => o.owner === 0).length;
+    const p1Props = Object.values(state.ownership).filter((o) => o.owner === 1).length;
+    document.getElementById("modal-custom").innerHTML = `
+      <div class="voucher-box">
+        <div class="voucher-title">🏆 水豚冠军荣誉奖状 • Cúp Vô Địch Capybara</div>
+        <div style="font-size:12px;font-weight:800;color:#5c2f14;line-height:1.45;">
+          恭喜 <b>${winner.nameZh} (${winner.nameVi})</b> 在本场中越大富翁对决中荣获大赢家称号！
+        </div>
+        <div style="font-size:10.5px;font-weight:700;color:#8d6e63;margin-top:4px;">
+          💖 红包雨 ${state.stats.cuddles} 次 • 🎡 转盘 ${state.stats.wheels} 次 • 🎲 砍价胜 ${state.stats.duelsWon} 次 • 🎒 用卡 ${state.stats.itemsUsed} 次
+        </div>
+      </div>
+      <div class="voucher-stats">
+        <div class="voucher-stat-card">
+          <div style="color:#d84315;">🧡 噜噜 Lulu</div>
+          <div>现金: ${p0.money.toLocaleString()}</div>
+          <div>地产: ${p0Props}处 (${countMonopolies(0)}连片)</div>
+          <div>总资产: <b>${getTotalAssets(0).toLocaleString()}</b></div>
+        </div>
+        <div class="voucher-stat-card">
+          <div style="color:#c2185b;">💖 噜妹 Lumei</div>
+          <div>现金: ${p1.money.toLocaleString()}</div>
+          <div>地产: ${p1Props}处 (${countMonopolies(1)}连片)</div>
+          <div>总资产: <b>${getTotalAssets(1).toLocaleString()}</b></div>
+        </div>
+      </div>`;
+    ui.openModal({
+      ribbon: t("🏆 对局圆满结束", "🏆 Kết thúc ván chơi"),
+      icon: "👑", title: t(`${winner.nameZh} 获胜！`, `${winner.nameVi} Chiến thắng!`),
+      desc: t(reasonZh, reasonVi), price: `💎 ${getTotalAssets(winner.id).toLocaleString()}`,
+      customHtmlReady: true,
+      buttons: [
+        { text: t("再来一局", "Chơi lại"), cls: "m-btn-green", onClick: () => { ui.closeModal(); resetGameData(); syncOnline("SYNC_FULL", { toast: t("新的一局开始啦！", "Ván mới bắt đầu!") }); refreshHUD(); } },
+        { text: t("回大厅", "Về sảnh"), cls: "m-btn-gray", onClick: () => { ui.closeModal(); ui.backToLobby(); } },
+      ],
+    });
+  }
+
+  function advanceWeatherIfNeeded() {
+    state.weatherTurnsLeft -= 1;
+    if (state.weatherTurnsLeft <= 0) {
+      let nextIdx = Math.floor(Math.random() * WEATHER_EVENTS.length);
+      if (nextIdx === state.weatherIdx) nextIdx = (nextIdx + 1) % WEATHER_EVENTS.length;
+      state.weatherIdx = nextIdx; state.weatherTurnsLeft = 4;
+      const wObj = getWeather();
+      ui.showToast(`${wObj.icon} 节气更替【${wObj.zh}】：${wObj.effectZh}`);
+    }
+  }
+
+  function endTurn(toastMsg = "", delayMs = 0) {
+    const finish = () => {
+      state.isAnimating = false;
+      const debtor = state.players.find((p) => p.money < 0);
+      if (debtor) {
+        const canControlDebtor = net.mode === "local" || net.role === debtor.id;
+        if (canControlDebtor) {
+          openMortgageRescueModal(debtor, (survived) => {
+            if (survived) endTurn(toastMsg, 0);
+            else {
+              const winner = state.players[1 - debtor.id];
+              const rZh = `${debtor.nameZh} 资金耗尽破产啦！`, rVi = `${debtor.nameVi} đã phá sản!`;
+              syncOnline("GAME_OVER", { toast: toastMsg, winnerId: winner.id, loserId: debtor.id, reasonZh: rZh, reasonVi: rVi });
+              openWinnerVoucherModal(winner, debtor, rZh, rVi);
+            }
+          });
+          return;
+        }
+        const winner = state.players[1 - debtor.id];
+        const rZh = `${debtor.nameZh} 资金耗尽破产啦！`, rVi = `${debtor.nameVi} đã phá sản!`;
+        syncOnline("GAME_OVER", { toast: toastMsg, winnerId: winner.id, loserId: debtor.id, reasonZh: rZh, reasonVi: rVi });
+        openWinnerVoucherModal(winner, debtor, rZh, rVi);
+        return;
+      }
+
+      if (state.winMode === "target40k") {
+        const a0 = getTotalAssets(0), a1 = getTotalAssets(1);
+        if (a0 >= 40000 || a1 >= 40000) {
+          const winId = a0 >= a1 ? 0 : 1;
+          const rZh = "率先突破 40,000 总资产大关！", rVi = "Đầu tiên đạt mốc 40,000 tổng tài sản!";
+          syncOnline("GAME_OVER", { toast: toastMsg, winnerId: winId, loserId: 1 - winId, reasonZh: rZh, reasonVi: rVi });
+          openWinnerVoucherModal(state.players[winId], state.players[1 - winId], rZh, rVi);
+          return;
+        }
+      }
+
+      if (state.extraTurnPending) {
+        state.extraTurnPending = false;
+        const msg = t(`⚡ ${state.players[state.turn].nameZh} 触发额外连动！再掷一次！`, `⚡ ${state.players[state.turn].nameVi} được đi thêm 1 lượt!`);
+        syncOnline("TURN_END", { toast: msg }); ui.showToast(msg); refreshHUD();
+        return;
+      }
+
+      const nextTurn = 1 - state.turn;
+      if (nextTurn === 0) {
+        state.round += 1;
+        if (state.winMode === "rounds25" && state.round > 25) {
+          const a0 = getTotalAssets(0), a1 = getTotalAssets(1);
+          const winId = a0 >= a1 ? 0 : 1;
+          const rZh = "25 回合激战结束，以总资产优势夺冠！", rVi = "Kết thúc 25 lượt, thắng bằng tổng tài sản!";
+          syncOnline("GAME_OVER", { toast: toastMsg, winnerId: winId, loserId: 1 - winId, reasonZh: rZh, reasonVi: rVi });
+          openWinnerVoucherModal(state.players[winId], state.players[1 - winId], rZh, rVi);
+          return;
+        }
+        advanceWeatherIfNeeded();
+      }
+      state.turn = nextTurn;
+      syncOnline("TURN_END", { toast: toastMsg });
+      refreshHUD();
+    };
+    if (delayMs > 0) setTimeout(finish, delayMs);
+    else finish();
+  }
+
+  function consumeItem(player, idx) { player.items.splice(idx, 1); state.stats.itemsUsed += 1; }
+  function cancelRoadblockPlacement() { state.placingRoadblock = false; const pb = document.getElementById("place-banner"); if (pb) pb.classList.add("hidden"); refreshHUD(); }
+
+  function placeRoadblockOnTile(tileIdx) {
+    const player = state.players[state.turn];
+    const rbIdx = player.items.indexOf("roadblock");
+    if (rbIdx === -1) { cancelRoadblockPlacement(); return; }
+    if (tileIdx === 0) { ui.showToast(t("起点格不能放路障哦，请选其它格！", "Không thể đặt ở ô Bắt đầu!")); return; }
+    consumeItem(player, rbIdx);
+    state.roadblocks[tileIdx] = player.id;
+    state.placingRoadblock = false;
+    document.getElementById("place-banner").classList.add("hidden");
+    sound.playBuild();
+    if (renderer) renderer.spawnParticles(getCoords()[tileIdx].x, getCoords()[tileIdx].y, "🍊", 18);
+    const tile = getMapObj().tiles[tileIdx];
+    const msg = t(`${player.nameZh} 在【${tile.zh}】放下了橘子路障！`, `${player.nameVi} đặt Rào chắn cam tại ${tile.vi}!`);
+    ui.showToast(msg); syncOnline("USE_ITEM", { toast: msg }); refreshHUD();
+  }
+
+  function openItemBagModal() {
+    if (state.isAnimating) return;
+    const isMyTurn = net.mode === "local" || net.role === state.turn;
+    const ownerIdx = net.mode === "online" && net.role >= 0 ? net.role : state.turn;
+    const player = state.players[ownerIdx];
+    const customEl = document.getElementById("modal-custom");
+    customEl.innerHTML = "";
+    if (player.items.length === 0) {
+      customEl.innerHTML = `<div style="text-align:center;font-size:12.5px;font-weight:800;color:#8d6e63;padding:10px 0;">${t("背包空空如也～经过起点、道具铺或转盘都可以获得道具！", "Túi đang trống! Qua Tiệm Thẻ hoặc Vòng Quay để nhận đạo cụ!")}</div>`;
+    } else {
+      const list = document.createElement("div"); list.className = "item-list";
+      player.items.forEach((key, idx) => {
+        const def = ITEM_DEFS[key];
+        const card = document.createElement("div"); card.className = "item-card";
+        card.innerHTML = `<div class="item-card-left"><div class="item-card-ico">${def.icon}</div><div><div class="item-card-name">${def.zh} <small style="opacity:0.7;">${def.vi}</small></div><div class="item-card-desc">${getLangMode() === "vi" ? def.descVi : def.descZh}</div></div></div>`;
+        const btn = document.createElement("button"); btn.className = "item-use-btn";
+        if (key === "freerent") { btn.textContent = t("被动", "Tự động"); btn.disabled = true; }
+        else { btn.textContent = t("使用", "Dùng"); btn.disabled = !isMyTurn || ownerIdx !== state.turn; btn.onclick = () => useItemFromBag(player, idx, key); }
+        card.appendChild(btn); list.appendChild(card);
+      });
+      customEl.appendChild(list);
+    }
+    ui.openModal({
+      ribbon: t(`🎒 ${player.nameZh} 的道具背包 (${player.items.length}/4)`, `🎒 Túi đạo cụ (${player.items.length}/4)`),
+      icon: "🎒", title: t("战术道具卡", "Thẻ Đạo Cụ Chiến Thuật"),
+      desc: !isMyTurn ? t("当前是对方回合，等轮到你时再使用哦～", "Chờ đến lượt bạn nhé!") : "",
+      customHtmlReady: true,
+      buttons: [{ text: t("关闭", "Đóng"), cls: "m-btn-gray", onClick: ui.closeModal }],
+    });
+  }
+
+  function useItemFromBag(player, idx, key) {
+    if (key === "remote") {
+      const customEl = document.getElementById("modal-custom"); customEl.innerHTML = "";
+      const grid = document.createElement("div"); grid.className = "dice-pick-grid";
+      [1, 2, 3, 4, 5, 6].forEach((n) => {
+        const b = document.createElement("button"); b.className = "dice-pick-btn"; b.textContent = `🎲 ${n}`;
+        b.onclick = () => {
+          consumeItem(player, idx); player.nextDiceForced = n; sound.playSweet();
+          const m = t(`🎯 ${player.nameZh} 锁定下一次掷骰点数为 ${n}！`, `🎯 Khóa xúc xắc thành ${n} điểm!`);
+          ui.showToast(m); syncOnline("USE_ITEM", { toast: m }); ui.closeModal(); refreshHUD();
+        };
+        grid.appendChild(b);
+      });
+      customEl.appendChild(grid);
+      ui.openModal({ ribbon: t("🎯 遥控骰子", "🎯 Xúc xắc điều khiển"), icon: "🎯", title: t("选择本回合要走的点数", "Chọn số bước muốn đi"), desc: "", customHtmlReady: true, buttons: [{ text: t("返回", "Quay lại"), cls: "m-btn-gray", onClick: openItemBagModal }] });
+      return;
+    }
+    if (key === "roadblock") {
+      ui.closeModal(); state.placingRoadblock = true;
+      document.getElementById("place-banner").classList.remove("hidden");
+      if (renderer && !state.camera.overviewMode) renderer.toggleCameraView();
+      refreshHUD(); return;
+    }
+    if (key === "double") {
+      consumeItem(player, idx); player.doubleBuff = true; sound.playSweet();
+      const m = t(`✨ ${player.nameZh} 激活【双倍收益 ×2】光环！`, `✨ Kích hoạt Nhân Đôi ×2!`);
+      ui.showToast(m); syncOnline("USE_ITEM", { toast: m }); ui.closeModal(); refreshHUD(); return;
+    }
+    if (key === "demolish") {
+      const oppId = 1 - player.id, tiles = getMapObj().tiles;
+      const targets = Object.entries(state.ownership).filter(([, o]) => o.owner === oppId);
+      if (targets.length === 0) { ui.showToast(t("对方还没有房产可以降级哦", "Đối phương chưa có đất!")); return; }
+      const customEl = document.getElementById("modal-custom"); customEl.innerHTML = "";
+      const list = document.createElement("div"); list.className = "asset-list";
+      targets.forEach(([tIdx, o]) => {
+        const ti = Number(tIdx); const row = document.createElement("div"); row.className = "asset-item";
+        row.innerHTML = `<span>${tiles[ti].icon} ${tiles[ti].zh} (★${o.level})</span>`;
+        const btn = document.createElement("button"); btn.className = "item-use-btn"; btn.textContent = "🔨 降级";
+        btn.onclick = () => {
+          consumeItem(player, idx);
+          if (o.level > 1) { o.level -= 1; if (renderer) renderer.triggerBuildPop(ti); } else delete state.ownership[ti];
+          sound.playAlert();
+          if (renderer) renderer.spawnParticles(getCoords()[ti].x, getCoords()[ti].y, "🔨", 18);
+          const m = t(`🔨 ${player.nameZh} 拆除了【${tiles[ti].zh}】1 级！`, `🔨 Hạ 1 cấp tại ${tiles[ti].vi}!`);
+          ui.showToast(m); syncOnline("USE_ITEM", { toast: m }); ui.closeModal(); refreshHUD();
+        };
+        row.appendChild(btn); list.appendChild(row);
+      });
+      customEl.appendChild(list);
+      ui.openModal({ ribbon: t("🔨 降级铁锤", "🔨 Búa hạ cấp"), icon: "🔨", title: t("选择要降级的对方城市", "Chọn thành phố đối phương"), desc: "", customHtmlReady: true, buttons: [{ text: t("取消", "Hủy"), cls: "m-btn-gray", onClick: ui.closeModal }] });
+      return;
+    }
+    if (key === "swap") {
+      const oppId = 1 - player.id;
+      const myOwned = Object.entries(state.ownership).filter(([, o]) => o.owner === player.id);
+      const oppOwned = Object.entries(state.ownership).filter(([, o]) => o.owner === oppId);
+      if (myOwned.length === 0 || oppOwned.length === 0) { ui.showToast(t("需要双方都至少有 1 处房产才能互换", "Cả hai cần có ít nhất 1 mảnh đất!")); return; }
+      openSwapPickStep1(player, idx, myOwned, oppOwned);
+    }
+  }
+
+  function openSwapPickStep1(player, itemIdx, myOwned, oppOwned) {
+    const tiles = getMapObj().tiles, customEl = document.getElementById("modal-custom"); customEl.innerHTML = "";
+    const list = document.createElement("div"); list.className = "asset-list";
+    myOwned.forEach(([tIdx, o]) => {
+      const ti = Number(tIdx); const row = document.createElement("div"); row.className = "asset-item";
+      row.innerHTML = `<span>${tiles[ti].icon} ${tiles[ti].zh} ★${o.level}</span>`;
+      const btn = document.createElement("button"); btn.className = "item-use-btn"; btn.textContent = t("选这处", "Chọn");
+      btn.onclick = () => openSwapPickStep2(player, itemIdx, ti, oppOwned);
+      row.appendChild(btn); list.appendChild(row);
+    });
+    customEl.appendChild(list);
+    ui.openModal({ ribbon: t("🔄 换地契约 (1/2)", "🔄 Đổi đất (1/2)"), icon: "🔄", title: t("先选出你的 1 处房产", "Chọn 1 mảnh đất của bạn"), desc: "", customHtmlReady: true, buttons: [{ text: t("取消", "Hủy"), cls: "m-btn-gray", onClick: ui.closeModal }] });
+  }
+
+  function openSwapPickStep2(player, itemIdx, myTileIdx, oppOwned) {
+    const tiles = getMapObj().tiles, customEl = document.getElementById("modal-custom"); customEl.innerHTML = "";
+    const list = document.createElement("div"); list.className = "asset-list";
+    oppOwned.forEach(([tIdx, o]) => {
+      const ti = Number(tIdx); const row = document.createElement("div"); row.className = "asset-item";
+      row.innerHTML = `<span>${tiles[ti].icon} ${tiles[ti].zh} ★${o.level}</span>`;
+      const btn = document.createElement("button"); btn.className = "item-use-btn"; btn.textContent = t("互换！", "Đổi!");
+      btn.onclick = () => {
+        consumeItem(player, itemIdx);
+        const myO = state.ownership[myTileIdx], oppO = state.ownership[ti];
+        const tmp = myO.owner; myO.owner = oppO.owner; oppO.owner = tmp;
+        sound.playSweet();
+        if (renderer) { renderer.triggerBuildPop(myTileIdx); renderer.triggerBuildPop(ti); }
+        const m = t(`🔄 ${player.nameZh} 用【${tiles[myTileIdx].zh}】换走了【${tiles[ti].zh}】！`, `🔄 Hoán đổi ${tiles[myTileIdx].vi} ↔ ${tiles[ti].vi}!`);
+        ui.showToast(m); syncOnline("USE_ITEM", { toast: m }); ui.closeModal(); refreshHUD();
+      };
+      row.appendChild(btn); list.appendChild(row);
+    });
+    customEl.appendChild(list);
+    ui.openModal({ ribbon: t("🔄 换地契约 (2/2)", "🔄 Đổi đất (2/2)"), icon: "🔄", title: t(`用【${tiles[myTileIdx].zh}】换对方哪处？`, `Đổi ${tiles[myTileIdx].vi} lấy ô nào?`), desc: "", customHtmlReady: true, buttons: [{ text: t("取消", "Hủy"), cls: "m-btn-gray", onClick: ui.closeModal }] });
+  }
+
+  function openTileDeedModal(tileIdx) {
+    const tile = getMapObj().tiles[tileIdx]; if (!tile) return;
+    const own = state.ownership[tileIdx];
+    if (tile.type !== "city") {
+      ui.openModal({ ribbon: t("特殊功能格", "Ô Đặc Biệt"), icon: tile.icon, title: `${tile.zh} • ${tile.vi}`, desc: t("踩到此格会触发专属特色事件，双指缩放可查看整张棋盘！", "Bước vào ô này sẽ kích hoạt sự kiện đặc biệt!"), buttons: [{ text: t("知道了", "Đã hiểu"), cls: "m-btn-gold", onClick: ui.closeModal }] });
+      return;
+    }
+    const reg = REGIONS[state.mapKey][tile.region];
+    const buyP = getBuyPrice(tile), upP = getUpgradePrice(tile);
+    const rent = own ? getTileRent(tileIdx, own) : Math.round(tile.price * 0.35 * getWeather().rentMul);
+    const ownerName = own ? `${state.players[own.owner].nameZh} (★${own.level}${own.mortgaged ? " 🏦抵押中" : ""})` : t("无主空地", "Đất trống");
+    const buttons = [];
+    const isMyTurn = net.mode === "local" || net.role === state.turn;
+    if (own && own.owner === state.turn && isMyTurn && !state.isAnimating) {
+      if (own.mortgaged) {
+        const rc = getRedeemCost(tileIdx, own);
+        if (state.players[own.owner].money >= rc) {
+          buttons.push({ text: t(`赎回 (${rc.toLocaleString()})`, `Chuộc (${rc.toLocaleString()})`), cls: "m-btn-green", onClick: () => { state.players[own.owner].money -= rc; own.mortgaged = false; sound.playBuild(); floatDelta(tileIdx, -rc); if (renderer) renderer.triggerBuildPop(tileIdx); syncOnline("MORTGAGE_UPDATE", { toast: t(`${tile.zh} 已赎回`, `${tile.vi} đã chuộc lại`) }); ui.closeModal(); refreshHUD(); } });
+        }
+      } else {
+        const mv = getMortgageValue(tileIdx, own);
+        buttons.push({ text: t(`🏦 抵押 (+${mv.toLocaleString()})`, `🏦 Thế chấp (+${mv.toLocaleString()})`), cls: "m-btn-gold", onClick: () => { own.mortgaged = true; state.players[own.owner].money += mv; sound.playCoin(); floatDelta(tileIdx, mv); syncOnline("MORTGAGE_UPDATE", { toast: t(`${tile.zh} 已抵押 +${mv.toLocaleString()}`, `${tile.vi} thế chấp +${mv.toLocaleString()}`) }); ui.closeModal(); refreshHUD(); } });
+      }
+    }
+    buttons.push({ text: t("关闭", "Đóng"), cls: "m-btn-gray", onClick: ui.closeModal });
+    ui.openModal({
+      ribbon: `${t("地契详情", "Chi tiết đất")} • ${reg ? reg.zh : ""}`, icon: tile.icon, title: `${tile.zh} • ${tile.vi}`,
+      desc: `归属：${ownerName}\n买地价：${buyP.toLocaleString()} | 升级价：${upP.toLocaleString()}\n当前租金：${rent.toLocaleString()}（集齐【${reg ? reg.zh : ""}】×1.5）`,
+      price: own ? `💸 租金 ${rent.toLocaleString()}` : `💰 地价 ${buyP.toLocaleString()}`, buttons,
+    });
+  }
+
+  function openAssetsModal() {
+    const tiles = getMapObj().tiles, customEl = document.getElementById("modal-custom"); customEl.innerHTML = "";
+    const wrap = document.createElement("div"); wrap.className = "asset-list";
+    state.players.forEach((p) => {
+      const owned = Object.entries(state.ownership).filter(([, o]) => o.owner === p.id);
+      const secTitle = document.createElement("div");
+      secTitle.style.cssText = `font-weight:900;font-size:12px;color:${p.color};margin:4px 0 2px;`;
+      secTitle.textContent = `${p.id === 0 ? "🧡" : "💖"} ${p.nameZh} (${owned.length}处 • 资产 ${getTotalAssets(p.id).toLocaleString()})`;
+      wrap.appendChild(secTitle);
+      if (owned.length === 0) {
+        const empty = document.createElement("div"); empty.style.cssText = "font-size:11px;color:#8d6e63;padding-left:6px;";
+        empty.textContent = t("暂无房产", "Chưa có đất"); wrap.appendChild(empty);
+      } else {
+        owned.forEach(([idx, o]) => {
+          const ti = Number(idx); const row = document.createElement("div"); row.className = "asset-item";
+          row.innerHTML = `<span>${tiles[ti].icon} ${tiles[ti].zh} ★${o.level}${o.mortgaged ? " 🏦" : ""}</span><span style="color:#d84315;">租 ${getTileRent(ti, o)}</span>`;
+          row.style.cursor = "pointer"; row.onclick = () => { ui.closeModal(); openTileDeedModal(ti); };
+          wrap.appendChild(row);
+        });
+      }
+    });
+    customEl.appendChild(wrap);
+    ui.openModal({ ribbon: t("🗺️ 双方房产总览", "🗺️ Tổng quan bất động sản"), icon: "🗺️", title: getMapObj().nameZh, desc: t("点击任意房产可查看详情或快捷抵押/赎回", "Chạm vào thành phố để xem chi tiết hoặc thế chấp"), customHtmlReady: true, buttons: [{ text: t("关闭", "Đóng"), cls: "m-btn-gold", onClick: ui.closeModal }] });
+  }
+
+  function openWeatherModal() {
+    const wObj = getWeather();
+    ui.openModal({ ribbon: t("当前节气与天气", "Sự kiện thời tiết"), icon: wObj.icon, title: `${wObj.zh} • ${wObj.vi}`, desc: `${wObj.effectZh}\n\n🇻🇳 ${wObj.effectVi}\n\n⏳ 距离下次节气更替还剩 ${state.weatherTurnsLeft} 轮`, buttons: [{ text: t("知道了", "Đã hiểu"), cls: "m-btn-gold", onClick: ui.closeModal }] });
+  }
+
+  function openRulesModal() {
+    ui.openModal({
+      ribbon: t("📖 游戏指南", "📖 Hướng dẫn"), icon: "📖", title: t("水豚大富翁豪华版玩法", "Luật Chơi Cờ Tỷ Phú Capybara"),
+      desc: [
+        "1. 🐾 水豚头像占地成长：买地插 1 个头像 → 升 1 级变 2 个头 → 升 2 级变 3 个头皇冠叠罗汉，集齐连片租金 ×1.5！",
+        "2. 🎲 租金砍价对决：踩中对方高价地时可发起纯游戏内骰子砍价，赢了直接半价！",
+        "3. 🏦 抵押自救：资金不足时可抵押地产筹钱续命，之后随时赎回。",
+        "4. 💌 30张纯游戏内奇遇卡 + 🎡 同步幸运转盘 + 💖 同格红包雨，全程无需现实任务！",
+        "5. 💬 底部快捷气泡自动中越双语互译，异地联机断线自动重连！",
+      ].join("\n"),
+      buttons: [{ text: t("开始畅玩！", "Bắt đầu!"), cls: "m-btn-green", onClick: ui.closeModal }],
+    });
+  }
+
+  return {
+    state, initRenderer, getRenderer: () => renderer,
+    enter({ mapKey, winMode }) {
+      state.active = true;
+      resetGameData({ mapKey, winMode });
+      if (renderer) { renderer.resize(); renderer.start(); }
+      sound.playBgm(state.mapKey);
+      refreshHUD();
+    },
+    exit() { state.active = false; cancelRoadblockPlacement(); if (renderer) renderer.stop(); },
+    switchMapWithConfirm() {
+      const nextKey = state.mapKey === "cn" ? "vn" : "cn";
+      const nextMap = MAPS[nextKey];
+      ui.openModal({
+        ribbon: t("🗺️ 切换地图确认", "🗺️ Xác nhận đổi bản đồ"),
+        icon: nextKey === "cn" ? "🇨🇳" : "🇻🇳",
+        title: t(`切换到 ${nextMap.nameZh}？`, `Chuyển sang ${nextMap.nameVi}?`),
+        desc: t("切换地图将重新开启一局新游戏，确定继续吗？", "Đổi bản đồ sẽ bắt đầu ván mới. Bạn chắc chắn chứ?"),
+        buttons: [
+          {
+            text: t("确认切换", "Chuyển ngay"), cls: "m-btn-green",
+            onClick: () => {
+              ui.closeModal(); resetGameData({ mapKey: nextKey }); sound.playBgm(nextKey);
+              const msg = t(`已切换至：${nextMap.nameZh}`, `Đã chuyển sang: ${nextMap.nameVi}`);
+              syncOnline("MAP_SWITCH", { toast: msg }); ui.showToast(msg); refreshHUD();
+            },
+          },
+          { text: t("取消", "Hủy"), cls: "m-btn-gray", onClick: ui.closeModal },
+        ],
+      });
+    },
+    syncFull() { syncOnline("SYNC_FULL"); },
+    handleRemoteMessage, handleRollDice,
+    openItemBagModal, openAssetsModal, openWeatherModal, openRulesModal,
+    cancelRoadblockPlacement,
+    toggleCameraView: () => renderer && renderer.toggleCameraView(),
+    refreshHUD,
+  };
+}

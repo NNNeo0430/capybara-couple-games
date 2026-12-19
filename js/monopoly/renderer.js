@@ -1,0 +1,1482 @@
+// Upgraded 2.5D Isometric Board Canvas Renderer:
+// - Progressive 2.5D Buildings (Lv.1 Cozy Cottage -> Lv.2 Villa -> Lv.3 Golden Landmark Tower)
+// - On-tile Price / Rent Badges (always legible without tapping!)
+// - Floating Coin Popups (+1,500 / -800) & Flying Coin Arc Particles
+// - Smooth Airplane Curved Flight Animation (no jarring teleport!)
+// - Clean pinch-to-zoom, drag pan, auto-follow camera, weather ambience
+
+import { MAPS, REGIONS } from "../data/maps.js";
+import { getLangMode } from "../i18n.js";
+import { mapImages, getSkinSprite, activeSkins } from "../skins.js";
+
+const SPECIAL_TILE_BG = {
+  start:  "#ffe9a8",
+  jail:   "#e3e8ee",
+  park:   "#daf4e5",
+  flight: "#d9f0ff",
+  chance: "#ffe4ee",
+  fate:   "#efe4ff",
+  shop:   "#ffe4c4",
+};
+
+function tracePoly(ctx, pts, toScreenX, toScreenY, dyOffset = 0) {
+  ctx.beginPath();
+  pts.forEach((p, idx) => {
+    const sx = toScreenX(p.x);
+    const sy = toScreenY(p.y) + dyOffset;
+    if (idx === 0) ctx.moveTo(sx, sy);
+    else ctx.lineTo(sx, sy);
+  });
+  ctx.closePath();
+}
+
+function pointInPoly(px, py, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i].x, yi = pts[i].y;
+    const xj = pts[j].x, yj = pts[j].y;
+    const intersect = ((yi > py) !== (yj > py)) && (px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function formatCompactPrice(n) {
+  if (n >= 1000) {
+    const k = n / 1000;
+    return Number.isInteger(k) ? `${k}k` : `${k.toFixed(1)}k`;
+  }
+  return String(n);
+}
+
+export class BoardRenderer {
+  constructor(canvas, state, helpers) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.state = state;
+    this.helpers = helpers; // { getMapKey, getWeather, hasMonopoly, getTileRent, getBuyPrice, onTileTap, onCameraChange }
+    this.lastViewport = { drawX: 0, drawY: 0, drawW: 1, drawH: 1, labelScale: 1 };
+    this.floatingTexts = []; // { nx, ny, text, color, life, vy }
+    this.flightAnim = null;  // { playerId, fromX, fromY, toX, toY, t0, dur }
+    this.buildPops = {};     // tileIdx -> t0 (bounce scale animation when bought/upgraded)
+    this.headStickerCache = {}; // "ownerId_skinId" -> offscreen die-cut head sticker canvas
+    this.hoveredTile = -1;
+    this.running = false;
+    this.rafId = null;
+
+    this.gesture = {
+      mode: null, startX: 0, startY: 0, lastX: 0, lastY: 0,
+      movedDist: 0, pinchDist: 0, pinchMidX: 0, pinchMidY: 0,
+    };
+
+    this._bindEvents();
+    this.resize();
+  }
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    const tick = () => {
+      if (!this.running) return;
+      this.render();
+      this.rafId = requestAnimationFrame(tick);
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  stop() {
+    this.running = false;
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  resize() {
+    const parent = this.canvas.parentElement;
+    if (!parent) return;
+    const rect = parent.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    this.canvas.width = Math.round(rect.width * dpr);
+    this.canvas.height = Math.round(rect.height * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  triggerBuildPop(tileIdx) {
+    this.buildPops[tileIdx] = performance.now();
+  }
+
+  spawnFloatingText(nx, ny, text, color = "#ffeb3b") {
+    this.floatingTexts.push({
+      nx, ny, text, color, life: 1.0, offsetY: 0,
+    });
+  }
+
+  spawnParticles(nx, ny, emoji = "💰", count = 14) {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+      const speed = 1.6 + Math.random() * 3.6;
+      this.state.particles.push({
+        x: nx, y: ny,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 2.8,
+        life: 1.0,
+        emoji,
+      });
+    }
+  }
+
+  playFlightAnimation(playerId, fromIdx, toIdx, duration = 900) {
+    const coords = MAPS[this.helpers.getMapKey()].coords;
+    const c0 = coords[fromIdx] || coords[0];
+    const c1 = coords[toIdx] || coords[0];
+    return new Promise((resolve) => {
+      this.flightAnim = {
+        playerId,
+        fromX: c0.x, fromY: c0.y,
+        toX: c1.x, toY: c1.y,
+        t0: performance.now(),
+        dur: duration,
+        onDone: resolve,
+      };
+    });
+  }
+
+  getInterpolatedPos(player) {
+    if (this.flightAnim && this.flightAnim.playerId === player.id) {
+      const p = Math.min(1, (performance.now() - this.flightAnim.t0) / this.flightAnim.dur);
+      const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      const x = this.flightAnim.fromX + (this.flightAnim.toX - this.flightAnim.fromX) * ease;
+      const y = this.flightAnim.fromY + (this.flightAnim.toY - this.flightAnim.fromY) * ease;
+      const arcLift = Math.sin(p * Math.PI) * 95;
+      if (p >= 1) {
+        const done = this.flightAnim.onDone;
+        this.flightAnim = null;
+        if (done) done();
+      }
+      return { x, y, flightLift: arcLift, isFlying: true };
+    }
+
+    const coords = MAPS[this.helpers.getMapKey()].coords;
+    const n = coords.length;
+    const safePos = Number.isFinite(player.visualPos) ? player.visualPos : 0;
+    const floored = Math.floor(safePos);
+    const idx0 = ((floored % n) + n) % n;
+    const idx1 = (idx0 + 1) % n;
+    const frac = Math.max(0, Math.min(1, safePos - floored));
+    const c0 = coords[idx0] || coords[0];
+    const c1 = coords[idx1] || coords[0];
+    return {
+      x: c0.x + (c1.x - c0.x) * frac,
+      y: c0.y + (c1.y - c0.y) * frac,
+      flightLift: 0,
+      isFlying: false,
+    };
+  }
+
+  getFollowZoom(w = this.canvas.clientWidth, h = this.canvas.clientHeight) {
+    if (!w || !h) return 1.52;
+    return w / h < 0.78 ? 1.54 : 1.24;
+  }
+
+  resetCameraToFollow(customZoom = null) {
+    this.state.camera.manualMode = false;
+    this.state.camera.overviewMode = false;
+    this.state.camera.targetZoom = customZoom ?? this.getFollowZoom();
+    if (this.helpers.onCameraChange) this.helpers.onCameraChange();
+  }
+
+  toggleCameraView() {
+    if (this.state.isAnimating) return;
+    if (this.state.camera.manualMode || this.state.camera.overviewMode) {
+      this.resetCameraToFollow();
+    } else {
+      const w = this.canvas.clientWidth;
+      const h = this.canvas.clientHeight;
+      const { overviewZoom } = this.getMapMetrics(w, h);
+      this.state.camera.manualMode = false;
+      this.state.camera.overviewMode = true;
+      this.state.camera.targetZoom = overviewZoom;
+      if (this.helpers.onCameraChange) this.helpers.onCameraChange();
+    }
+  }
+
+  getMapMetrics(w, h) {
+    const bg = mapImages[this.helpers.getMapKey()];
+    if (!bg || !bg.complete || bg.naturalWidth <= 0 || !w || !h) {
+      return { baseW: w || 1, baseH: h || 1, minZoom: 0.65, overviewZoom: 0.78, maxZoom: 2.85 };
+    }
+    const imgRatio = bg.naturalWidth / bg.naturalHeight;
+    const viewRatio = w / h;
+    let coverW, coverH;
+    if (viewRatio > imgRatio) {
+      coverW = w;
+      coverH = coverW / imgRatio;
+    } else {
+      coverH = h;
+      coverW = coverH * imgRatio;
+    }
+    let baseW, baseH;
+    if (viewRatio < 0.78) {
+      baseW = Math.max(coverW * 1.02, w * 1.06);
+      baseH = baseW / imgRatio;
+      if (baseH < h * 1.02) {
+        baseH = h * 1.02;
+        baseW = baseH * imgRatio;
+      }
+    } else {
+      baseW = coverW * 1.03;
+      baseH = coverH * 1.03;
+    }
+    const fitDiamondW = (w * 0.94) / (2 * 0.468 * baseW);
+    const fitDiamondH = (h * 0.64) / (2 * 0.285 * baseH);
+    const overviewZoom = Math.max(0.50, Math.min(1.0, Math.min(fitDiamondW, fitDiamondH)));
+    const minZoom = Math.max(0.46, overviewZoom * 0.94);
+    return { baseW, baseH, minZoom, overviewZoom, maxZoom: 2.9 };
+  }
+
+  applyManualZoomAndPan(newZoom, pivotX, pivotY, deltaX = 0, deltaY = 0) {
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if (!w || !h) return;
+    const { baseW, baseH, minZoom, maxZoom } = this.getMapMetrics(w, h);
+    const oldZoom = this.state.camera.zoom;
+    const clampedZoom = Math.max(minZoom, Math.min(maxZoom, newZoom));
+    const oldDrawW = baseW * oldZoom;
+    const oldDrawH = baseH * oldZoom;
+    const newDrawW = baseW * clampedZoom;
+    const newDrawH = baseH * clampedZoom;
+
+    const relX = (pivotX - (w / 2 + this.state.camera.x)) / oldDrawW;
+    const relY = (pivotY - (h / 2 + this.state.camera.y)) / oldDrawH;
+
+    const nextX = pivotX + deltaX - w / 2 - relX * newDrawW;
+    const nextY = pivotY + deltaY - h / 2 - relY * newDrawH;
+
+    const maxPanX = Math.max(0, (newDrawW - w) / 2);
+    const maxPanY = Math.max(h * 0.04, (newDrawH - h) / 2);
+
+    this.state.camera.manualMode = true;
+    this.state.camera.overviewMode = false;
+    this.state.camera.zoom = clampedZoom;
+    this.state.camera.targetZoom = clampedZoom;
+    this.state.camera.x = Math.max(-maxPanX, Math.min(maxPanX, nextX));
+    this.state.camera.y = Math.max(-maxPanY, Math.min(maxPanY, nextY));
+    if (this.helpers.onCameraChange) this.helpers.onCameraChange();
+  }
+
+  findHitTile(screenX, screenY) {
+    const coords = MAPS[this.helpers.getMapKey()].coords;
+    const { drawX, drawY, drawW, drawH, labelScale } = this.lastViewport;
+    const nx = (screenX - drawX) / drawW;
+    const ny = (screenY - drawY) / drawH;
+
+    for (let i = 0; i < coords.length; i++) {
+      if (coords[i].pts && pointInPoly(nx, ny, coords[i].pts)) return i;
+    }
+
+    const hitRadius = Math.max(20, 24 * labelScale);
+    let bestIdx = -1;
+    let bestDist = hitRadius;
+    coords.forEach((c, i) => {
+      const d = Math.hypot(screenX - (drawX + c.x * drawW), screenY - (drawY + c.y * drawH));
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    });
+    return bestIdx;
+  }
+
+  _getTouchInfo(t1, t2, rect) {
+    const x1 = t1.clientX - rect.left;
+    const y1 = t1.clientY - rect.top;
+    const x2 = t2.clientX - rect.left;
+    const y2 = t2.clientY - rect.top;
+    return { dist: Math.hypot(x2 - x1, y2 - y1), midX: (x1 + x2) / 2, midY: (y1 + y2) / 2 };
+  }
+
+  _bindEvents() {
+    window.addEventListener("resize", () => this.resize());
+    const c = this.canvas;
+    const g = this.gesture;
+
+    c.addEventListener("touchstart", (e) => {
+      if (this.state.isAnimating) return;
+      const rect = c.getBoundingClientRect();
+      if (e.touches.length === 1) {
+        const tx = e.touches[0].clientX - rect.left;
+        const ty = e.touches[0].clientY - rect.top;
+        g.mode = "pan"; g.startX = tx; g.startY = ty; g.lastX = tx; g.lastY = ty; g.movedDist = 0;
+      } else if (e.touches.length >= 2) {
+        const info = this._getTouchInfo(e.touches[0], e.touches[1], rect);
+        g.mode = "pinch"; g.pinchDist = Math.max(10, info.dist);
+        g.pinchMidX = info.midX; g.pinchMidY = info.midY; g.movedDist = 999;
+      }
+    }, { passive: false });
+
+    c.addEventListener("touchmove", (e) => {
+      if (this.state.isAnimating || !g.mode) return;
+      e.preventDefault();
+      const rect = c.getBoundingClientRect();
+      if (g.mode === "pan" && e.touches.length === 1) {
+        const cx = e.touches[0].clientX - rect.left;
+        const cy = e.touches[0].clientY - rect.top;
+        const dx = cx - g.lastX;
+        const dy = cy - g.lastY;
+        g.movedDist += Math.hypot(dx, dy);
+        if (g.movedDist > 6) this.applyManualZoomAndPan(this.state.camera.zoom, cx, cy, dx, dy);
+        g.lastX = cx; g.lastY = cy;
+      } else if (e.touches.length >= 2) {
+        const info = this._getTouchInfo(e.touches[0], e.touches[1], rect);
+        if (g.mode !== "pinch") {
+          g.mode = "pinch"; g.pinchDist = Math.max(10, info.dist);
+          g.pinchMidX = info.midX; g.pinchMidY = info.midY; g.movedDist = 999;
+          return;
+        }
+        const scaleFactor = info.dist / Math.max(10, g.pinchDist);
+        this.applyManualZoomAndPan(
+          this.state.camera.zoom * scaleFactor,
+          g.pinchMidX, g.pinchMidY,
+          info.midX - g.pinchMidX, info.midY - g.pinchMidY
+        );
+        g.pinchDist = Math.max(10, info.dist);
+        g.pinchMidX = info.midX; g.pinchMidY = info.midY;
+      }
+    }, { passive: false });
+
+    c.addEventListener("touchend", (e) => {
+      const rect = c.getBoundingClientRect();
+      if (e.touches.length === 0) {
+        if (g.mode === "pan" && g.movedDist < 12) {
+          const hit = this.findHitTile(g.lastX, g.lastY);
+          if (hit !== -1 && this.helpers.onTileTap) this.helpers.onTileTap(hit);
+        }
+        g.mode = null;
+      } else if (e.touches.length === 1) {
+        g.mode = "pan";
+        g.lastX = e.touches[0].clientX - rect.left;
+        g.lastY = e.touches[0].clientY - rect.top;
+        g.movedDist = 999;
+      }
+    });
+
+    c.addEventListener("wheel", (e) => {
+      if (this.state.isAnimating) return;
+      e.preventDefault();
+      const rect = c.getBoundingClientRect();
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      this.applyManualZoomAndPan(this.state.camera.zoom * factor, e.clientX - rect.left, e.clientY - rect.top, 0, 0);
+    }, { passive: false });
+
+    c.addEventListener("mousedown", (e) => {
+      if (this.state.isAnimating) return;
+      const rect = c.getBoundingClientRect();
+      g.mode = "mousepan";
+      g.startX = g.lastX = e.clientX - rect.left;
+      g.startY = g.lastY = e.clientY - rect.top;
+      g.movedDist = 0;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      const rect = c.getBoundingClientRect();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+      if (g.mode === "mousepan" && !this.state.isAnimating) {
+        const dx = cx - g.lastX;
+        const dy = cy - g.lastY;
+        g.movedDist += Math.hypot(dx, dy);
+        if (g.movedDist > 4) this.applyManualZoomAndPan(this.state.camera.zoom, cx, cy, dx, dy);
+        g.lastX = cx; g.lastY = cy;
+      } else if (!this.state.isAnimating && cx >= 0 && cy >= 0 && cx <= rect.width && cy <= rect.height) {
+        this.hoveredTile = this.findHitTile(cx, cy);
+      } else {
+        this.hoveredTile = -1;
+      }
+    });
+
+    window.addEventListener("mouseup", (e) => {
+      if (g.mode === "mousepan") {
+        if (g.movedDist < 10) {
+          const rect = c.getBoundingClientRect();
+          const hit = this.findHitTile(e.clientX - rect.left, e.clientY - rect.top);
+          if (hit !== -1 && this.helpers.onTileTap) this.helpers.onTileTap(hit);
+        }
+        g.mode = null;
+      }
+    });
+  }
+
+  // ============== Refined Die-Cut Capybara Figurine Heads on 2.5D Blind-Box Pedestal ==============
+  _getDieCutHeadCanvas(ownerId) {
+    const skinId = activeSkins[ownerId] || "classic";
+    const sp = getSkinSprite(ownerId);
+    if (!sp || !sp.complete || sp.naturalWidth <= 0) return null;
+
+    const cacheKey = `${ownerId}_${skinId}`;
+    if (this.headStickerCache[cacheKey]) return this.headStickerCache[cacheKey];
+
+    const sw = sp.naturalWidth;
+    const sh = sp.naturalHeight;
+
+    // Measured per-skin chin line in 360px sprite space so dress/shoulders are cleanly removed
+    let chinYRatio = 208 / 360;
+    if (skinId === "bunny") chinYRatio = 236 / 360;
+    else if (skinId === "classic" && ownerId === 0) chinYRatio = 218 / 360;
+    const chinY = Math.round(sh * chinYRatio);
+
+    // 1. Cut head smoothly along a rounded chin curve (preserves ears, sprout & twin pigtails!)
+    const cutH = Math.min(sh, chinY + 14);
+    const raw = document.createElement("canvas");
+    raw.width = sw;
+    raw.height = cutH;
+    const rctx = raw.getContext("2d");
+    rctx.drawImage(sp, 0, 0);
+
+    // Smooth single-path curved chin mask (preserves entire head, ears, sprout & pigtails!)
+    rctx.globalCompositeOperation = "destination-in";
+    rctx.fillStyle = "#000";
+    const arcTop = Math.max(0, chinY - 22);
+    rctx.beginPath();
+    rctx.moveTo(0, 0);
+    rctx.lineTo(sw, 0);
+    rctx.lineTo(sw, arcTop);
+    rctx.quadraticCurveTo(sw * 0.5, chinY + 20, 0, arcTop);
+    rctx.closePath();
+    rctx.fill();
+
+    // 2. Build solid silhouettes for crisp die-cut acrylic white rim + delicate outer contour
+    const pad = 20;
+    const outW = 240;
+    const scaleDown = (outW - pad * 2) / sw;
+    const outH = Math.ceil(cutH * scaleDown + pad * 2);
+
+    const makeTintedSilhouette = (color) => {
+      const c = document.createElement("canvas");
+      c.width = outW;
+      c.height = outH;
+      const g = c.getContext("2d");
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = "high";
+      g.drawImage(raw, pad, pad, sw * scaleDown, cutH * scaleDown);
+      g.globalCompositeOperation = "source-in";
+      g.fillStyle = color;
+      g.fillRect(0, 0, outW, outH);
+      return c;
+    };
+
+    const whiteSil = makeTintedSilhouette("#fffef9");
+    const rimTint = ownerId === 0 ? "rgba(184, 84, 16, 0.58)" : "rgba(180, 44, 102, 0.58)";
+    const outerSil = makeTintedSilhouette(rimTint);
+
+    const out = document.createElement("canvas");
+    out.width = outW;
+    out.height = outH;
+    const octx = out.getContext("2d");
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = "high";
+
+    // Delicate 1.5px colored outer contour (keeps white die-cut crisp even against light tiles)
+    const steps = 16;
+    const outerR = 7.6;
+    for (let i = 0; i < steps; i++) {
+      const a = (Math.PI * 2 * i) / steps;
+      octx.drawImage(outerSil, Math.cos(a) * outerR, Math.sin(a) * outerR);
+    }
+    // Crisp white vinyl/acrylic sticker outline
+    const whiteR = 5.8;
+    for (let i = 0; i < steps; i++) {
+      const a = (Math.PI * 2 * i) / steps;
+      octx.drawImage(whiteSil, Math.cos(a) * whiteR, Math.sin(a) * whiteR);
+    }
+    // High-res original Capybara head artwork on top
+    octx.drawImage(raw, pad, pad, sw * scaleDown, cutH * scaleDown);
+
+    this.headStickerCache[cacheKey] = out;
+    return out;
+  }
+
+  _drawMiniaturePedestal(ctx, rx, ry, depth, lvl, ownerId, isMono, isMortgaged, scale) {
+    const isP1 = ownerId === 0;
+    ctx.save();
+    if (isMortgaged) ctx.globalAlpha = 0.65;
+
+    // Ground ambient contact shadow
+    ctx.beginPath();
+    ctx.ellipse(0, depth + 1.2 * scale, rx * 1.15, ry * 1.18, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(38, 16, 6, 0.30)";
+    ctx.fill();
+
+    // Plinth cylindrical side wall
+    const sideGrad = ctx.createLinearGradient(-rx, 0, rx, 0);
+    if (isMortgaged) {
+      sideGrad.addColorStop(0, "#9e9e9e");
+      sideGrad.addColorStop(0.5, "#757575");
+      sideGrad.addColorStop(1, "#616161");
+    } else if (lvl === 3) {
+      sideGrad.addColorStop(0, "#ffe082");
+      sideGrad.addColorStop(0.45, "#ffb300");
+      sideGrad.addColorStop(1, "#c77800");
+    } else if (isP1) {
+      sideGrad.addColorStop(0, "#ffb74d");
+      sideGrad.addColorStop(0.5, "#f57c00");
+      sideGrad.addColorStop(1, "#bf360c");
+    } else {
+      sideGrad.addColorStop(0, "#f48fb1");
+      sideGrad.addColorStop(0.5, "#ec407a");
+      sideGrad.addColorStop(1, "#ad1457");
+    }
+
+    ctx.beginPath();
+    ctx.ellipse(0, depth, rx, ry, 0, 0, Math.PI);
+    ctx.lineTo(-rx, 0);
+    ctx.ellipse(0, 0, rx, ry, 0, Math.PI, 0, true);
+    ctx.closePath();
+    ctx.fillStyle = sideGrad;
+    ctx.fill();
+    ctx.lineWidth = Math.max(0.85, 1.05 * scale);
+    ctx.strokeStyle = isMono && !isMortgaged ? "#ffd54f" : "rgba(92, 47, 20, 0.78)";
+    ctx.stroke();
+
+    // Glossy ceramic top disk
+    const topGrad = ctx.createRadialGradient(-rx * 0.25, -ry * 0.3, 1, 0, 0, rx * 1.1);
+    if (isMortgaged) {
+      topGrad.addColorStop(0, "#f5f5f5");
+      topGrad.addColorStop(1, "#cfcfcf");
+    } else if (lvl === 3) {
+      topGrad.addColorStop(0, "#fffef4");
+      topGrad.addColorStop(0.65, "#ffecb3");
+      topGrad.addColorStop(1, "#ffca28");
+    } else if (isP1) {
+      topGrad.addColorStop(0, "#fffdf8");
+      topGrad.addColorStop(0.7, "#ffe9c4");
+      topGrad.addColorStop(1, "#ffcc80");
+    } else {
+      topGrad.addColorStop(0, "#fffafc");
+      topGrad.addColorStop(0.7, "#fce4ec");
+      topGrad.addColorStop(1, "#f8bbd0");
+    }
+
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = topGrad;
+    ctx.fill();
+    ctx.lineWidth = Math.max(0.85, 1.05 * scale);
+    ctx.strokeStyle = lvl === 3 && !isMortgaged ? "#d48806" : "rgba(92, 47, 20, 0.65)";
+    ctx.stroke();
+
+    // Tiny crisp star pips nestled cleanly on front plinth rim
+    const starText = "★".repeat(lvl);
+    ctx.font = `900 ${Math.max(5.5, 6.2 * scale).toFixed(1)}px "PingFang SC",sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = Math.max(1.2, 1.6 * scale);
+    ctx.strokeStyle = "rgba(74, 37, 17, 0.85)";
+    const starY = depth + ry * 0.42;
+    ctx.strokeText(starText, 0, starY);
+    ctx.fillStyle = "#fff59d";
+    ctx.fillText(starText, 0, starY);
+
+    ctx.restore();
+  }
+
+  _drawVectorCrown(ctx, cx, cy, size, scale) {
+    const w = size * scale;
+    const h = size * 0.64 * scale;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.shadowColor = "rgba(92, 47, 20, 0.38)";
+    ctx.shadowBlur = 3 * scale;
+    ctx.shadowOffsetY = 1.2 * scale;
+
+    const grad = ctx.createLinearGradient(0, -h, 0, 0);
+    grad.addColorStop(0, "#fff59d");
+    grad.addColorStop(0.45, "#ffca28");
+    grad.addColorStop(1, "#f57f17");
+
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.46, 0);
+    ctx.lineTo(-w * 0.56, -h * 0.82);
+    ctx.lineTo(-w * 0.2, -h * 0.38);
+    ctx.lineTo(0, -h);
+    ctx.lineTo(w * 0.2, -h * 0.38);
+    ctx.lineTo(w * 0.56, -h * 0.82);
+    ctx.lineTo(w * 0.46, 0);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.lineWidth = Math.max(0.9, 1.15 * scale);
+    ctx.strokeStyle = "#7a3e00";
+    ctx.stroke();
+
+    // Little pearl tips & center ruby gem
+    [[-w * 0.56, -h * 0.86], [0, -h * 1.05], [w * 0.56, -h * 0.86]].forEach(([px, py]) => {
+      ctx.beginPath();
+      ctx.arc(px, py, 1.35 * scale, 0, Math.PI * 2);
+      ctx.fillStyle = "#fffde7";
+      ctx.fill();
+      ctx.strokeStyle = "#7a3e00";
+      ctx.lineWidth = Math.max(0.6, 0.8 * scale);
+      ctx.stroke();
+    });
+
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.26, 1.6 * scale, 0, Math.PI * 2);
+    ctx.fillStyle = "#e91e63";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawSparkle(ctx, x, y, r, alpha) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = "#fff59d";
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      const a2 = a + Math.PI / 4;
+      ctx.lineTo(Math.cos(a2) * r * 0.28, Math.sin(a2) * r * 0.28);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawHeadSprite(ctx, sticker, x, y, targetW, rotDeg, isMortgaged, scale) {
+    const aspect = sticker.height / sticker.width;
+    const w = targetW * scale;
+    const h = w * aspect;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate((rotDeg * Math.PI) / 180);
+    if (isMortgaged) ctx.globalAlpha = 0.62;
+    ctx.shadowColor = "rgba(42, 18, 6, 0.34)";
+    ctx.shadowBlur = 4.5 * scale;
+    ctx.shadowOffsetY = 2.2 * scale;
+    // Anchor bottom-center of head cleanly right on the pedestal surface
+    ctx.drawImage(sticker, -w / 2, -h + 3.2 * scale, w, h);
+    ctx.restore();
+  }
+
+  _draw25DBuilding(ctx, px, py, own, isMono, scale, tileIdx) {
+    const ownerId = own.owner;
+    const lvl = Math.max(1, Math.min(3, own.level || 1));
+    const isMortgaged = !!own.mortgaged;
+    const now = performance.now();
+
+    let popScale = 1;
+    if (this.buildPops[tileIdx]) {
+      const elapsed = (now - this.buildPops[tileIdx]) / 420;
+      if (elapsed < 1) {
+        popScale = 0.38 + 0.62 * (1 + Math.sin(elapsed * Math.PI * 1.45) * (1 - elapsed) * 0.48);
+      } else {
+        delete this.buildPops[tileIdx];
+      }
+    }
+
+    const sticker = this._getDieCutHeadCanvas(ownerId);
+
+    ctx.save();
+    ctx.translate(px, py - 2 * scale);
+    ctx.scale(popScale, popScale);
+    ctx.lineJoin = "round";
+
+    // Delicate rising golden stardust motes for regional monopolies (replaces flat yellow halo)
+    if (isMono && !isMortgaged) {
+      for (let m = 0; m < 3; m++) {
+        const phase = ((now / 1900) + tileIdx * 0.27 + m * 0.33) % 1;
+        const mx = Math.sin(phase * Math.PI * 2 + m * 2.1 + tileIdx) * (9 + m * 2.5) * scale;
+        const my = (-5 - phase * 24) * scale;
+        const mAlpha = Math.sin(phase * Math.PI) * 0.85;
+        this._drawSparkle(ctx, mx, my, (2.1 + (m % 2) * 0.8) * scale, mAlpha);
+      }
+    }
+
+    // 1. Sculpted 2.5D miniature blind-box pedestal
+    const pedRx = (lvl === 1 ? 11.5 : lvl === 2 ? 15.5 : 17.5) * scale;
+    const pedRy = (lvl === 1 ? 5.2 : lvl === 2 ? 6.4 : 7.0) * scale;
+    const pedDepth = (lvl === 3 ? 4.8 : 3.8) * scale;
+    this._drawMiniaturePedestal(ctx, pedRx, pedRy, pedDepth, lvl, ownerId, isMono, isMortgaged, scale);
+
+    // 2. Choreographed Die-Cut Capybara Figurine Heads (1 -> 2 -> 3)
+    const gentleBob = Math.sin(now / 380 + tileIdx * 0.8) * 0.75 * scale;
+
+    if (sticker) {
+      if (lvl === 1) {
+        // Lv.1: 1 crisp sculpted hero head
+        this._drawHeadSprite(ctx, sticker, 0, 0.2 * scale + gentleBob, 31.0, 0, isMortgaged, scale);
+      } else if (lvl === 2) {
+        // Lv.2: 2 affectionate tilted heads with natural front/back depth
+        this._drawHeadSprite(ctx, sticker, -7.8 * scale, -1.0 * scale + gentleBob * 0.7, 26.5, -10, isMortgaged, scale);
+        this._drawHeadSprite(ctx, sticker, 7.6 * scale, 0.8 * scale - gentleBob * 0.6, 27.5, 9, isMortgaged, scale);
+      } else {
+        // Lv.3: 3 heads tiered bouquet/pyramid + custom vector golden crown!
+        this._drawHeadSprite(ctx, sticker, -9.8 * scale, -0.4 * scale + gentleBob * 0.5, 24.5, -14, isMortgaged, scale);
+        this._drawHeadSprite(ctx, sticker, 9.8 * scale, -0.4 * scale - gentleBob * 0.5, 24.5, 14, isMortgaged, scale);
+        this._drawHeadSprite(ctx, sticker, 0, -11.5 * scale + gentleBob, 29.0, 0, isMortgaged, scale);
+
+        // Vector golden crown perched delicately above the top head
+        const crownY = -31.0 * scale + gentleBob * 1.15;
+        this._drawVectorCrown(ctx, 0, crownY, 13.0, scale);
+
+        // Delicate twinkling sparkles around Lv.3 landmark
+        if (!isMortgaged) {
+          const sp1 = 0.45 + 0.55 * Math.abs(Math.sin(now / 360 + tileIdx));
+          const sp2 = 0.45 + 0.55 * Math.abs(Math.cos(now / 420 + tileIdx));
+          this._drawSparkle(ctx, -13.5 * scale, -26 * scale, 3.8 * scale, sp1);
+          this._drawSparkle(ctx, 14.0 * scale, -23 * scale, 3.2 * scale, sp2);
+        }
+      }
+    } else {
+      ctx.font = `${Math.round(14 * scale)}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillText(ownerId === 0 ? "🍊" : "🎀", 0, -8 * scale);
+    }
+
+    // Mortgage small badge pill on right edge of pedestal
+    if (isMortgaged) {
+      const mx = pedRx * 0.85;
+      const my = -1 * scale;
+      ctx.beginPath();
+      ctx.arc(mx, my, 5.8 * scale, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff8e1";
+      ctx.fill();
+      ctx.lineWidth = Math.max(0.9, 1.1 * scale);
+      ctx.strokeStyle = "#5c2f14";
+      ctx.stroke();
+      ctx.font = `${Math.round(7.4 * scale)}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("🏦", mx, my + 0.3 * scale);
+    }
+
+    ctx.restore();
+  }
+
+  _drawBoardBase(ctx, mapObj, toScreenX, toScreenY, scale) {
+    const coords = mapObj.coords;
+    const mapKey = this.helpers.getMapKey();
+    const rimDepth = 10 * scale;
+    const now = performance.now();
+
+    // 1. 3D Wooden drop shadow & edge rim
+    ctx.save();
+    ctx.shadowColor = "rgba(38, 16, 6, 0.46)";
+    ctx.shadowBlur = 16 * scale;
+    ctx.shadowOffsetY = 9 * scale;
+    coords.forEach((c) => {
+      tracePoly(ctx, c.pts, toScreenX, toScreenY, rimDepth);
+      ctx.fillStyle = "#8d4022";
+      ctx.fill();
+    });
+    ctx.restore();
+
+    ctx.save();
+    coords.forEach((c) => {
+      tracePoly(ctx, c.pts, toScreenX, toScreenY, rimDepth * 0.52);
+      ctx.fillStyle = "#b35833";
+      ctx.fill();
+    });
+    ctx.restore();
+
+    // 2. Individual Tiles
+    mapObj.tiles.forEach((tile, i) => {
+      const c = coords[i];
+      if (!c || !c.pts) return;
+      const own = this.state.ownership[i];
+      const isMono = own && !own.mortgaged ? this.helpers.hasMonopoly(own.owner, i) : false;
+      const isHover = i === this.hoveredTile;
+      const isRoadblockTarget = this.state.placingRoadblock;
+
+      ctx.save();
+      tracePoly(ctx, c.pts, toScreenX, toScreenY, 0);
+
+      if (tile.type === "city") {
+        if (own && own.mortgaged) {
+          ctx.fillStyle = "#ece7df";
+        } else if (own) {
+          ctx.fillStyle = own.owner === 0 ? "#fff2cc" : "#ffe4ee";
+        } else {
+          ctx.fillStyle = isHover ? "#fffef6" : "#fdf6e4";
+        }
+      } else {
+        ctx.fillStyle = SPECIAL_TILE_BG[tile.type] || "#fdf6e4";
+      }
+      ctx.fill();
+
+      ctx.lineWidth = Math.max(1.2, (isHover ? 2.6 : 1.8) * scale);
+      ctx.strokeStyle = isHover
+        ? "#ff6f00"
+        : own
+        ? isMono
+          ? "#ffb300"
+          : own.mortgaged
+          ? "#8d6e63"
+          : this.state.players[own.owner].color
+        : "#8c5732";
+      ctx.stroke();
+
+      // Roadblock placement highlight pulse
+      if (isRoadblockTarget && i !== 0) {
+        const pulse = 0.16 + Math.sin(now / 180 + i * 0.4) * 0.1;
+        ctx.fillStyle = `rgba(255, 111, 0, ${pulse})`;
+        ctx.fill();
+      }
+
+      // Region color band (upgrades to gilded diagonal silk brocade + traveling sheen on monopoly!)
+      if (tile.type === "city" && tile.region && c.strip) {
+        const reg = REGIONS[mapKey][tile.region];
+        if (reg) {
+          ctx.save();
+          tracePoly(ctx, c.strip, toScreenX, toScreenY, 0);
+          ctx.fillStyle = own && own.mortgaged ? "#a1887f" : reg.color;
+          ctx.fill();
+
+          if (isMono) {
+            ctx.clip();
+            // Compute strip bounds for delicate diagonal gold pinstripes & traveling sheen
+            const sxs = c.strip.map((p) => toScreenX(p.x));
+            const sys = c.strip.map((p) => toScreenY(p.y));
+            const minX = Math.min(...sxs), maxX = Math.max(...sxs);
+            const minY = Math.min(...sys), maxY = Math.max(...sys);
+
+            // Delicate diagonal champagne-gold brocade lines
+            ctx.strokeStyle = "rgba(255, 243, 184, 0.34)";
+            ctx.lineWidth = Math.max(0.7, 1.0 * scale);
+            const step = Math.max(4.5, 5.8 * scale);
+            for (let d = minX - (maxY - minY); d < maxX + (maxY - minY); d += step) {
+              ctx.beginPath();
+              ctx.moveTo(d, minY);
+              ctx.lineTo(d + (maxY - minY), maxY);
+              ctx.stroke();
+            }
+
+            // Smooth slow golden sheen sweep across the district strip
+            const sweepPhase = ((now / 2800) - i * 0.06) % 1;
+            const normPhase = sweepPhase < 0 ? sweepPhase + 1 : sweepPhase;
+            if (normPhase < 0.45) {
+              const tSweep = normPhase / 0.45;
+              const sx = minX - 20 * scale + tSweep * (maxX - minX + 40 * scale);
+              const sheen = ctx.createLinearGradient(sx - 12 * scale, minY, sx + 12 * scale, maxY);
+              sheen.addColorStop(0, "rgba(255, 250, 210, 0)");
+              sheen.addColorStop(0.5, "rgba(255, 252, 224, 0.62)");
+              sheen.addColorStop(1, "rgba(255, 250, 210, 0)");
+              ctx.fillStyle = sheen;
+              ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
+            }
+          }
+          ctx.restore();
+
+          tracePoly(ctx, c.strip, toScreenX, toScreenY, 0);
+          ctx.lineWidth = Math.max(0.8, (isMono ? 1.35 : 1.05) * scale);
+          ctx.strokeStyle = isMono ? "#d49b27" : "rgba(92, 47, 20, 0.72)";
+          ctx.stroke();
+        }
+      }
+
+      // Refined warm gilded double-filigree border (replaces harsh flashing yellow stroke)
+      if (isMono) {
+        tracePoly(ctx, c.pts, toScreenX, toScreenY, 0);
+        ctx.fillStyle = "rgba(255, 218, 102, 0.14)";
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.8, 2.3 * scale);
+        ctx.strokeStyle = "#d49b27";
+        ctx.stroke();
+
+        ctx.lineWidth = Math.max(0.7, 0.95 * scale);
+        ctx.strokeStyle = "rgba(255, 250, 220, 0.78)";
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+  }
+
+  // ============== Exquisite Regional Monopoly Territory Ribbons & District Crest Plaques ==============
+  _drawTerritoryCrest(ctx, cx, cy, reg, ownerId, langMode, scale, now) {
+    const label = langMode === "vi" ? reg.vi : reg.zh;
+    const text = `${label} ×1.5`;
+    const bob = Math.sin(now / 520 + cx * 0.02) * 1.15 * scale;
+    const py = cy + bob;
+
+    ctx.save();
+    const fontSize = Math.max(7.2, 8.8 * scale);
+    ctx.font = `900 ${fontSize.toFixed(1)}px "PingFang SC","Microsoft YaHei",sans-serif`;
+    const tw = ctx.measureText(text).width;
+    const padX = 9.5 * scale;
+    const iconW = 10.5 * scale;
+    const pillW = tw + padX * 2 + iconW;
+    const pillH = Math.max(14, 17.5 * scale);
+    const rx = cx - pillW / 2;
+    const ry = py - pillH / 2;
+
+    // Soft elevated drop shadow
+    ctx.shadowColor = "rgba(42, 18, 6, 0.42)";
+    ctx.shadowBlur = 6 * scale;
+    ctx.shadowOffsetY = 2.4 * scale;
+
+    // Collector's luxury enamel pill background (deep espresso-gold or warm owner parchment)
+    const bgGrad = ctx.createLinearGradient(rx, ry, rx, ry + pillH);
+    if (ownerId === 0) {
+      bgGrad.addColorStop(0, "#fff8e1");
+      bgGrad.addColorStop(1, "#ffdf99");
+    } else {
+      bgGrad.addColorStop(0, "#fff5f8");
+      bgGrad.addColorStop(1, "#ffd3e3");
+    }
+
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(rx, ry, pillW, pillH, pillH / 2);
+    else ctx.rect(rx, ry, pillW, pillH);
+    ctx.fillStyle = bgGrad;
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+
+    // Double brass-gold rim
+    ctx.lineWidth = Math.max(1.3, 1.8 * scale);
+    ctx.strokeStyle = "#b87a14";
+    ctx.stroke();
+
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(rx + 1.2 * scale, ry + 1.2 * scale, pillW - 2.4 * scale, pillH - 2.4 * scale, (pillH - 2.4 * scale) / 2);
+    else ctx.rect(rx + 1.2 * scale, ry + 1.2 * scale, pillW - 2.4 * scale, pillH - 2.4 * scale);
+    ctx.lineWidth = Math.max(0.6, 0.8 * scale);
+    ctx.strokeStyle = "rgba(255, 248, 210, 0.9)";
+    ctx.stroke();
+
+    // Small region-color enamel gem badge on the left
+    const gemX = rx + padX * 0.85 + 3.2 * scale;
+    ctx.beginPath();
+    ctx.arc(gemX, py, 3.6 * scale, 0, Math.PI * 2);
+    ctx.fillStyle = reg.color;
+    ctx.fill();
+    ctx.lineWidth = Math.max(0.8, 1.0 * scale);
+    ctx.strokeStyle = "#ffd54f";
+    ctx.stroke();
+
+    // Crisp dark espresso gilded text
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = ownerId === 0 ? "#7a3600" : "#880e4f";
+    ctx.fillText(text, gemX + 6.2 * scale, py + 0.4 * scale);
+
+    // Mini vector crown perched subtly on top-left corner of the crest plaque
+    this._drawVectorCrown(ctx, rx + 7 * scale, ry + 1.5 * scale, 8.2, scale);
+
+    ctx.restore();
+  }
+
+  _drawMonopolyTerritories(ctx, mapObj, toScreenX, toScreenY, scale, langMode) {
+    const mapKey = this.helpers.getMapKey();
+    const regionDefs = REGIONS[mapKey] || {};
+    const coords = mapObj.coords;
+    const now = performance.now();
+    const boardCx = toScreenX(0.50);
+    const boardCy = toScreenY(0.505);
+
+    const crestsToDraw = [];
+
+    Object.entries(regionDefs).forEach(([regionKey, reg]) => {
+      const tileIndices = [];
+      mapObj.tiles.forEach((tl, idx) => {
+        if (tl.type === "city" && tl.region === regionKey) tileIndices.push(idx);
+      });
+      if (tileIndices.length < 2) return;
+
+      const firstOwn = this.state.ownership[tileIndices[0]];
+      if (!firstOwn || firstOwn.mortgaged) return;
+      const ownerId = firstOwn.owner;
+      const allOwned = tileIndices.every((idx) => {
+        const o = this.state.ownership[idx];
+        return o && o.owner === ownerId && !o.mortgaged;
+      });
+      if (!allOwned) return;
+
+      // Compute graceful inner-rim anchor points nudged cleanly inward toward board interior
+      const anchors = tileIndices.map((idx) => {
+        const c = coords[idx];
+        const bx = toScreenX(c.buildX ?? c.x);
+        const by = toScreenY(c.buildY ?? c.y);
+        const dx = boardCx - bx;
+        const dy = boardCy - by;
+        const dist = Math.hypot(dx, dy) || 1;
+        const push = 11.5 * scale;
+        return {
+          x: bx + (dx / dist) * push,
+          y: by + (dy / dist) * push,
+        };
+      });
+
+      // 1. Draw flowing golden silk ribbon linking all cities in this district
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      const traceRibbon = () => {
+        ctx.beginPath();
+        ctx.moveTo(anchors[0].x, anchors[0].y);
+        for (let i = 1; i < anchors.length; i++) {
+          const prev = anchors[i - 1];
+          const curr = anchors[i];
+          const midX = (prev.x + curr.x) / 2;
+          const midY = (prev.y + curr.y) / 2;
+          // Gentle curve bowing slightly inward toward board center
+          const pull = 0.08;
+          const ctrlX = midX + (boardCx - midX) * pull;
+          const ctrlY = midY + (boardCy - midY) * pull;
+          ctx.quadraticCurveTo(ctrlX, ctrlY, curr.x, curr.y);
+        }
+      };
+
+      // Soft ambient golden glow beneath cord
+      traceRibbon();
+      ctx.strokeStyle = "rgba(255, 213, 79, 0.36)";
+      ctx.lineWidth = 5.5 * scale;
+      ctx.stroke();
+
+      // Solid metallic champagne-gold silk base cord
+      traceRibbon();
+      ctx.strokeStyle = "#d99b18";
+      ctx.lineWidth = 2.0 * scale;
+      ctx.stroke();
+
+      // Slowly flowing luminous pearl-gold dash shimmer along the cord
+      traceRibbon();
+      ctx.setLineDash([5.5 * scale, 8.5 * scale]);
+      ctx.lineDashOffset = -(now / 38) * scale;
+      ctx.strokeStyle = "rgba(255, 252, 220, 0.92)";
+      ctx.lineWidth = 1.2 * scale;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Tiny enamel jewel pins anchoring each city along the golden silk cord
+      anchors.forEach((pt) => {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 3.4 * scale, 0, Math.PI * 2);
+        ctx.fillStyle = reg.color;
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.0, 1.3 * scale);
+        ctx.strokeStyle = "#ffe082";
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      // 2. Queue District Crest Plaque slightly further inward from the midpoint so it never hides heads!
+      const midIdx = Math.floor(anchors.length / 2);
+      const midPt = anchors.length % 2 === 1
+        ? anchors[midIdx]
+        : {
+            x: (anchors[midIdx - 1].x + anchors[midIdx].x) / 2,
+            y: (anchors[midIdx - 1].y + anchors[midIdx].y) / 2,
+          };
+      const dxC = boardCx - midPt.x;
+      const dyC = boardCy - midPt.y;
+      const distC = Math.hypot(dxC, dyC) || 1;
+      const plaquePush = 16.5 * scale;
+      crestsToDraw.push({
+        cx: midPt.x + (dxC / distC) * plaquePush,
+        cy: midPt.y + (dyC / distC) * plaquePush,
+        reg,
+        ownerId,
+      });
+    });
+
+    return crestsToDraw;
+  }
+
+  _drawTileLabel(ctx, px, py, tile, tileIdx, langMode, tilt, edgeAngle, own, scale, isCorner, tileWidthPx, tileDepthPx) {
+    const angle = tilt * edgeAngle;
+    const safeW = Math.max(14, (tileWidthPx || 36 * scale) * (isCorner ? 0.66 : 0.85));
+    const safeH = Math.max(17, (tileDepthPx || 44 * scale) * (isCorner ? 0.64 : 0.78));
+    const sizeBoost = isCorner ? 1.06 : 0.94;
+    const baseZhSize = Math.min(Math.max(5.8, 11.4 * scale * sizeBoost), safeW * (isCorner ? 0.26 : 0.35), safeH * 0.31);
+    const baseViSize = Math.min(Math.max(4.6, 7.6 * scale * sizeBoost), safeW * (isCorner ? 0.18 : 0.24), safeH * 0.22);
+
+    const zhFamily = '"PingFang SC","Microsoft YaHei",sans-serif';
+    const viFamily = '"Be Vietnam Pro",system-ui,sans-serif';
+
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(angle);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+
+    const fitFont = (text, startSize, minSize, weight, family) => {
+      let fs = startSize;
+      ctx.font = `${weight} ${fs.toFixed(1)}px ${family}`;
+      const measured = ctx.measureText(text).width;
+      if (measured > safeW && measured > 0) fs = Math.max(minSize, fs * (safeW / measured));
+      return { fs, font: `${weight} ${fs.toFixed(1)}px ${family}` };
+    };
+
+    const drawOutlinedText = (text, y, font, fs, fillColor) => {
+      ctx.font = font;
+      ctx.lineWidth = Math.max(1.2, Math.min(2.5, fs * 0.24));
+      ctx.strokeStyle = own
+        ? own.owner === 0 ? "rgba(255, 242, 204, 0.96)" : "rgba(255, 228, 238, 0.96)"
+        : "rgba(255, 250, 238, 0.96)";
+      ctx.strokeText(text, 0, y, safeW);
+      ctx.fillStyle = fillColor;
+      ctx.fillText(text, 0, y, safeW);
+    };
+
+    let textOffsetY = tile.type === "city" ? -safeH * 0.12 : 0;
+    if (tile.type !== "city") {
+      const iconSize = Math.min(Math.max(8, (isCorner ? 17 : 12.5) * scale), safeW * (isCorner ? 0.36 : 0.44), safeH * 0.36);
+      const iconY = -(isCorner ? Math.min(13.5 * scale, safeH * 0.27) : Math.min(10 * scale, safeH * 0.26));
+      ctx.font = `${iconSize.toFixed(1)}px sans-serif`;
+      ctx.fillText(tile.icon, 0, iconY);
+      textOffsetY = isCorner ? Math.min(7.5 * scale, safeH * 0.16) : Math.min(6 * scale, safeH * 0.17);
+    }
+
+    const mainColor = own
+      ? own.mortgaged ? "#6d4c41" : (own.owner === 0 ? "#b84a00" : "#ad1457")
+      : "#4a2511";
+    const subColor = own
+      ? own.mortgaged ? "#8d6e63" : (own.owner === 0 ? "#8d3b00" : "#880e4f")
+      : "#7a4a2b";
+    const viText = tile.shortVi || tile.vi;
+
+    if (langMode === "zh") {
+      const zhFit = fitFont(tile.zh, baseZhSize * 1.08, 5.0, 900, zhFamily);
+      drawOutlinedText(tile.zh, textOffsetY, zhFit.font, zhFit.fs, mainColor);
+    } else if (langMode === "vi") {
+      const viFit = fitFont(viText, baseViSize * 1.15, 4.6, 800, viFamily);
+      drawOutlinedText(viText, textOffsetY, viFit.font, viFit.fs, mainColor);
+    } else {
+      const zhFit = fitFont(tile.zh, baseZhSize, 4.8, 900, zhFamily);
+      const viFit = fitFont(viText, baseViSize, 4.2, 800, viFamily);
+      const gap = Math.max(zhFit.fs * 0.50, viFit.fs * 0.58);
+      drawOutlinedText(tile.zh, textOffsetY - gap * 0.58, zhFit.font, zhFit.fs, mainColor);
+      drawOutlinedText(viText, textOffsetY + gap * 0.72, viFit.font, viFit.fs, subColor);
+    }
+
+    // Always-visible compact Price / Rent pill directly on city tiles!
+    if (tile.type === "city") {
+      const priceLabel = own
+        ? own.mortgaged
+          ? "押"
+          : `租${formatCompactPrice(this.helpers.getTileRent(tileIdx, own))}`
+        : `$${formatCompactPrice(this.helpers.getBuyPrice(tile))}`;
+      const pFs = Math.max(4.4, Math.min(7.6 * scale, safeW * 0.25, safeH * 0.21));
+      const pyBadge = safeH * 0.34;
+      const pColor = own
+        ? own.mortgaged ? "#795548" : (own.owner === 0 ? "#d84315" : "#c2185b")
+        : "#2e7d32";
+      drawOutlinedText(priceLabel, pyBadge, `900 ${pFs.toFixed(1)}px ${zhFamily}`, pFs, pColor);
+    }
+
+    ctx.restore();
+  }
+
+  _drawAmbientWeather(ctx, w, h) {
+    const wObj = this.helpers.getWeather();
+    const type = wObj.particleType;
+    const now = performance.now() / 1000;
+
+    ctx.save();
+    if (type === "sun") {
+      const grad = ctx.createRadialGradient(w * 0.85, h * 0.12, 10, w * 0.85, h * 0.12, w * 0.65);
+      grad.addColorStop(0, "rgba(255, 236, 153, 0.22)");
+      grad.addColorStop(1, "rgba(255, 236, 153, 0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    } else if (type === "rain") {
+      ctx.fillStyle = "rgba(30, 58, 95, 0.10)";
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    this.state.ambientParticles.forEach((ap) => {
+      ap.y += type === "rain" ? ap.speedY * 4.5 : ap.speedY;
+      ap.x += type === "rain" ? -0.0012 : Math.sin(now + ap.phase) * 0.0005 + ap.speedX;
+      if (ap.y > 1.05) { ap.y = -0.05; ap.x = Math.random(); }
+      if (ap.x < -0.05) ap.x = 1.05;
+      if (ap.x > 1.05) ap.x = -0.05;
+
+      const sx = ap.x * w;
+      const sy = ap.y * h;
+      if (type === "rain") {
+        ctx.strokeStyle = "rgba(180, 225, 255, 0.45)";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx - 4, sy + 14);
+        ctx.stroke();
+      } else if (type === "petal") {
+        ctx.fillStyle = "rgba(255, 168, 198, 0.72)";
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, ap.size * 0.7, ap.size * 0.42, now + ap.phase, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (type === "leaf") {
+        ctx.fillStyle = "rgba(235, 128, 35, 0.68)";
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, ap.size * 0.85, ap.size * 0.42, now * 1.2 + ap.phase, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (type === "confetti") {
+        ctx.fillStyle = ap.phase > 3.1 ? "rgba(255, 202, 40, 0.75)" : "rgba(239, 83, 80, 0.72)";
+        ctx.fillRect(sx, sy, ap.size * 0.8, ap.size * 0.55);
+      }
+    });
+    ctx.restore();
+  }
+
+  render() {
+    const ctx = this.ctx;
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if (!w || !h) return;
+    ctx.clearRect(0, 0, w, h);
+
+    const mapKey = this.helpers.getMapKey();
+    const bg = mapImages[mapKey];
+    const mapObj = MAPS[mapKey];
+    const coords = mapObj.coords;
+    const activePlayer = this.state.players[this.state.turn] || this.state.players[0];
+    const activePos = this.getInterpolatedPos(activePlayer);
+
+    let drawX = 0, drawY = 0, drawW = w, drawH = h;
+    if (bg && bg.complete && bg.naturalWidth > 0) {
+      const { baseW, baseH, minZoom, overviewZoom, maxZoom } = this.getMapMetrics(w, h);
+      const focusOffsetY = h * 0.025;
+
+      if (!this.state.camera.initialized) {
+        const initZoom = Math.max(minZoom, Math.min(maxZoom, this.getFollowZoom(w, h)));
+        this.state.camera.zoom = initZoom;
+        this.state.camera.targetZoom = initZoom;
+        this.state.camera.manualMode = false;
+        this.state.camera.overviewMode = false;
+        drawW = baseW * initZoom;
+        drawH = baseH * initZoom;
+        const initMaxPanX = Math.max(0, (drawW - w) / 2);
+        const initMaxPanY = Math.max(h * 0.04, (drawH - h) / 2);
+        this.state.camera.x = Math.max(-initMaxPanX, Math.min(initMaxPanX, (0.5 - activePos.x) * drawW));
+        this.state.camera.y = Math.max(-initMaxPanY, Math.min(initMaxPanY, (0.5 - activePos.y) * drawH + focusOffsetY));
+        this.state.camera.initialized = true;
+        if (this.helpers.onCameraChange) this.helpers.onCameraChange();
+      } else if (!this.state.camera.manualMode) {
+        if (this.state.camera.overviewMode) this.state.camera.targetZoom = overviewZoom;
+        const zoomEase = this.state.isAnimating ? 0.16 : 0.13;
+        this.state.camera.zoom += (this.state.camera.targetZoom - this.state.camera.zoom) * zoomEase;
+        if (Math.abs(this.state.camera.zoom - this.state.camera.targetZoom) < 0.002) {
+          this.state.camera.zoom = this.state.camera.targetZoom;
+        }
+      }
+      this.state.camera.zoom = Math.max(minZoom, Math.min(maxZoom, this.state.camera.zoom));
+
+      drawW = baseW * this.state.camera.zoom;
+      drawH = baseH * this.state.camera.zoom;
+      const maxPanX = Math.max(0, (drawW - w) / 2);
+      const maxPanY = Math.max(h * 0.04, (drawH - h) / 2);
+
+      if (!this.state.camera.manualMode) {
+        const rawTargetX = this.state.camera.overviewMode ? 0 : (0.5 - activePos.x) * drawW;
+        const rawTargetY = this.state.camera.overviewMode ? focusOffsetY : (0.5 - activePos.y) * drawH + focusOffsetY;
+        const ease = this.state.isAnimating ? 0.16 : 0.11;
+        this.state.camera.x += (Math.max(-maxPanX, Math.min(maxPanX, rawTargetX)) - this.state.camera.x) * ease;
+        this.state.camera.y += (Math.max(-maxPanY, Math.min(maxPanY, rawTargetY)) - this.state.camera.y) * ease;
+      }
+      this.state.camera.x = Math.max(-maxPanX, Math.min(maxPanX, this.state.camera.x));
+      this.state.camera.y = Math.max(-maxPanY, Math.min(maxPanY, this.state.camera.y));
+
+      drawX = (w - drawW) / 2 + this.state.camera.x;
+      drawY = (h - drawH) / 2 + this.state.camera.y;
+
+      if (drawW < w - 1 || drawH < h - 1) {
+        ctx.save();
+        ctx.globalAlpha = 0.42;
+        ctx.drawImage(bg, (w - baseW) / 2, (h - baseH) / 2, baseW, baseH);
+        ctx.restore();
+      }
+      ctx.drawImage(bg, drawX, drawY, drawW, drawH);
+    }
+
+    const toScreenX = (nx) => drawX + nx * drawW;
+    const toScreenY = (ny) => drawY + ny * drawH;
+    const labelScale = Math.max(0.58, Math.min(2.6, drawW / 680));
+    const langMode = getLangMode();
+
+    this.lastViewport = { drawX, drawY, drawW, drawH, labelScale };
+
+    // 1. Base tiles
+    this._drawBoardBase(ctx, mapObj, toScreenX, toScreenY, labelScale);
+
+    // 1.5. Exquisite regional monopoly golden silk territory ribbons
+    const monopolyCrests = this._drawMonopolyTerritories(ctx, mapObj, toScreenX, toScreenY, labelScale, langMode);
+
+    // 2. Tile labels & roadblocks
+    const ownedBuildingQueue = [];
+    mapObj.tiles.forEach((tile, i) => {
+      const c = coords[i];
+      if (!c) return;
+      const px = toScreenX(c.x);
+      const py = toScreenY(c.y);
+      const own = this.state.ownership[i];
+      const isMono = own && !own.mortgaged ? this.helpers.hasMonopoly(own.owner, i) : false;
+
+      let tileWidthPx = 34 * labelScale;
+      let tileDepthPx = 44 * labelScale;
+      if (c.pts && c.pts.length >= 4) {
+        if (c.isCorner) {
+          tileWidthPx = Math.abs(toScreenX(c.pts[3].x) - toScreenX(c.pts[1].x));
+          tileDepthPx = Math.abs(toScreenY(c.pts[0].y) - toScreenY(c.pts[2].y));
+        } else {
+          const e1 = Math.hypot(toScreenX(c.pts[1].x) - toScreenX(c.pts[0].x), toScreenY(c.pts[1].y) - toScreenY(c.pts[0].y));
+          const e2 = Math.hypot(toScreenX(c.pts[2].x) - toScreenX(c.pts[1].x), toScreenY(c.pts[2].y) - toScreenY(c.pts[1].y));
+          tileWidthPx = Math.min(e1, e2);
+          tileDepthPx = Math.max(e1, e2);
+        }
+      }
+
+      const labelPx = tile.type === "city" && c.labelX !== undefined ? toScreenX(c.labelX) : px;
+      const labelPy = tile.type === "city" && c.labelY !== undefined ? toScreenY(c.labelY) : py;
+      this._drawTileLabel(ctx, labelPx, labelPy, tile, i, langMode, c.tilt, mapObj.edgeAngle, own, labelScale, c.isCorner, tileWidthPx, tileDepthPx);
+
+      if (own) {
+        const bx = toScreenX(c.buildX ?? c.x);
+        const by = toScreenY(c.buildY ?? c.y);
+        ownedBuildingQueue.push({ tileIdx: i, bx, by, own, isMono });
+      }
+
+      if (this.state.roadblocks[i] !== undefined) {
+        ctx.save();
+        const bob = Math.sin(performance.now() / 180) * 2.2 * labelScale;
+        ctx.beginPath();
+        ctx.arc(px + 13 * labelScale, py - 7 * labelScale + bob, 9 * labelScale, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 243, 205, 0.96)";
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.2, 1.6 * labelScale);
+        ctx.strokeStyle = "#e65100";
+        ctx.stroke();
+        ctx.font = `${Math.round(12 * labelScale)}px sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("🍊", px + 13 * labelScale, py - 6.5 * labelScale + bob);
+        ctx.restore();
+      }
+    });
+
+    // 3. Draw 2.5D Buildings & Players depth-sorted by screen Y!
+    const drawables = [];
+    ownedBuildingQueue.forEach((b) => {
+      drawables.push({ sortY: b.by - 2, kind: "building", ...b });
+    });
+
+    const spriteW = Math.round(drawW * 0.092);
+    this.state.players.forEach((p) => {
+      const pos = this.getInterpolatedPos(p);
+      const sameTile = this.state.players[0].pos === this.state.players[1].pos && !this.state.isAnimating && !pos.isFlying;
+      const offsetX = sameTile ? (p.id === 0 ? -13 * labelScale : 13 * labelScale) : 0;
+      const sx = toScreenX(pos.x) + offsetX;
+      const baseSy = toScreenY(pos.y);
+      drawables.push({ sortY: baseSy + 4, kind: "player", player: p, sx, baseSy, pos });
+    });
+
+    drawables.sort((a, b) => a.sortY - b.sortY);
+
+    drawables.forEach((item) => {
+      if (item.kind === "building") {
+        this._draw25DBuilding(ctx, item.bx, item.by, item.own, item.isMono, labelScale, item.tileIdx);
+      } else {
+        const p = item.player;
+        const lift = (p.hopHeight + item.pos.flightLift) * labelScale;
+        const py = item.baseSy - lift;
+
+        // Ground shadow
+        ctx.save();
+        const shadowScale = Math.max(0.35, 1 - lift / (110 * labelScale));
+        ctx.beginPath();
+        ctx.ellipse(item.sx, item.baseSy + 3.5 * labelScale, 16 * labelScale * shadowScale, 6.8 * labelScale * shadowScale, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(45, 20, 5, 0.35)";
+        ctx.fill();
+        ctx.restore();
+
+        // Active turn ring under feet
+        if (p.id === this.state.turn) {
+          const pulse = 0.5 + Math.sin(performance.now() / 220) * 0.3;
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(item.sx, item.baseSy + 3 * labelScale, 19 * labelScale, 8.5 * labelScale, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = p.id === 0 ? `rgba(255, 152, 0, ${pulse})` : `rgba(236, 64, 122, ${pulse})`;
+          ctx.lineWidth = 2.4 * labelScale;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const sp = getSkinSprite(p.id);
+        const natW = sp ? (sp.naturalWidth || sp.width || 1) : 1;
+        const natH = sp ? (sp.naturalHeight || sp.height || 1) : 1;
+        const spriteH = spriteW * (natH / natW);
+        const stretchY = p.hopHeight > 0 ? 1.08 : 1 + Math.sin(performance.now() / 240 + p.id) * 0.025;
+        const stretchX = 2 - stretchY;
+
+        ctx.save();
+        ctx.translate(item.sx, py + 5 * labelScale);
+        ctx.scale(stretchX, stretchY);
+        if (sp && sp.complete && natW > 0 && natH > 0) {
+          ctx.drawImage(sp, -spriteW / 2, -spriteH + 5 * labelScale, spriteW, spriteH);
+        } else {
+          ctx.font = `${Math.round(36 * labelScale)}px sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(p.id === 0 ? "🍊" : "🎀", 0, 4);
+        }
+        if (item.pos.isFlying) {
+          ctx.font = `${Math.round(24 * labelScale)}px sans-serif`;
+          ctx.textAlign = "center";
+          ctx.fillText("✈️", 0, -spriteH - 2 * labelScale);
+        }
+        ctx.restore();
+      }
+    });
+
+    // 3.5. Draw regional monopoly gilded crest plaques cleanly above pedestals
+    const nowCrest = performance.now();
+    (monopolyCrests || []).forEach((cr) => {
+      this._drawTerritoryCrest(ctx, cr.cx, cr.cy, cr.reg, cr.ownerId, langMode, labelScale, nowCrest);
+    });
+
+    // 4. Ambient weather
+    this._drawAmbientWeather(ctx, w, h);
+
+    // 5. Emoji particles
+    for (let i = this.state.particles.length - 1; i >= 0; i--) {
+      const pt = this.state.particles[i];
+      pt.x += pt.vx / drawW;
+      pt.y += pt.vy / drawH;
+      pt.vy += 0.14;
+      pt.life -= 0.022;
+      if (pt.life <= 0) { this.state.particles.splice(i, 1); continue; }
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pt.life);
+      ctx.font = `${Math.round(18 * labelScale)}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillText(pt.emoji, toScreenX(pt.x), toScreenY(pt.y));
+      ctx.restore();
+    }
+
+    // 6. Floating Coin Popups (+1,500 / -800)
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.offsetY -= 0.85 * labelScale;
+      ft.life -= 0.015;
+      if (ft.life <= 0) { this.floatingTexts.splice(i, 1); continue; }
+      const fx = toScreenX(ft.nx);
+      const fy = toScreenY(ft.ny) - 34 * labelScale + ft.offsetY;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, ft.life * 1.4);
+      ctx.font = `900 ${Math.round(16 * labelScale)}px "PingFang SC","Microsoft YaHei",sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = Math.max(2.5, 3.5 * labelScale);
+      ctx.strokeStyle = "#4a2511";
+      ctx.strokeText(ft.text, fx, fy);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, fx, fy);
+      ctx.restore();
+    }
+  }
+}

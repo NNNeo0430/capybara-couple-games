@@ -1,0 +1,8 @@
+dist/
+extract_assets.py
+colab_gen_audio.py
+colab_gen_sfx.py
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
