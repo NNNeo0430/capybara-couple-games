@@ -4,10 +4,10 @@
 // - Wild color flood wave, Reverse orbital spin, Skip seat slam, +2/+4 screen shake & sparkles
 // - Authoritative host WSS online sync with hand privacy isolation & remote move animation replay
 
-import { t, tShort, getLangMode } from "../i18n.js?v=12";
-import { sound } from "../audio.js?v=12";
-import { net } from "../network.js?v=12";
-import { getSkinSrc } from "../skins.js?v=12";
+import { t, tShort, getLangMode } from "../i18n.js?v=13";
+import { sound } from "../audio.js?v=13";
+import { net } from "../network.js?v=13";
+import { getSkinSrc } from "../skins.js?v=13";
 
 const UNO_COLORS = ["red", "yellow", "green", "blue"];
 const UNO_COLOR_META = {

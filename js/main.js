@@ -1,14 +1,14 @@
 // Main Application Controller: Clean Dual-Game Lobby, Modal System, Audio Controls, Bilingual Chat, Online Coordinator
-import { t, tShort, cycleLangMode, QUICK_CHATS, QUICK_EMOTES } from "./i18n.js?v=12";
-import { sound } from "./audio.js?v=12";
-import { net } from "./network.js?v=12";
-import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, activeSkins } from "./skins.js?v=12";
-import { createMonopolyEngine } from "./monopoly/engine.js?v=12";
-import { createUnoEngine } from "./uno/uno.js?v=12";
-import { createLudoEngine } from "./games/ludo.js?v=12";
-import { createMemoryEngine } from "./games/memory.js?v=12";
-import { createGomokuEngine } from "./games/gomoku.js?v=12";
-import { createSuikaEngine } from "./games/suika.js?v=12";
+import { t, tShort, cycleLangMode, QUICK_CHATS, QUICK_EMOTES } from "./i18n.js?v=13";
+import { sound } from "./audio.js?v=13";
+import { net } from "./network.js?v=13";
+import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, activeSkins } from "./skins.js?v=13";
+import { createMonopolyEngine } from "./monopoly/engine.js?v=13";
+import { createUnoEngine } from "./uno/uno.js?v=13";
+import { createLudoEngine } from "./games/ludo.js?v=13";
+import { createMemoryEngine } from "./games/memory.js?v=13";
+import { createGomokuEngine } from "./games/gomoku.js?v=13";
+import { createSuikaEngine } from "./games/suika.js?v=13";
 
 const ALL_LOBBY_GAMES = ["monopoly", "uno", "ludo", "memory", "gomoku", "suika"];
 

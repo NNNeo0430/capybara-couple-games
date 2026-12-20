@@ -4,10 +4,10 @@
 // - Smooth Step-by-Step Parabolic Hop Animations with Squash-and-Stretch & Tile Ripples
 // - Curved Sky-Arc Airplane Flight (+12), Electric Color-Hop (+4), Spinning Kickback-to-Yard Arcs!
 // - Translucent Porcelain Stepping Stones over Colab Storybook Garden Backdrop + 3D AI Capybara Figurines
-import { t, tShort, getLangMode } from "../i18n.js?v=12";
-import { sound } from "../audio.js?v=12";
-import { net } from "../network.js?v=12";
-import { getSkinSprite, getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=12";
+import { t, tShort, getLangMode } from "../i18n.js?v=13";
+import { sound } from "../audio.js?v=13";
+import { net } from "../network.js?v=13";
+import { getSkinSprite, getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=13";
 
 // Exact 52-cell clockwise outer perimeter track on 15x15 grid [col, row]
 const LUDO_TRACK = [
@@ -325,16 +325,21 @@ export function createLudoEngine(ui) {
     cube.style.transition = "none";
     cube.style.transform = "";
     cube.classList.remove("landed");
+    cube.querySelectorAll(".cube-face.active-face").forEach((el) => el.classList.remove("active-face"));
     cube.classList.add("rolling");
 
     // Spin dramatically for 560ms, then snap with spring easing onto the exact face!
     later(() => {
       cube.classList.remove("rolling");
+      const winFace = cube.querySelector(`.face-${roll}`);
+      if (winFace) winFace.classList.add("active-face");
       void cube.offsetWidth;
       cube.style.transition = "transform 0.34s cubic-bezier(0.22, 1.38, 0.36, 1)";
       cube.style.transform = `${LUDO_DICE_ROTATIONS[roll] || LUDO_DICE_ROTATIONS[1]} scale(1.08)`;
-      cube.classList.add("landed");
-      sound.playHop();
+      later(() => {
+        if (state.active) cube.classList.add("landed");
+      }, 170);
+      sound.playDiceDone();
       if (pop) {
         pop.textContent = roll === 6 ? `🎉 6点!` : `${roll}点`;
         pop.classList.add("show");

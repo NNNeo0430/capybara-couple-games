@@ -5,9 +5,9 @@
 // - Smooth Airplane Curved Flight Animation (no jarring teleport!)
 // - Clean pinch-to-zoom, drag pan, auto-follow camera, weather ambience
 
-import { MAPS, REGIONS } from "../data/maps.js?v=12";
-import { getLangMode } from "../i18n.js?v=12";
-import { mapImages, getSkinSprite, activeSkins } from "../skins.js?v=12";
+import { MAPS, REGIONS } from "../data/maps.js?v=13";
+import { getLangMode } from "../i18n.js?v=13";
+import { mapImages, getSkinSprite, activeSkins } from "../skins.js?v=13";
 
 const SPECIAL_TILE_BG = {
   start:  "#ffe9a8",

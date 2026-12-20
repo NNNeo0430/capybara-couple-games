@@ -1,7 +1,7 @@
 // Hybrid Audio Engine: Colab GPU custom MP3 BGM & SFX with seamless WebAudio fallback
 const STORAGE_KEY = "capy_audio_prefs_v2";
 
-const AUDIO_VER = "12";
+const AUDIO_VER = "13";
 
 function resolveAsset(relPath) {
   if (window.__INLINE_ASSETS__ && window.__INLINE_ASSETS__[relPath]) {
@@ -298,8 +298,29 @@ class SoundManager {
   }
 
   playHop() {
-    this.playTone(520, "triangle", 0.08, 0, 0.11);
-    this.playTone(720, "sine", 0.07, 0.035, 0.09);
+    if (this.sfxMuted) return;
+    try {
+      const ctx = this._ensureCtx();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(420, t0);
+      osc.frequency.exponentialRampToValueAtTime(590, t0 + 0.055);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(0.068, t0 + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.072);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.078);
+    } catch (e) {}
+  }
+
+  playDiceDone() {
+    if (this.sfxMuted) return;
+    this.playTone(880, "sine", 0.11, 0, 0.055);
   }
 
   playDice() {

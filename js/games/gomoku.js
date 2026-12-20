@@ -1,9 +1,9 @@
 // Capybara Gomoku (水豚五子棋 • Cờ Caro Capybara v11)
 // Zen Luxury Kaya Wood Goban, Elastic Stone Drop-In Bounce, Wood Ripple Rings, Drifting Sakura Petals & Flowing Victory Beam
-import { t, tShort } from "../i18n.js?v=12";
-import { sound } from "../audio.js?v=12";
-import { net } from "../network.js?v=12";
-import { getSkinSprite, getSkinSrc, getArcadeImg } from "../skins.js?v=12";
+import { t, tShort } from "../i18n.js?v=13";
+import { sound } from "../audio.js?v=13";
+import { net } from "../network.js?v=13";
+import { getSkinSprite, getSkinSrc, getArcadeImg } from "../skins.js?v=13";
 
 const GMK_N = 15;
 const GMK_STARS = [
