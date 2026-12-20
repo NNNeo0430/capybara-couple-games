@@ -5,9 +5,9 @@
 // - Smooth Airplane Curved Flight Animation (no jarring teleport!)
 // - Clean pinch-to-zoom, drag pan, auto-follow camera, weather ambience
 
-import { MAPS, REGIONS } from "../data/maps.js";
-import { getLangMode } from "../i18n.js";
-import { mapImages, getSkinSprite, activeSkins } from "../skins.js";
+import { MAPS, REGIONS } from "../data/maps.js?v=12";
+import { getLangMode } from "../i18n.js?v=12";
+import { mapImages, getSkinSprite, activeSkins } from "../skins.js?v=12";
 
 const SPECIAL_TILE_BG = {
   start:  "#ffe9a8",
@@ -229,10 +229,10 @@ export class BoardRenderer {
       baseW = coverW * 1.03;
       baseH = coverH * 1.03;
     }
-    const fitDiamondW = (w * 0.94) / (2 * 0.468 * baseW);
+    const fitDiamondW = (w * 0.90) / (2 * 0.468 * baseW);
     const fitDiamondH = (h * 0.64) / (2 * 0.285 * baseH);
-    const overviewZoom = Math.max(0.50, Math.min(1.0, Math.min(fitDiamondW, fitDiamondH)));
-    const minZoom = Math.max(0.46, overviewZoom * 0.94);
+    const overviewZoom = Math.max(0.46, Math.min(1.0, Math.min(fitDiamondW, fitDiamondH)));
+    const minZoom = Math.max(0.42, overviewZoom * 0.94);
     return { baseW, baseH, minZoom, overviewZoom, maxZoom: 2.9 };
   }
 

@@ -1,11 +1,22 @@
 // Hybrid Audio Engine: Colab GPU custom MP3 BGM & SFX with seamless WebAudio fallback
 const STORAGE_KEY = "capy_audio_prefs_v2";
 
+const AUDIO_VER = "12";
+
 function resolveAsset(relPath) {
   if (window.__INLINE_ASSETS__ && window.__INLINE_ASSETS__[relPath]) {
     return window.__INLINE_ASSETS__[relPath];
   }
-  return `./${relPath}`;
+  return `./${relPath}?v=${AUDIO_VER}`;
+}
+
+function dataUrlToArrayBuffer(dataUrl) {
+  const comma = dataUrl.indexOf(",");
+  if (comma === -1) return null;
+  const bin = atob(dataUrl.slice(comma + 1));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
 }
 
 const BGM_PATHS = {
@@ -39,6 +50,9 @@ class SoundManager {
     this.sfxVolume = 0.65;
     this.currentBgmKey = null;
     this.bgmAudios = {};
+    this.sfxBuffers = {};
+    this.sfxRawBuffers = {};
+    this.sfxLoading = {};
     this.sfxPools = {};
     this.sfxReady = {};
     this.unlocked = false;
@@ -85,12 +99,65 @@ class SoundManager {
         this.sfxReady[key] = false;
       }, { once: true });
       this.sfxPools[key] = a;
+      this._fetchRawSfx(key, src);
+    });
+  }
+
+  _fetchRawSfx(key, src) {
+    if (this.sfxRawBuffers[key] || this.sfxLoading[key]) return;
+    if (typeof src === "string" && src.startsWith("data:")) {
+      try {
+        const ab = dataUrlToArrayBuffer(src);
+        if (ab) this.sfxRawBuffers[key] = ab;
+      } catch (e) {}
+      return;
+    }
+    this.sfxLoading[key] = true;
+    fetch(src)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((ab) => {
+        if (ab) {
+          this.sfxRawBuffers[key] = ab;
+          if (this.ctx) this._decodeSfxKey(key);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        this.sfxLoading[key] = false;
+      });
+  }
+
+  _decodeSfxKey(key) {
+    if (this.sfxBuffers[key] || !this.ctx) return;
+    const raw = this.sfxRawBuffers[key];
+    if (!raw) return;
+    try {
+      const copy = raw.slice(0);
+      this.ctx.decodeAudioData(
+        copy,
+        (decoded) => { this.sfxBuffers[key] = decoded; },
+        () => {}
+      );
+    } catch (e) {}
+  }
+
+  _decodeAllSfx() {
+    if (!this.ctx) return;
+    Object.keys(SFX_PATHS).forEach((key) => {
+      if (!this.sfxBuffers[key]) {
+        if (this.sfxRawBuffers[key]) {
+          this._decodeSfxKey(key);
+        } else {
+          this._fetchRawSfx(key, resolveAsset(SFX_PATHS[key]));
+        }
+      }
     });
   }
 
   unlock() {
     this.unlocked = true;
     this._ensureCtx();
+    this._decodeAllSfx();
     if (this.currentBgmKey && !this.bgmMuted) {
       this.playBgm(this.currentBgmKey);
     }
@@ -166,18 +233,68 @@ class SoundManager {
     } catch (e) {}
   }
 
-  _playSample(key, volumeMul = 1.0) {
+  _playSample(key, volumeMul = 1.0, { rateJitter = 0 } = {}) {
     if (this.sfxMuted) return false;
+    const ctx = this._ensureCtx();
+    const buf = this.sfxBuffers[key];
+    if (ctx && buf) {
+      try {
+        const src = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        src.buffer = buf;
+        if (rateJitter > 0) {
+          src.playbackRate.value = 1 + (Math.random() * 2 - 1) * rateJitter;
+        }
+        gain.gain.value = Math.min(1, this.sfxVolume * volumeMul);
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(0);
+        return true;
+      } catch (e) {}
+    }
+    if (ctx && !buf) this._decodeSfxKey(key);
+
     const base = this.sfxPools[key];
-    if (!base || !this.sfxReady[key]) return false;
+    const rel = SFX_PATHS[key];
+    if (!base && !rel) return false;
     try {
-      const node = base.cloneNode(true);
+      const node = base && this.sfxReady[key] ? base.cloneNode(true) : new Audio(resolveAsset(rel));
       node.volume = Math.min(1, this.sfxVolume * volumeMul);
-      node.play().catch(() => {});
+      const p = node.play();
+      if (p && p.catch) p.catch(() => {});
       return true;
     } catch (e) {
       return false;
     }
+  }
+
+  _playWoodClick(delay = 0, freq = 1650, vol = 0.22) {
+    try {
+      const ctx = this._ensureCtx();
+      if (!ctx) return;
+      const t0 = ctx.currentTime + delay;
+      const dur = 0.026;
+      const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const env = Math.exp(-i / (ctx.sampleRate * 0.0045));
+        data[i] = (Math.random() * 2 - 1) * env;
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(freq, t0);
+      bp.Q.setValueAtTime(3.2, t0);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(vol, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      noise.connect(bp);
+      bp.connect(gain);
+      gain.connect(ctx.destination);
+      noise.start(t0);
+    } catch (e) {}
   }
 
   playHop() {
@@ -186,10 +303,17 @@ class SoundManager {
   }
 
   playDice() {
-    if (!this._playSample("dice", 0.9)) {
-      [260, 340, 290, 420, 360].forEach((f, idx) =>
-        this.playTone(f, "triangle", 0.06, idx * 0.06, 0.1)
-      );
+    if (!this._playSample("dice", 1.0, { rateJitter: 0.05 })) {
+      // Realistic woody tabletop dice bounce fallback (never cartoon tones)
+      [
+        [0.00, 2100, 0.14],
+        [0.06, 1850, 0.16],
+        [0.14, 1550, 0.26],
+        [0.27, 1750, 0.22],
+        [0.41, 1950, 0.17],
+        [0.57, 2150, 0.12],
+        [0.74, 2350, 0.08],
+      ].forEach(([d, f, v]) => this._playWoodClick(d, f, v));
     }
   }
 

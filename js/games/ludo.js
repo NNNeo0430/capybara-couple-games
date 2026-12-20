@@ -4,10 +4,10 @@
 // - Smooth Step-by-Step Parabolic Hop Animations with Squash-and-Stretch & Tile Ripples
 // - Curved Sky-Arc Airplane Flight (+12), Electric Color-Hop (+4), Spinning Kickback-to-Yard Arcs!
 // - Translucent Porcelain Stepping Stones over Colab Storybook Garden Backdrop + 3D AI Capybara Figurines
-import { t, tShort } from "../i18n.js";
-import { sound } from "../audio.js";
-import { net } from "../network.js";
-import { getSkinSprite, getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js";
+import { t, tShort, getLangMode } from "../i18n.js?v=12";
+import { sound } from "../audio.js?v=12";
+import { net } from "../network.js?v=12";
+import { getSkinSprite, getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=12";
 
 // Exact 52-cell clockwise outer perimeter track on 15x15 grid [col, row]
 const LUDO_TRACK = [
@@ -736,14 +736,44 @@ export function createLudoEngine(ui) {
     document.getElementById("ludo-dice-badge").onclick = () => rollDice(false);
     document.getElementById("ludo-chat-btn").onclick = () => window.app?.openQuickChatModal();
     document.getElementById("ludo-rules-btn").onclick = () => {
+      const langMode = getLangMode();
+      const rules = [
+        {
+          icon: "🚀",
+          zh: "开局送 1 只水豚上跑道，掷出 5 或 6 可派基地新水豚起飞出发！",
+          vi: "Tặng sẵn 1 Capybara trên đường đua; tung ra 5 hoặc 6 để xuất thêm quân từ căn cứ!",
+        },
+        {
+          icon: "🎲",
+          zh: "掷出 6 点或撞飞对方水豚，均可立刻获得额外掷骰机会！",
+          vi: "Tung ra 6 hoặc đá quân đối thủ về chuồng đều được thưởng thêm 1 lượt tung!",
+        },
+        {
+          icon: "⚡",
+          zh: "踩到同色格自动电光连跳 +4 格，踩中 ✈️ 航线格直飞云霄 +12 格！",
+          vi: "Đúng ô cùng màu tự động nhảy vọt +4 ô; trúng ô ✈️ bay tắt trên không +12 ô!",
+        },
+        {
+          icon: "👑",
+          zh: "⭐ 莲花星格为安全区不会被撞飞；率先让 4 只水豚抵达中心皇冠夺冠！",
+          vi: "Ô ⭐ hoa sen là vùng an toàn không bị đá; đưa cả 4 Capybara vào vương miện trung tâm là thắng!",
+        },
+      ];
+      const customEl = document.getElementById("modal-custom");
+      customEl.innerHTML = `<div class="rules-list">${rules.map((r) => `
+        <div class="rule-item">
+          <div class="rule-badge">${r.icon}</div>
+          <div class="rule-body">
+            ${langMode !== "vi" ? `<div class="rule-zh">${r.zh}</div>` : ""}
+            ${langMode !== "zh" ? `<div class="rule-vi">${r.vi}</div>` : ""}
+          </div>
+        </div>`).join("")}</div>`;
       ui.openModal({
         ribbon: t("✈️ 飞行棋规则", "✈️ Luật Cờ Cá Ngựa"),
         icon: "✈️",
         title: t("水豚飞行棋速览", "Cách chơi nhanh"),
-        desc: t(
-          "• 开局送 1 只上跑道，掷出 5 或 6 可派基地新水豚起飞\n• 掷出 6 或撞飞对方均可获得额外掷骰机会\n• 踩到同色格自动连跳 +4 格，踩中 ✈️ 航线格直飞 +12 格\n• ⭐ 莲花星格为安全区，不会被撞飞！先让 4 只进中心皇冠夺冠！",
-          "• Ra 5 hoặc 6 để xuất quân; ra 6 hoặc đá đối thủ được đi thêm lượt\n• Đúng ô cùng màu nhảy +4 ô; ô ✈️ bay tắt +12 ô\n• Ô ⭐ an toàn không bị đá; cả 4 quân vào trung tâm là thắng!"
-        ),
+        desc: "",
+        customHtmlReady: true,
         buttons: [{ text: t("明白了", "Đã hiểu"), cls: "m-btn-green", onClick: ui.closeModal }],
       });
     };

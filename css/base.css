@@ -465,6 +465,57 @@ body {
 .duel-die.win { background: #ffeb3b; border-color: #e65100; box-shadow: 0 0 12px rgba(255,193,7,0.8); }
 .duel-vs { font-size: 16px; font-weight: 900; color: #d84315; }
 
+/* Bilingual Rulebook Cards */
+.rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 46vh;
+  overflow-y: auto;
+  text-align: left;
+  padding-right: 2px;
+}
+.rule-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: #fffdf8;
+  border: 2px solid #d7b68a;
+  border-radius: 12px;
+  padding: 7px 9px;
+}
+.rule-badge {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe082 0%, #ffb300 100%);
+  border: 1.5px solid var(--wood-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  margin-top: 1px;
+}
+.rule-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.rule-zh {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-dark);
+  line-height: 1.38;
+}
+.rule-vi {
+  font-size: 11px;
+  font-weight: 700;
+  color: #8d4e2a;
+  line-height: 1.35;
+}
+
 /* Floating Emotes & Bilingual Chat Bubbles */
 .emote-float {
   position: absolute;

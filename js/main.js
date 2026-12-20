@@ -1,14 +1,14 @@
 // Main Application Controller: Clean Dual-Game Lobby, Modal System, Audio Controls, Bilingual Chat, Online Coordinator
-import { t, tShort, cycleLangMode, QUICK_CHATS, QUICK_EMOTES } from "./i18n.js";
-import { sound } from "./audio.js";
-import { net } from "./network.js";
-import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, activeSkins } from "./skins.js";
-import { createMonopolyEngine } from "./monopoly/engine.js";
-import { createUnoEngine } from "./uno/uno.js";
-import { createLudoEngine } from "./games/ludo.js";
-import { createMemoryEngine } from "./games/memory.js";
-import { createGomokuEngine } from "./games/gomoku.js";
-import { createSuikaEngine } from "./games/suika.js";
+import { t, tShort, cycleLangMode, QUICK_CHATS, QUICK_EMOTES } from "./i18n.js?v=12";
+import { sound } from "./audio.js?v=12";
+import { net } from "./network.js?v=12";
+import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, activeSkins } from "./skins.js?v=12";
+import { createMonopolyEngine } from "./monopoly/engine.js?v=12";
+import { createUnoEngine } from "./uno/uno.js?v=12";
+import { createLudoEngine } from "./games/ludo.js?v=12";
+import { createMemoryEngine } from "./games/memory.js?v=12";
+import { createGomokuEngine } from "./games/gomoku.js?v=12";
+import { createSuikaEngine } from "./games/suika.js?v=12";
 
 const ALL_LOBBY_GAMES = ["monopoly", "uno", "ludo", "memory", "gomoku", "suika"];
 
@@ -525,10 +525,10 @@ function openAudioModal() {
   customEl.innerHTML = `
     <div class="audio-modal-row">
       <button id="toggle-bgm-btn" class="m-btn ${sound.bgmMuted ? "m-btn-gray" : "m-btn-green"}">
-        ${sound.bgmMuted ? "🔇 背景音乐：关" : "🎵 背景音乐：开"}
+        ${sound.bgmMuted ? t("🔇 背景音乐：关", "🔇 Nhạc nền: Tắt") : t("🎵 背景音乐：开", "🎵 Nhạc nền: Bật")}
       </button>
       <button id="toggle-sfx-btn" class="m-btn ${sound.sfxMuted ? "m-btn-gray" : "m-btn-gold"}">
-        ${sound.sfxMuted ? "🔕 真实音效：关" : "🔊 真实音效：开"}
+        ${sound.sfxMuted ? t("🔕 真实音效：关", "🔕 Hiệu ứng: Tắt") : t("🔊 真实音效：开", "🔊 Hiệu ứng: Bật")}
       </button>
     </div>
   `;

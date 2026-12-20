@@ -1,5 +1,5 @@
 // Capybara 6-in-1 Arcade PWA Service Worker — Offline-Capable & Fast Media Cache
-const CACHE_NAME = "capy-arcade-v11-2";
+const CACHE_NAME = "capy-arcade-v12-1";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -10,24 +10,24 @@ const CORE_ASSETS = [
   "./assets/icons/icon-512.png",
   "./assets/icons/icon-maskable-512.png",
   "./assets/icons/favicon-32.png",
-  "./css/base.css",
-  "./css/monopoly.css",
-  "./css/uno.css",
-  "./css/arcade.css",
-  "./js/i18n.js",
-  "./js/audio.js",
-  "./js/skins.js",
-  "./js/network.js",
-  "./js/data/maps.js",
-  "./js/data/events.js",
-  "./js/monopoly/renderer.js",
-  "./js/monopoly/engine.js",
-  "./js/uno/uno.js",
-  "./js/games/ludo.js",
-  "./js/games/memory.js",
-  "./js/games/gomoku.js",
-  "./js/games/suika.js",
-  "./js/main.js",
+  "./css/base.css?v=12",
+  "./css/monopoly.css?v=12",
+  "./css/uno.css?v=12",
+  "./css/arcade.css?v=12",
+  "./js/i18n.js?v=12",
+  "./js/audio.js?v=12",
+  "./js/skins.js?v=12",
+  "./js/network.js?v=12",
+  "./js/data/maps.js?v=12",
+  "./js/data/events.js?v=12",
+  "./js/monopoly/renderer.js?v=12",
+  "./js/monopoly/engine.js?v=12",
+  "./js/uno/uno.js?v=12",
+  "./js/games/ludo.js?v=12",
+  "./js/games/memory.js?v=12",
+  "./js/games/gomoku.js?v=12",
+  "./js/games/suika.js?v=12",
+  "./js/main.js?v=12",
 ];
 
 self.addEventListener("install", (event) => {
@@ -69,7 +69,7 @@ self.addEventListener("fetch", (event) => {
 
   // Network-first with cache fallback for HTML / CSS / JS so GitHub Pages updates arrive immediately
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: "no-cache" })
       .then((resp) => {
         if (resp && resp.status === 200) {
           const copy = resp.clone();
