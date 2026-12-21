@@ -1,5 +1,5 @@
 // Character Figurine Skins Manager (Lulu & Lumei)
-import { t, getLangMode } from "./i18n.js?v=13";
+import { t, getLangMode } from "./i18n.js?v=14";
 
 const SKIN_STORAGE_KEY = "capy_skins_v90";
 
@@ -7,7 +7,7 @@ export function resolveImageAsset(relPath) {
   if (window.__INLINE_ASSETS__ && window.__INLINE_ASSETS__[relPath]) {
     return window.__INLINE_ASSETS__[relPath];
   }
-  return `./${relPath}?v=13`;
+  return `./${relPath}?v=14`;
 }
 
 export const SKIN_CATALOG = {

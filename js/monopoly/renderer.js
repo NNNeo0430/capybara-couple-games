@@ -5,9 +5,9 @@
 // - Smooth Airplane Curved Flight Animation (no jarring teleport!)
 // - Clean pinch-to-zoom, drag pan, auto-follow camera, weather ambience
 
-import { MAPS, REGIONS } from "../data/maps.js?v=13";
-import { getLangMode } from "../i18n.js?v=13";
-import { mapImages, getSkinSprite, activeSkins } from "../skins.js?v=13";
+import { MAPS, REGIONS } from "../data/maps.js?v=14";
+import { getLangMode } from "../i18n.js?v=14";
+import { mapImages, getSkinSprite, activeSkins } from "../skins.js?v=14";
 
 const SPECIAL_TILE_BG = {
   start:  "#ffe9a8",
@@ -176,8 +176,8 @@ export class BoardRenderer {
   }
 
   getFollowZoom(w = this.canvas.clientWidth, h = this.canvas.clientHeight) {
-    if (!w || !h) return 1.52;
-    return w / h < 0.78 ? 1.54 : 1.24;
+    if (!w || !h) return 2.0;
+    return w / h < 0.78 ? 2.02 : 1.32;
   }
 
   resetCameraToFollow(customZoom = null) {
@@ -205,7 +205,7 @@ export class BoardRenderer {
   getMapMetrics(w, h) {
     const bg = mapImages[this.helpers.getMapKey()];
     if (!bg || !bg.complete || bg.naturalWidth <= 0 || !w || !h) {
-      return { baseW: w || 1, baseH: h || 1, minZoom: 0.65, overviewZoom: 0.78, maxZoom: 2.85 };
+      return { baseW: w || 1, baseH: h || 1, minZoom: 1.0, overviewZoom: 1.0, maxZoom: 3.4 };
     }
     const imgRatio = bg.naturalWidth / bg.naturalHeight;
     const viewRatio = w / h;
@@ -217,23 +217,18 @@ export class BoardRenderer {
       coverH = h;
       coverW = coverH * imgRatio;
     }
-    let baseW, baseH;
-    if (viewRatio < 0.78) {
-      baseW = Math.max(coverW * 1.02, w * 1.06);
-      baseH = baseW / imgRatio;
-      if (baseH < h * 1.02) {
-        baseH = h * 1.02;
-        baseW = baseH * imgRatio;
-      }
-    } else {
-      baseW = coverW * 1.03;
-      baseH = coverH * 1.03;
+    const baseW = coverW;
+    const baseH = coverH;
+    const fitDiamondW = (w * 0.93) / (2 * 0.372 * baseW);
+    const fitDiamondH = (h * 0.64) / (2 * 0.170 * baseH);
+    if (viewRatio < 0.85) {
+      // Portrait phones/tablets: lock full-viewport edge-to-edge bleed so zoom-out never exposes seams!
+      const overviewZoom = Math.max(1.0, Math.min(1.18, Math.min(fitDiamondW, fitDiamondH)));
+      return { baseW, baseH, minZoom: 1.0, overviewZoom, maxZoom: 3.4 };
     }
-    const fitDiamondW = (w * 0.90) / (2 * 0.468 * baseW);
-    const fitDiamondH = (h * 0.64) / (2 * 0.285 * baseH);
-    const overviewZoom = Math.max(0.46, Math.min(1.0, Math.min(fitDiamondW, fitDiamondH)));
-    const minZoom = Math.max(0.42, overviewZoom * 0.94);
-    return { baseW, baseH, minZoom, overviewZoom, maxZoom: 2.9 };
+    const overviewZoom = Math.max(0.52, Math.min(1.0, Math.min(fitDiamondW, fitDiamondH)));
+    const minZoom = Math.max(0.50, overviewZoom);
+    return { baseW, baseH, minZoom, overviewZoom, maxZoom: 3.4 };
   }
 
   applyManualZoomAndPan(newZoom, pivotX, pivotY, deltaX = 0, deltaY = 0) {
@@ -255,7 +250,7 @@ export class BoardRenderer {
     const nextY = pivotY + deltaY - h / 2 - relY * newDrawH;
 
     const maxPanX = Math.max(0, (newDrawW - w) / 2);
-    const maxPanY = Math.max(h * 0.04, (newDrawH - h) / 2);
+    const maxPanY = Math.max(0, (newDrawH - h) / 2);
 
     this.state.camera.manualMode = true;
     this.state.camera.overviewMode = false;
@@ -975,7 +970,7 @@ export class BoardRenderer {
     const coords = mapObj.coords;
     const now = performance.now();
     const boardCx = toScreenX(0.50);
-    const boardCy = toScreenY(0.505);
+    const boardCy = toScreenY(0.495);
 
     const crestsToDraw = [];
 
@@ -1252,7 +1247,7 @@ export class BoardRenderer {
         drawW = baseW * initZoom;
         drawH = baseH * initZoom;
         const initMaxPanX = Math.max(0, (drawW - w) / 2);
-        const initMaxPanY = Math.max(h * 0.04, (drawH - h) / 2);
+        const initMaxPanY = Math.max(0, (drawH - h) / 2);
         this.state.camera.x = Math.max(-initMaxPanX, Math.min(initMaxPanX, (0.5 - activePos.x) * drawW));
         this.state.camera.y = Math.max(-initMaxPanY, Math.min(initMaxPanY, (0.5 - activePos.y) * drawH + focusOffsetY));
         this.state.camera.initialized = true;
@@ -1270,7 +1265,7 @@ export class BoardRenderer {
       drawW = baseW * this.state.camera.zoom;
       drawH = baseH * this.state.camera.zoom;
       const maxPanX = Math.max(0, (drawW - w) / 2);
-      const maxPanY = Math.max(h * 0.04, (drawH - h) / 2);
+      const maxPanY = Math.max(0, (drawH - h) / 2);
 
       if (!this.state.camera.manualMode) {
         const rawTargetX = this.state.camera.overviewMode ? 0 : (0.5 - activePos.x) * drawW;
@@ -1286,17 +1281,63 @@ export class BoardRenderer {
       drawY = (h - drawH) / 2 + this.state.camera.y;
 
       if (drawW < w - 1 || drawH < h - 1) {
+        // Wide landscape fallback: serene sky-to-lagoon gradient backdrop + soft feathered edges (zero ghost copy!)
         ctx.save();
-        ctx.globalAlpha = 0.42;
-        ctx.drawImage(bg, (w - baseW) / 2, (h - baseH) / 2, baseW, baseH);
+        const amb = ctx.createLinearGradient(0, 0, 0, h);
+        if (mapKey === "vn") {
+          amb.addColorStop(0, "#f5d7a3");
+          amb.addColorStop(0.42, "#5cb4b6");
+          amb.addColorStop(1, "#2a7c87");
+        } else {
+          amb.addColorStop(0, "#f6d8ad");
+          amb.addColorStop(0.42, "#63aba0");
+          amb.addColorStop(1, "#33696d");
+        }
+        ctx.fillStyle = amb;
+        ctx.fillRect(0, 0, w, h);
         ctx.restore();
       }
       ctx.drawImage(bg, drawX, drawY, drawW, drawH);
+
+      if (drawW < w - 1) {
+        // Feather left & right edges smoothly on ultrawide monitors
+        const edgeW = Math.min(72, drawW * 0.12);
+        const edgeCol = mapKey === "vn" ? "rgba(76, 158, 164, 0.92)" : "rgba(82, 146, 138, 0.92)";
+        const edgeZero = mapKey === "vn" ? "rgba(76, 158, 164, 0)" : "rgba(82, 146, 138, 0)";
+        const gl = ctx.createLinearGradient(drawX, 0, drawX + edgeW, 0);
+        gl.addColorStop(0, edgeCol);
+        gl.addColorStop(1, edgeZero);
+        ctx.fillStyle = gl;
+        ctx.fillRect(drawX - 1, drawY, edgeW + 2, drawH);
+        const gr = ctx.createLinearGradient(drawX + drawW - edgeW, 0, drawX + drawW, 0);
+        gr.addColorStop(0, edgeZero);
+        gr.addColorStop(1, edgeCol);
+        ctx.fillStyle = gr;
+        ctx.fillRect(drawX + drawW - edgeW - 1, drawY, edgeW + 2, drawH);
+      }
+
+      // Subtle living sunlit sparkle motes across the center lotus lagoon
+      const nowSp = performance.now() / 1000;
+      ctx.save();
+      for (let s = 0; s < 10; s++) {
+        const sx = drawX + (0.28 + ((s * 0.173) % 0.44)) * drawW;
+        const sy = drawY + (0.41 + ((s * 0.119) % 0.21)) * drawH;
+        const tw = Math.pow(Math.max(0, Math.sin(nowSp * 1.9 + s * 1.37)), 4);
+        if (tw > 0.08) {
+          const r = (1.6 + tw * 2.2) * Math.max(0.7, drawW / 540);
+          ctx.globalAlpha = tw * 0.78;
+          ctx.fillStyle = "#fff9d2";
+          ctx.beginPath();
+          ctx.arc(sx, sy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
     }
 
     const toScreenX = (nx) => drawX + nx * drawW;
     const toScreenY = (ny) => drawY + ny * drawH;
-    const labelScale = Math.max(0.58, Math.min(2.6, drawW / 680));
+    const labelScale = Math.max(0.58, Math.min(2.6, (drawW * 0.744) / 636.5));
     const langMode = getLangMode();
 
     this.lastViewport = { drawX, drawY, drawW, drawH, labelScale };
@@ -1365,7 +1406,7 @@ export class BoardRenderer {
       drawables.push({ sortY: b.by - 2, kind: "building", ...b });
     });
 
-    const spriteW = Math.round(drawW * 0.092);
+    const spriteW = Math.round(drawW * 0.073);
     this.state.players.forEach((p) => {
       const pos = this.getInterpolatedPos(p);
       const sameTile = this.state.players[0].pos === this.state.players[1].pos && !this.state.isAnimating && !pos.isFlying;

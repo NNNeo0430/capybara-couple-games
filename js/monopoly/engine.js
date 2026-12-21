@@ -6,13 +6,13 @@
 // - Synchronized Online Lucky Wheel, Cuddle Rain, Emotes/Bilingual Chat, and Game Over Modal
 // - Complete Dice settle timing (no premature hide)
 
-import { MAPS, REGIONS } from "../data/maps.js?v=13";
-import { ITEM_DEFS, ITEM_KEYS, WEATHER_EVENTS, WHEEL_SLICES, EVENT_CARDS } from "../data/events.js?v=13";
-import { t, tShort, getLangMode } from "../i18n.js?v=13";
-import { sound } from "../audio.js?v=13";
-import { net } from "../network.js?v=13";
-import { activeSkins, setSkin } from "../skins.js?v=13";
-import { BoardRenderer } from "./renderer.js?v=13";
+import { MAPS, REGIONS } from "../data/maps.js?v=14";
+import { ITEM_DEFS, ITEM_KEYS, WEATHER_EVENTS, WHEEL_SLICES, EVENT_CARDS } from "../data/events.js?v=14";
+import { t, tShort, getLangMode } from "../i18n.js?v=14";
+import { sound } from "../audio.js?v=14";
+import { net } from "../network.js?v=14";
+import { activeSkins, setSkin } from "../skins.js?v=14";
+import { BoardRenderer } from "./renderer.js?v=14";
 
 const DICE_ROTATIONS = {
   1: "rotateX(0deg) rotateY(0deg)",

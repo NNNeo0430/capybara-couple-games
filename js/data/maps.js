@@ -94,14 +94,14 @@ export function buildIsoBoardGeometry(sideCount, cfg = {}) {
   return { coords, outerDiamond, innerDiamond };
 }
 
-const CN_GEO = buildIsoBoardGeometry(8, { cx: 0.50, cy: 0.505, rx: 0.468, ry: 0.285, cornerRatio: 1.56 });
-const VN_GEO = buildIsoBoardGeometry(9, { cx: 0.50, cy: 0.505, rx: 0.468, ry: 0.285, cornerRatio: 1.66 });
+const CN_GEO = buildIsoBoardGeometry(8, { cx: 0.50, cy: 0.495, rx: 0.372, ry: 0.170, cornerRatio: 1.56 });
+const VN_GEO = buildIsoBoardGeometry(9, { cx: 0.50, cy: 0.495, rx: 0.372, ry: 0.170, cornerRatio: 1.66 });
 
 export const MAPS = {
   cn: {
     nameZh: "中国锦绣大地图 (36格)",
     nameVi: "Bản đồ Trung Quốc (36 ô)",
-    edgeAngle: Math.atan2(0.285 * 1200, 0.468 * 900),
+    edgeAngle: Math.atan2(0.170 * 1920, 0.372 * 1080),
     coords: CN_GEO.coords,
     outerDiamond: CN_GEO.outerDiamond,
     innerDiamond: CN_GEO.innerDiamond,
@@ -147,7 +147,7 @@ export const MAPS = {
   vn: {
     nameZh: "越南风情大地图 (40格)",
     nameVi: "Bản đồ Việt Nam (40 ô)",
-    edgeAngle: Math.atan2(0.285 * 1200, 0.468 * 900),
+    edgeAngle: Math.atan2(0.170 * 1920, 0.372 * 1080),
     coords: VN_GEO.coords,
     outerDiamond: VN_GEO.outerDiamond,
     innerDiamond: VN_GEO.innerDiamond,

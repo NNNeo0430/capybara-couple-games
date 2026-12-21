@@ -1,6 +1,6 @@
 // Zero-CDN Triple-Relay WSS MQTT + BroadcastChannel Online Sync Engine
 // Works cleanly on Android content://, iOS Safari, 5G CGNAT/Roaming, China<->Vietnam, and app-switching!
-import { t } from "./i18n.js?v=13";
+import { t } from "./i18n.js?v=14";
 
 const NET_TOPIC_PREFIX = "capyduo/v9/r/";
 const NET_RELAYS = [
