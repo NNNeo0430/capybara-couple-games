@@ -1,9 +1,9 @@
 // CN-VN Gourmet Memory Match (中越美食翻翻乐 • Lật Thẻ Ẩm Thực Trung-Việt)
 // High-Craft 3D Flip Cards, Dealing Cascade, Combo Multiplier, Sparkle Explosions, Bento Collection & Online Sync
-import { t, tShort } from "../i18n.js?v=14";
-import { sound } from "../audio.js?v=14";
-import { net } from "../network.js?v=14";
-import { getSkinSrc, getArcadeImgSrc } from "../skins.js?v=14";
+import { t, tShort } from "../i18n.js?v=15";
+import { sound } from "../audio.js?v=15";
+import { net } from "../network.js?v=15";
+import { getSkinSrc, getArcadeImgSrc } from "../skins.js?v=15";
 
 const MEM_DISHES = [
   { id: 0,  img: "food_0",  emoji: "🍜", zh: "牛肉河粉",   vi: "Phở Bò",         origin: "🇻🇳" },

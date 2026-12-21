@@ -1,5 +1,5 @@
 // Character Figurine Skins Manager (Lulu & Lumei)
-import { t, getLangMode } from "./i18n.js?v=14";
+import { t, getLangMode } from "./i18n.js?v=15";
 
 const SKIN_STORAGE_KEY = "capy_skins_v90";
 
@@ -7,7 +7,7 @@ export function resolveImageAsset(relPath) {
   if (window.__INLINE_ASSETS__ && window.__INLINE_ASSETS__[relPath]) {
     return window.__INLINE_ASSETS__[relPath];
   }
-  return `./${relPath}?v=14`;
+  return `./${relPath}?v=15`;
 }
 
 export const SKIN_CATALOG = {
@@ -26,6 +26,11 @@ export const SKIN_CATALOG = {
 export const MAP_IMAGE_FILES = {
   cn: "assets/images/map_cn.webp",
   vn: "assets/images/map_vn.webp",
+};
+
+export const TILE_ATLAS_FILES = {
+  cn: "assets/images/tiles_cn.webp",
+  vn: "assets/images/tiles_vn.webp",
 };
 
 export const ARCADE_IMAGE_FILES = {
@@ -62,6 +67,7 @@ export const ARCADE_IMAGE_FILES = {
 
 export const skinImages = { 0: {}, 1: {} };
 export const mapImages = {};
+export const tileAtlasImages = {};
 export const arcadeImages = {};
 export const activeSkins = { 0: "classic", 1: "classic" };
 
@@ -116,6 +122,12 @@ export function initAllVisualAssets(onSkinUpdated) {
     const img = new Image();
     img.src = resolveImageAsset(file);
     mapImages[k] = img;
+  });
+
+  Object.entries(TILE_ATLAS_FILES).forEach(([k, file]) => {
+    const img = new Image();
+    img.src = resolveImageAsset(file);
+    tileAtlasImages[k] = img;
   });
 
   Object.entries(ARCADE_IMAGE_FILES).forEach(([k, file]) => {

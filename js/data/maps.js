@@ -41,27 +41,32 @@ export function buildIsoBoardGeometry(sideCount, cfg = {}) {
     const pts = [toXY(u0, v0), toXY(u1, v0), toXY(u1, v1), toXY(u0, v1)];
     const center = toXY((u0 + u1) / 2, (v0 + v1) / 2);
     let strip = null;
+    let bodyPts = pts;
     let labelCenter = center;
     let buildAnchor = center;
     const frac = 0.22;
     if (innerEdge === "v1") {
       const sv0 = v1 - (v1 - v0) * frac;
       strip = [toXY(u0, sv0), toXY(u1, sv0), toXY(u1, v1), toXY(u0, v1)];
+      bodyPts = [toXY(u0, v0), toXY(u1, v0), toXY(u1, sv0), toXY(u0, sv0)];
       labelCenter = toXY((u0 + u1) / 2, (v0 + sv0) / 2);
       buildAnchor = toXY((u0 + u1) / 2, (sv0 + v1) / 2);
     } else if (innerEdge === "u0") {
       const su1 = u0 + (u1 - u0) * frac;
       strip = [toXY(u0, v0), toXY(su1, v0), toXY(su1, v1), toXY(u0, v1)];
+      bodyPts = [toXY(su1, v0), toXY(u1, v0), toXY(u1, v1), toXY(su1, v1)];
       labelCenter = toXY((su1 + u1) / 2, (v0 + v1) / 2);
       buildAnchor = toXY((u0 + su1) / 2, (v0 + v1) / 2);
     } else if (innerEdge === "v0") {
       const sv1 = v0 + (v1 - v0) * frac;
       strip = [toXY(u0, v0), toXY(u1, v0), toXY(u1, sv1), toXY(u0, sv1)];
+      bodyPts = [toXY(u0, sv1), toXY(u1, sv1), toXY(u1, v1), toXY(u0, v1)];
       labelCenter = toXY((u0 + u1) / 2, (sv1 + v1) / 2);
       buildAnchor = toXY((u0 + u1) / 2, (v0 + sv1) / 2);
     } else if (innerEdge === "u1") {
       const su0 = u1 - (u1 - u0) * frac;
       strip = [toXY(su0, v0), toXY(u1, v0), toXY(u1, v1), toXY(su0, v1)];
+      bodyPts = [toXY(u0, v0), toXY(su0, v0), toXY(su0, v1), toXY(u0, v1)];
       labelCenter = toXY((u0 + su0) / 2, (v0 + v1) / 2);
       buildAnchor = toXY((su0 + u1) / 2, (v0 + v1) / 2);
     }
@@ -74,6 +79,7 @@ export function buildIsoBoardGeometry(sideCount, cfg = {}) {
       buildY: buildAnchor.y,
       tilt,
       pts,
+      bodyPts,
       strip,
       isCorner: !innerEdge,
     };

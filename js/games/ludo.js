@@ -4,10 +4,10 @@
 // - Smooth Step-by-Step Parabolic Hop Animations with Squash-and-Stretch & Tile Ripples
 // - Curved Sky-Arc Airplane Flight (+12), Electric Color-Hop (+4), Spinning Kickback-to-Yard Arcs!
 // - Translucent Porcelain Stepping Stones over Colab Storybook Garden Backdrop + 3D AI Capybara Figurines
-import { t, tShort, getLangMode } from "../i18n.js?v=14";
-import { sound } from "../audio.js?v=14";
-import { net } from "../network.js?v=14";
-import { getSkinSprite, getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=14";
+import { t, tShort, getLangMode } from "../i18n.js?v=15";
+import { sound } from "../audio.js?v=15";
+import { net } from "../network.js?v=15";
+import { getSkinSprite, getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=15";
 
 // Exact 52-cell clockwise outer perimeter track on 15x15 grid [col, row]
 const LUDO_TRACK = [

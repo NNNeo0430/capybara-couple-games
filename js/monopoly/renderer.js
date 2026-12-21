@@ -5,9 +5,66 @@
 // - Smooth Airplane Curved Flight Animation (no jarring teleport!)
 // - Clean pinch-to-zoom, drag pan, auto-follow camera, weather ambience
 
-import { MAPS, REGIONS } from "../data/maps.js?v=14";
-import { getLangMode } from "../i18n.js?v=14";
-import { mapImages, getSkinSprite, activeSkins } from "../skins.js?v=14";
+import { MAPS, REGIONS } from "../data/maps.js?v=15";
+import { getLangMode } from "../i18n.js?v=15";
+import { mapImages, tileAtlasImages, getSkinSprite, activeSkins } from "../skins.js?v=15";
+
+const TILE_ATLAS_META = {
+  cn: { cols: 6, cell: 224 },
+  vn: { cols: 7, cell: 224 },
+};
+
+const CITY_ATLAS_INDEX = {};
+["cn", "vn"].forEach((mk) => {
+  CITY_ATLAS_INDEX[mk] = {};
+  let ord = 0;
+  (MAPS[mk]?.tiles || []).forEach((tl, idx) => {
+    if (tl.type === "city") {
+      const cols = TILE_ATLAS_META[mk].cols;
+      CITY_ATLAS_INDEX[mk][idx] = { col: ord % cols, row: Math.floor(ord / cols) };
+      ord += 1;
+    }
+  });
+});
+
+function shadeHex(hex, pct) {
+  const num = parseInt(hex.replace("#", ""), 16);
+  const r = Math.min(255, Math.max(0, ((num >> 16) & 255) + Math.round(255 * pct)));
+  const g = Math.min(255, Math.max(0, ((num >> 8) & 255) + Math.round(255 * pct)));
+  const b = Math.min(255, Math.max(0, (num & 255) + Math.round(255 * pct)));
+  return `rgb(${r},${g},${b})`;
+}
+
+// Compute exact reading-upright corners (tl, tr, bl, br) for a city tile body on ALL 4 diamond edges!
+function getUprightBodyCorners(bodyPts, tilt, edgeAngle, toScreenX, toScreenY) {
+  const pts = bodyPts.map((p) => ({ x: toScreenX(p.x), y: toScreenY(p.y) }));
+  const cx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) / 4;
+  const cy = (pts[0].y + pts[1].y + pts[2].y + pts[3].y) / 4;
+  const angle = tilt * edgeAngle;
+  const rx = Math.cos(angle), ry = Math.sin(angle);
+  const dx = -Math.sin(angle), dy = Math.cos(angle); // Always points visually downward!
+
+  const scored = pts.map((pt) => ({
+    pt,
+    u: (pt.x - cx) * rx + (pt.y - cy) * ry,
+    v: (pt.x - cx) * dx + (pt.y - cy) * dy,
+  }));
+  scored.sort((a, b) => a.v - b.v);
+  const topPair = scored.slice(0, 2).sort((a, b) => a.u - b.u).map((s) => s.pt);
+  const botPair = scored.slice(2, 4).sort((a, b) => a.u - b.u).map((s) => s.pt);
+  return { tl: topPair[0], tr: topPair[1], bl: botPair[0], br: botPair[1] };
+}
+
+function drawAtlasCellOnParallelogram(ctx, atlas, sx, sy, sw, sh, tl, tr, bl) {
+  ctx.save();
+  ctx.transform(
+    (tr.x - tl.x) / sw, (tr.y - tl.y) / sw,
+    (bl.x - tl.x) / sh, (bl.y - tl.y) / sh,
+    tl.x, tl.y
+  );
+  ctx.drawImage(atlas, sx, sy, sw, sh, 0, 0, sw, sh);
+  ctx.restore();
+}
 
 const SPECIAL_TILE_BG = {
   start:  "#ffe9a8",
@@ -755,30 +812,39 @@ export class BoardRenderer {
   _drawBoardBase(ctx, mapObj, toScreenX, toScreenY, scale) {
     const coords = mapObj.coords;
     const mapKey = this.helpers.getMapKey();
-    const rimDepth = 10 * scale;
+    const rimDepth = 12.5 * scale;
     const now = performance.now();
+    const atlas = tileAtlasImages[mapKey];
+    const atlasReady = !!(atlas && atlas.complete && atlas.naturalWidth > 0);
+    const atlasMeta = TILE_ATLAS_META[mapKey] || { cols: 6, cell: 224 };
+    const citySlots = CITY_ATLAS_INDEX[mapKey] || {};
 
-    // 1. 3D Wooden drop shadow & edge rim
+    // 1. Sculpted 3-Tier 3D Mahogany-Amber-Gold Board Rim & Drop Shadow
     ctx.save();
-    ctx.shadowColor = "rgba(38, 16, 6, 0.46)";
-    ctx.shadowBlur = 16 * scale;
-    ctx.shadowOffsetY = 9 * scale;
+    ctx.shadowColor = "rgba(22, 10, 3, 0.56)";
+    ctx.shadowBlur = 20 * scale;
+    ctx.shadowOffsetY = 10 * scale;
     coords.forEach((c) => {
       tracePoly(ctx, c.pts, toScreenX, toScreenY, rimDepth);
-      ctx.fillStyle = "#8d4022";
+      ctx.fillStyle = "#5a2710";
       ctx.fill();
     });
     ctx.restore();
 
     ctx.save();
     coords.forEach((c) => {
-      tracePoly(ctx, c.pts, toScreenX, toScreenY, rimDepth * 0.52);
-      ctx.fillStyle = "#b35833";
+      tracePoly(ctx, c.pts, toScreenX, toScreenY, rimDepth * 0.56);
+      ctx.fillStyle = "#9c4b22";
+      ctx.fill();
+    });
+    coords.forEach((c) => {
+      tracePoly(ctx, c.pts, toScreenX, toScreenY, rimDepth * 0.22);
+      ctx.fillStyle = "#e6b85a";
       ctx.fill();
     });
     ctx.restore();
 
-    // 2. Individual Tiles
+    // 2. Individual Luxury Illustrated Landmark & Jewel Special Tiles
     mapObj.tiles.forEach((tile, i) => {
       const c = coords[i];
       if (!c || !c.pts) return;
@@ -787,66 +853,171 @@ export class BoardRenderer {
       const isHover = i === this.hoveredTile;
       const isRoadblockTarget = this.state.placingRoadblock;
 
+      const xs = c.pts.map((p) => toScreenX(p.x));
+      const ys = c.pts.map((p) => toScreenY(p.y));
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const minY = Math.min(...ys), maxY = Math.max(...ys);
+
       ctx.save();
       tracePoly(ctx, c.pts, toScreenX, toScreenY, 0);
 
+      // Luminous Porcelain / Jewel Special Base Gradient
+      const bgGrad = ctx.createLinearGradient(minX, minY, maxX, maxY);
       if (tile.type === "city") {
         if (own && own.mortgaged) {
-          ctx.fillStyle = "#ece7df";
+          bgGrad.addColorStop(0, "#f2eee8");
+          bgGrad.addColorStop(1, "#dad2c6");
         } else if (own) {
-          ctx.fillStyle = own.owner === 0 ? "#fff2cc" : "#ffe4ee";
+          if (own.owner === 0) {
+            bgGrad.addColorStop(0, "#fffdf2");
+            bgGrad.addColorStop(1, "#f7d484");
+          } else {
+            bgGrad.addColorStop(0, "#fff9fb");
+            bgGrad.addColorStop(1, "#f7bdd4");
+          }
+        } else if (isHover) {
+          bgGrad.addColorStop(0, "#ffffff");
+          bgGrad.addColorStop(1, "#fff1cc");
         } else {
-          ctx.fillStyle = isHover ? "#fffef6" : "#fdf6e4";
+          bgGrad.addColorStop(0, "#fffef9");
+          bgGrad.addColorStop(1, "#edd7b4");
         }
+      } else if (tile.type === "start") {
+        bgGrad.addColorStop(0, "#fff5c8"); bgGrad.addColorStop(0.55, "#ffd45e"); bgGrad.addColorStop(1, "#ee9a1e");
+      } else if (tile.type === "chance") {
+        bgGrad.addColorStop(0, "#fff2f6"); bgGrad.addColorStop(0.55, "#ffd4e4"); bgGrad.addColorStop(1, "#f5a5c4");
+      } else if (tile.type === "fate") {
+        bgGrad.addColorStop(0, "#f8f0ff"); bgGrad.addColorStop(0.55, "#e0c4ff"); bgGrad.addColorStop(1, "#c499f2");
+      } else if (tile.type === "shop") {
+        bgGrad.addColorStop(0, "#fff4e3"); bgGrad.addColorStop(0.55, "#ffd6a0"); bgGrad.addColorStop(1, "#f0ab60");
+      } else if (tile.type === "park") {
+        bgGrad.addColorStop(0, "#effff6"); bgGrad.addColorStop(0.55, "#c5f0d9"); bgGrad.addColorStop(1, "#8bd9b2");
+      } else if (tile.type === "flight") {
+        bgGrad.addColorStop(0, "#eef9ff"); bgGrad.addColorStop(0.55, "#c2e6ff"); bgGrad.addColorStop(1, "#8bc7f5");
       } else {
-        ctx.fillStyle = SPECIAL_TILE_BG[tile.type] || "#fdf6e4";
+        bgGrad.addColorStop(0, "#f2f5f8"); bgGrad.addColorStop(1, "#cfd9e3");
       }
+      ctx.fillStyle = bgGrad;
       ctx.fill();
 
-      ctx.lineWidth = Math.max(1.2, (isHover ? 2.6 : 1.8) * scale);
-      ctx.strokeStyle = isHover
-        ? "#ff6f00"
-        : own
-        ? isMono
-          ? "#ffb300"
-          : own.mortgaged
-          ? "#8d6e63"
-          : this.state.players[own.owner].color
-        : "#8c5732";
-      ctx.stroke();
+      // Clip interior for landmark painting, special sunbursts & glossy jewel region band
+      ctx.save();
+      ctx.clip();
 
-      // Roadblock placement highlight pulse
+      // 2A. City bespoke 3D miniature landmark artwork (upright on all 4 diamond sides!)
+      if (tile.type === "city" && atlasReady && citySlots[i] && c.bodyPts) {
+        const slot = citySlots[i];
+        const cell = atlasMeta.cell;
+        const { tl, tr, bl, br } = getUprightBodyCorners(c.bodyPts, c.tilt, mapObj.edgeAngle, toScreenX, toScreenY);
+        const artBl = { x: tl.x + (bl.x - tl.x) * 0.80, y: tl.y + (bl.y - tl.y) * 0.80 };
+        ctx.save();
+        if (own && own.mortgaged) ctx.globalAlpha = 0.42;
+        drawAtlasCellOnParallelogram(ctx, atlas, slot.col * cell, slot.row * cell, cell, cell, tl, tr, artBl);
+        ctx.restore();
+
+        // Smooth warm parchment nameplate veil over lower ~55% so Chinese + Vietnamese + Price pill stay ultra-legible!
+        const midTop = { x: (tl.x + tr.x) / 2, y: (tl.y + tr.y) / 2 };
+        const midBot = { x: (bl.x + br.x) / 2, y: (bl.y + br.y) / 2 };
+        const veil = ctx.createLinearGradient(
+          midTop.x + (midBot.x - midTop.x) * 0.34, midTop.y + (midBot.y - midTop.y) * 0.34,
+          midTop.x + (midBot.x - midTop.x) * 0.82, midTop.y + (midBot.y - midTop.y) * 0.82
+        );
+        if (own && own.mortgaged) {
+          veil.addColorStop(0, "rgba(236, 231, 223, 0.12)");
+          veil.addColorStop(0.50, "rgba(236, 231, 223, 0.88)");
+          veil.addColorStop(1, "rgba(222, 214, 202, 0.98)");
+        } else if (own) {
+          if (own.owner === 0) {
+            veil.addColorStop(0, "rgba(255, 245, 212, 0)");
+            veil.addColorStop(0.52, "rgba(255, 241, 198, 0.86)");
+            veil.addColorStop(1, "rgba(252, 224, 152, 0.98)");
+          } else {
+            veil.addColorStop(0, "rgba(255, 236, 244, 0)");
+            veil.addColorStop(0.52, "rgba(255, 228, 238, 0.86)");
+            veil.addColorStop(1, "rgba(249, 198, 218, 0.98)");
+          }
+        } else {
+          veil.addColorStop(0, "rgba(255, 251, 240, 0)");
+          veil.addColorStop(0.50, "rgba(254, 247, 230, 0.86)");
+          veil.addColorStop(1, "rgba(245, 230, 202, 0.98)");
+        }
+        ctx.fillStyle = veil;
+        ctx.fillRect(minX - 2, minY - 2, maxX - minX + 4, maxY - minY + 4);
+      }
+
+      // 2B. Special tile festive sunburst rays + subtle inner gilded frame
+      if (tile.type !== "city") {
+        const cxP = toScreenX(c.x), cyP = toScreenY(c.y);
+        ctx.save();
+        ctx.translate(cxP, cyP);
+        const rays = c.isCorner ? 12 : 8;
+        ctx.fillStyle = tile.type === "start" ? "rgba(255, 252, 228, 0.36)" : "rgba(255, 255, 255, 0.32)";
+        for (let r = 0; r < rays; r++) {
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          const a1 = (r * Math.PI * 2) / rays;
+          ctx.arc(0, 0, Math.max(maxX - minX, maxY - minY) * 0.85, a1, a1 + Math.PI / (rays * 1.42));
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        const cxT = (c.pts[0].x + c.pts[2].x) / 2;
+        const cyT = (c.pts[0].y + c.pts[2].y) / 2;
+        const insetPts = c.pts.map((p) => ({ x: cxT + (p.x - cxT) * 0.85, y: cyT + (p.y - cyT) * 0.85 }));
+        tracePoly(ctx, insetPts, toScreenX, toScreenY, 0);
+        ctx.lineWidth = Math.max(0.8, 1.05 * scale);
+        ctx.strokeStyle = tile.type === "start" ? "rgba(255, 250, 218, 0.9)" : "rgba(186, 136, 76, 0.4)";
+        ctx.stroke();
+      }
+
+      // 2C. Roadblock placement highlight pulse
       if (isRoadblockTarget && i !== 0) {
         const pulse = 0.16 + Math.sin(now / 180 + i * 0.4) * 0.1;
         ctx.fillStyle = `rgba(255, 111, 0, ${pulse})`;
-        ctx.fill();
+        ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
       }
 
-      // Region color band (upgrades to gilded diagonal silk brocade + traveling sheen on monopoly!)
+      // 2D. Glossy Jeweled Region Header Band (upgrades to gilded diagonal silk brocade + traveling sheen on monopoly!)
       if (tile.type === "city" && tile.region && c.strip) {
         const reg = REGIONS[mapKey][tile.region];
         if (reg) {
+          const sxs = c.strip.map((p) => toScreenX(p.x));
+          const sys = c.strip.map((p) => toScreenY(p.y));
+          const sMinX = Math.min(...sxs), sMaxX = Math.max(...sxs);
+          const sMinY = Math.min(...sys), sMaxY = Math.max(...sys);
+
           ctx.save();
           tracePoly(ctx, c.strip, toScreenX, toScreenY, 0);
-          ctx.fillStyle = own && own.mortgaged ? "#a1887f" : reg.color;
+          if (own && own.mortgaged) {
+            ctx.fillStyle = "#a1887f";
+          } else {
+            const sg = ctx.createLinearGradient(sMinX, sMinY, sMaxX, sMaxY);
+            sg.addColorStop(0, shadeHex(reg.color, 0.22));
+            sg.addColorStop(0.48, reg.color);
+            sg.addColorStop(1, shadeHex(reg.color, -0.20));
+            ctx.fillStyle = sg;
+          }
           ctx.fill();
+          ctx.clip();
+
+          // Glossy enamel highlight reflection across strip
+          const gl = ctx.createLinearGradient(sMinX, sMinY, sMinX, sMaxY);
+          gl.addColorStop(0, "rgba(255, 255, 255, 0.50)");
+          gl.addColorStop(0.5, "rgba(255, 255, 255, 0.08)");
+          gl.addColorStop(1, "rgba(0, 0, 0, 0.12)");
+          ctx.fillStyle = gl;
+          ctx.fillRect(sMinX, sMinY, sMaxX - sMinX, sMaxY - sMinY);
 
           if (isMono) {
-            ctx.clip();
-            // Compute strip bounds for delicate diagonal gold pinstripes & traveling sheen
-            const sxs = c.strip.map((p) => toScreenX(p.x));
-            const sys = c.strip.map((p) => toScreenY(p.y));
-            const minX = Math.min(...sxs), maxX = Math.max(...sxs);
-            const minY = Math.min(...sys), maxY = Math.max(...sys);
-
             // Delicate diagonal champagne-gold brocade lines
-            ctx.strokeStyle = "rgba(255, 243, 184, 0.34)";
+            ctx.strokeStyle = "rgba(255, 245, 195, 0.42)";
             ctx.lineWidth = Math.max(0.7, 1.0 * scale);
             const step = Math.max(4.5, 5.8 * scale);
-            for (let d = minX - (maxY - minY); d < maxX + (maxY - minY); d += step) {
+            for (let d = sMinX - (sMaxY - sMinY); d < sMaxX + (sMaxY - sMinY); d += step) {
               ctx.beginPath();
-              ctx.moveTo(d, minY);
-              ctx.lineTo(d + (maxY - minY), maxY);
+              ctx.moveTo(d, sMinY);
+              ctx.lineTo(d + (sMaxY - sMinY), sMaxY);
               ctx.stroke();
             }
 
@@ -855,35 +1026,43 @@ export class BoardRenderer {
             const normPhase = sweepPhase < 0 ? sweepPhase + 1 : sweepPhase;
             if (normPhase < 0.45) {
               const tSweep = normPhase / 0.45;
-              const sx = minX - 20 * scale + tSweep * (maxX - minX + 40 * scale);
-              const sheen = ctx.createLinearGradient(sx - 12 * scale, minY, sx + 12 * scale, maxY);
+              const sx = sMinX - 20 * scale + tSweep * (sMaxX - sMinX + 40 * scale);
+              const sheen = ctx.createLinearGradient(sx - 12 * scale, sMinY, sx + 12 * scale, sMaxY);
               sheen.addColorStop(0, "rgba(255, 250, 210, 0)");
               sheen.addColorStop(0.5, "rgba(255, 252, 224, 0.62)");
               sheen.addColorStop(1, "rgba(255, 250, 210, 0)");
               ctx.fillStyle = sheen;
-              ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
+              ctx.fillRect(sMinX, sMinY, sMaxX - sMinX, sMaxY - sMinY);
             }
           }
           ctx.restore();
 
+          // Champagne-gold piping separating header strip from painted artwork
           tracePoly(ctx, c.strip, toScreenX, toScreenY, 0);
-          ctx.lineWidth = Math.max(0.8, (isMono ? 1.35 : 1.05) * scale);
-          ctx.strokeStyle = isMono ? "#d49b27" : "rgba(92, 47, 20, 0.72)";
+          ctx.lineWidth = Math.max(0.85, (isMono ? 1.55 : 1.15) * scale);
+          ctx.strokeStyle = isMono ? "#f5c443" : "rgba(255, 236, 185, 0.9)";
           ctx.stroke();
         }
       }
+      ctx.restore();
 
-      // Refined warm gilded double-filigree border (replaces harsh flashing yellow stroke)
+      // 2E. Outer Carved Tile Contour
+      tracePoly(ctx, c.pts, toScreenX, toScreenY, 0);
+      ctx.lineWidth = Math.max(1.2, (isHover ? 2.6 : isMono ? 2.35 : 1.8) * scale);
+      ctx.strokeStyle = isHover
+        ? "#ff6f00"
+        : isMono
+        ? "#d49b27"
+        : own
+        ? own.mortgaged
+          ? "#8d6e63"
+          : this.state.players[own.owner].color
+        : "#7a4420";
+      ctx.stroke();
+
       if (isMono) {
-        tracePoly(ctx, c.pts, toScreenX, toScreenY, 0);
-        ctx.fillStyle = "rgba(255, 218, 102, 0.14)";
-        ctx.fill();
-        ctx.lineWidth = Math.max(1.8, 2.3 * scale);
-        ctx.strokeStyle = "#d49b27";
-        ctx.stroke();
-
         ctx.lineWidth = Math.max(0.7, 0.95 * scale);
-        ctx.strokeStyle = "rgba(255, 250, 220, 0.78)";
+        ctx.strokeStyle = "rgba(255, 250, 220, 0.82)";
         ctx.stroke();
       }
       ctx.restore();
@@ -1087,8 +1266,8 @@ export class BoardRenderer {
     const safeW = Math.max(14, (tileWidthPx || 36 * scale) * (isCorner ? 0.66 : 0.85));
     const safeH = Math.max(17, (tileDepthPx || 44 * scale) * (isCorner ? 0.64 : 0.78));
     const sizeBoost = isCorner ? 1.06 : 0.94;
-    const baseZhSize = Math.min(Math.max(5.8, 11.4 * scale * sizeBoost), safeW * (isCorner ? 0.26 : 0.35), safeH * 0.31);
-    const baseViSize = Math.min(Math.max(4.6, 7.6 * scale * sizeBoost), safeW * (isCorner ? 0.18 : 0.24), safeH * 0.22);
+    const baseZhSize = Math.min(Math.max(5.5, (tile.type === "city" ? 10.6 : 11.4) * scale * sizeBoost), safeW * (isCorner ? 0.26 : 0.34), safeH * 0.28);
+    const baseViSize = Math.min(Math.max(4.4, (tile.type === "city" ? 6.9 : 7.6) * scale * sizeBoost), safeW * (isCorner ? 0.18 : 0.23), safeH * 0.20);
 
     const zhFamily = '"PingFang SC","Microsoft YaHei",sans-serif';
     const viFamily = '"Be Vietnam Pro",system-ui,sans-serif';
@@ -1110,30 +1289,40 @@ export class BoardRenderer {
 
     const drawOutlinedText = (text, y, font, fs, fillColor) => {
       ctx.font = font;
-      ctx.lineWidth = Math.max(1.2, Math.min(2.5, fs * 0.24));
+      ctx.lineWidth = Math.max(1.5, Math.min(2.8, fs * 0.28));
       ctx.strokeStyle = own
-        ? own.owner === 0 ? "rgba(255, 242, 204, 0.96)" : "rgba(255, 228, 238, 0.96)"
-        : "rgba(255, 250, 238, 0.96)";
+        ? own.owner === 0 ? "rgba(255, 246, 216, 0.98)" : "rgba(255, 234, 243, 0.98)"
+        : "rgba(255, 253, 245, 0.98)";
       ctx.strokeText(text, 0, y, safeW);
       ctx.fillStyle = fillColor;
       ctx.fillText(text, 0, y, safeW);
     };
 
-    let textOffsetY = tile.type === "city" ? -safeH * 0.12 : 0;
+    // Tuck city labels slightly lower so the painted 3D landmark shines cleanly in the upper window!
+    let textOffsetY = tile.type === "city" ? safeH * 0.08 : 0;
     if (tile.type !== "city") {
-      const iconSize = Math.min(Math.max(8, (isCorner ? 17 : 12.5) * scale), safeW * (isCorner ? 0.36 : 0.44), safeH * 0.36);
-      const iconY = -(isCorner ? Math.min(13.5 * scale, safeH * 0.27) : Math.min(10 * scale, safeH * 0.26));
+      const iconSize = Math.min(Math.max(8, (isCorner ? 16.5 : 12.2) * scale), safeW * (isCorner ? 0.36 : 0.42), safeH * 0.34);
+      const iconY = -(isCorner ? Math.min(13 * scale, safeH * 0.25) : Math.min(9.5 * scale, safeH * 0.25));
+      const haloR = Math.max(5.5, (isCorner ? 13.0 : 9.6) * scale);
+      ctx.beginPath();
+      ctx.arc(0, iconY, Math.min(haloR, safeW * 0.34, safeH * 0.24), 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255, 252, 240, 0.88)";
+      ctx.fill();
+      ctx.lineWidth = Math.max(0.9, 1.25 * scale);
+      ctx.strokeStyle = tile.type === "start" ? "#d97706" : "rgba(180, 120, 60, 0.58)";
+      ctx.stroke();
+
       ctx.font = `${iconSize.toFixed(1)}px sans-serif`;
-      ctx.fillText(tile.icon, 0, iconY);
-      textOffsetY = isCorner ? Math.min(7.5 * scale, safeH * 0.16) : Math.min(6 * scale, safeH * 0.17);
+      ctx.fillText(tile.icon, 0, iconY + 0.4 * scale);
+      textOffsetY = isCorner ? Math.min(8.5 * scale, safeH * 0.19) : Math.min(6.8 * scale, safeH * 0.19);
     }
 
     const mainColor = own
-      ? own.mortgaged ? "#6d4c41" : (own.owner === 0 ? "#b84a00" : "#ad1457")
-      : "#4a2511";
+      ? own.mortgaged ? "#6d4c41" : (own.owner === 0 ? "#9c3900" : "#9c104c")
+      : "#3e1c08";
     const subColor = own
-      ? own.mortgaged ? "#8d6e63" : (own.owner === 0 ? "#8d3b00" : "#880e4f")
-      : "#7a4a2b";
+      ? own.mortgaged ? "#8d6e63" : (own.owner === 0 ? "#7a2f00" : "#780b3b")
+      : "#6b3c1e";
     const viText = tile.shortVi || tile.vi;
 
     if (langMode === "zh") {
@@ -1145,24 +1334,42 @@ export class BoardRenderer {
     } else {
       const zhFit = fitFont(tile.zh, baseZhSize, 4.8, 900, zhFamily);
       const viFit = fitFont(viText, baseViSize, 4.2, 800, viFamily);
-      const gap = Math.max(zhFit.fs * 0.50, viFit.fs * 0.58);
-      drawOutlinedText(tile.zh, textOffsetY - gap * 0.58, zhFit.font, zhFit.fs, mainColor);
+      const gap = Math.max(zhFit.fs * 0.46, viFit.fs * 0.56);
+      drawOutlinedText(tile.zh, textOffsetY - gap * 0.54, zhFit.font, zhFit.fs, mainColor);
       drawOutlinedText(viText, textOffsetY + gap * 0.72, viFit.font, viFit.fs, subColor);
     }
 
-    // Always-visible compact Price / Rent pill directly on city tiles!
+    // Glossy sculpted Capsule Price / Rent Pill directly on city tiles!
     if (tile.type === "city") {
       const priceLabel = own
         ? own.mortgaged
           ? "押"
           : `租${formatCompactPrice(this.helpers.getTileRent(tileIdx, own))}`
         : `$${formatCompactPrice(this.helpers.getBuyPrice(tile))}`;
-      const pFs = Math.max(4.4, Math.min(7.6 * scale, safeW * 0.25, safeH * 0.21));
-      const pyBadge = safeH * 0.34;
-      const pColor = own
-        ? own.mortgaged ? "#795548" : (own.owner === 0 ? "#d84315" : "#c2185b")
-        : "#2e7d32";
-      drawOutlinedText(priceLabel, pyBadge, `900 ${pFs.toFixed(1)}px ${zhFamily}`, pFs, pColor);
+      const pFs = Math.max(4.4, Math.min(7.0 * scale, safeW * 0.23, safeH * 0.18));
+      const pyBadge = safeH * 0.38;
+      ctx.font = `900 ${pFs.toFixed(1)}px ${zhFamily}`;
+      const pw = Math.min(safeW * 0.96, ctx.measureText(priceLabel).width + 8.5 * scale);
+      const ph = Math.max(7.2, pFs * 1.46);
+      const pillG = ctx.createLinearGradient(0, pyBadge - ph / 2, 0, pyBadge + ph / 2);
+      if (own && own.mortgaged) {
+        pillG.addColorStop(0, "#8d6e63"); pillG.addColorStop(1, "#5d4037");
+      } else if (own) {
+        if (own.owner === 0) { pillG.addColorStop(0, "#ff9800"); pillG.addColorStop(1, "#d84315"); }
+        else { pillG.addColorStop(0, "#f06292"); pillG.addColorStop(1, "#c2185b"); }
+      } else {
+        pillG.addColorStop(0, "#43a047"); pillG.addColorStop(1, "#1b5e20");
+      }
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-pw / 2, pyBadge - ph / 2, pw, ph, ph / 2);
+      else ctx.rect(-pw / 2, pyBadge - ph / 2, pw, ph);
+      ctx.fillStyle = pillG;
+      ctx.fill();
+      ctx.lineWidth = Math.max(0.65, 0.85 * scale);
+      ctx.strokeStyle = "rgba(255, 248, 220, 0.9)";
+      ctx.stroke();
+      ctx.fillStyle = "#fffef8";
+      ctx.fillText(priceLabel, 0, pyBadge + 0.3 * scale, pw - 3 * scale);
     }
 
     ctx.restore();
