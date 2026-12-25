@@ -1703,6 +1703,14 @@ export function createMonopolyEngine(ui) {
     state.firstTurn = pid === 1 ? 1 : 0;
     state.turn = state.firstTurn;
     state.camera.initialized = false;
+    const starter = state.players[state.turn];
+    const ticker = document.getElementById("log-ticker");
+    if (ticker && starter) {
+      ticker.textContent = t(
+        `请${starter.nameZh}掷骰子 • 轻点城市查地契/抵押，双指自由缩放或点「🔍 全图」看全局！`,
+        `Mời ${starter.nameVi} tung xúc xắc • Chạm ô xem đất, kéo 2 ngón phóng to!`
+      );
+    }
     refreshHUD();
   }
 
@@ -1714,6 +1722,14 @@ export function createMonopolyEngine(ui) {
       resetGameData({ mapKey, winMode, firstPlayer });
       if (renderer) { renderer.resize(); renderer.start(); }
       sound.playBgm(state.mapKey);
+      const starter = state.players[state.turn];
+      const ticker = document.getElementById("log-ticker");
+      if (ticker && starter) {
+        ticker.textContent = t(
+          `请${starter.nameZh}掷骰子 • 轻点城市查地契/抵押，双指自由缩放或点「🔍 全图」看全局！`,
+          `Mời ${starter.nameVi} tung xúc xắc • Chạm ô xem đất, kéo 2 ngón phóng to!`
+        );
+      }
       refreshHUD();
     },
     exit() { state.active = false; cancelRoadblockPlacement(); if (renderer) renderer.stop(); },

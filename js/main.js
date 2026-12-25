@@ -117,7 +117,7 @@ function openFirstTurnDuelModal(duel, { isAiSecond = false, allowReroll = false,
   `;
 
   openModal({
-    ribbon: t("🎲 掷骰定先手 • Tung Xúc Xắc", "🎲 Tung Xúc Xắc Chọn Lượt"),
+    ribbon: t("🎲 掷骰定先手", "🎲 Tung Xúc Xắc Chọn Lượt"),
     icon: "",
     title: t("谁点数大，谁先开局！", "Ai điểm cao hơn sẽ đi trước!"),
     desc: "",
