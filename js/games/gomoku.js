@@ -1,9 +1,9 @@
 // Capybara Gomoku (水豚五子棋 • Cờ Caro Capybara v11)
 // Zen Luxury Kaya Wood Goban, Elastic Stone Drop-In Bounce, Wood Ripple Rings, Drifting Sakura Petals & Flowing Victory Beam
-import { t, tShort } from "../i18n.js?v=15";
-import { sound } from "../audio.js?v=15";
-import { net } from "../network.js?v=15";
-import { getSkinSprite, getSkinSrc, getArcadeImg } from "../skins.js?v=15";
+import { t, tShort } from "../i18n.js?v=16";
+import { sound } from "../audio.js?v=16";
+import { net } from "../network.js?v=16";
+import { getSkinSprite, getSkinSrc, getArcadeImg } from "../skins.js?v=16";
 
 const GMK_N = 15;
 const GMK_STARS = [
@@ -704,8 +704,12 @@ export function createGomokuEngine(ui) {
     if (state.rafId) cancelAnimationFrame(state.rafId);
     const tick = (now) => {
       if (!state.active) return;
-      drawBoard(now);
-      state.rafId = requestAnimationFrame(tick);
+      try {
+        drawBoard(now);
+      } catch (err) {
+        console.error("[GomokuRender]", err);
+      }
+      if (state.active) state.rafId = requestAnimationFrame(tick);
     };
     state.rafId = requestAnimationFrame(tick);
   }
@@ -765,6 +769,10 @@ export function createGomokuEngine(ui) {
   }
 
   window.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
+  window.addEventListener("orientationchange", () => { if (state.active) setTimeout(resizeCanvas, 180); });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
+  }
 
   return {
     state,

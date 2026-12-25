@@ -4,10 +4,10 @@
 // - Smooth Step-by-Step Parabolic Hop Animations with Squash-and-Stretch & Tile Ripples
 // - Curved Sky-Arc Airplane Flight (+12), Electric Color-Hop (+4), Spinning Kickback-to-Yard Arcs!
 // - Translucent Porcelain Stepping Stones over Colab Storybook Garden Backdrop + 3D AI Capybara Figurines
-import { t, tShort, getLangMode } from "../i18n.js?v=15";
-import { sound } from "../audio.js?v=15";
-import { net } from "../network.js?v=15";
-import { getSkinSprite, getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=15";
+import { t, tShort, getLangMode } from "../i18n.js?v=16";
+import { sound } from "../audio.js?v=16";
+import { net } from "../network.js?v=16";
+import { getSkinSprite, getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=16";
 
 // Exact 52-cell clockwise outer perimeter track on 15x15 grid [col, row]
 const LUDO_TRACK = [
@@ -113,6 +113,19 @@ const LUDO_DICE_ROTATIONS = {
 
 function ludoEaseOutCubic(tVal) { return 1 - Math.pow(1 - tVal, 3); }
 function ludoEaseInOutQuad(tVal) { return tVal < 0.5 ? 2 * tVal * tVal : 1 - Math.pow(-2 * tVal + 2, 2) / 2; }
+function ludoRoundRect(ctx, x, y, w, h, r) {
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(x, y, w, h, r);
+    return;
+  }
+  const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
 
 export function createLudoEngine(ui) {
   const state = {
@@ -1041,7 +1054,7 @@ export function createLudoEngine(ui) {
       ctx.save();
       ctx.fillStyle = def.soft;
       ctx.beginPath();
-      ctx.roundRect(x0, y0, w0, h0, 14);
+      ludoRoundRect(ctx, x0, y0, w0, h0, 14);
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = def.color;
@@ -1050,7 +1063,7 @@ export function createLudoEngine(ui) {
       // Inner ivory silk cushion
       ctx.fillStyle = "rgba(255, 253, 247, 0.88)";
       ctx.beginPath();
-      ctx.roundRect(x0 + C * 0.42, y0 + C * 0.42, w0 - C * 0.84, h0 - C * 0.84, 11);
+      ludoRoundRect(ctx, x0 + C * 0.42, y0 + C * 0.42, w0 - C * 0.84, h0 - C * 0.84, 11);
       ctx.fill();
       ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
       ctx.lineWidth = 1.2;
@@ -1089,20 +1102,20 @@ export function createLudoEngine(ui) {
       // Soft bottom drop shadow
       ctx.fillStyle = "rgba(74, 37, 17, 0.22)";
       ctx.beginPath();
-      ctx.roundRect(x, y + 1.4, sz, sz, 5);
+      ludoRoundRect(ctx, x, y + 1.4, sz, sz, 5);
       ctx.fill();
 
       // Translucent glazed tile fill
       ctx.fillStyle = isSafe ? slotColor : "rgba(255, 253, 246, 0.9)";
       ctx.beginPath();
-      ctx.roundRect(x, y, sz, sz, 5);
+      ludoRoundRect(ctx, x, y, sz, sz, 5);
       ctx.fill();
 
       if (!isSafe) {
         ctx.fillStyle = slotColor;
         ctx.globalAlpha = isFlight ? 0.55 : 0.34;
         ctx.beginPath();
-        ctx.roundRect(x + 1.2, y + 1.2, sz - 2.4, sz - 2.4, 4);
+        ludoRoundRect(ctx, x + 1.2, y + 1.2, sz - 2.4, sz - 2.4, 4);
         ctx.fill();
         ctx.globalAlpha = 1;
       }
@@ -1110,13 +1123,13 @@ export function createLudoEngine(ui) {
       // Glossy top lip highlight
       ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
       ctx.beginPath();
-      ctx.roundRect(x + 1.5, y + 1, sz - 3, sz * 0.32, 3);
+      ludoRoundRect(ctx, x + 1.5, y + 1, sz - 3, sz * 0.32, 3);
       ctx.fill();
 
       ctx.strokeStyle = isSafe ? "#ffffff" : "rgba(109, 59, 30, 0.45)";
       ctx.lineWidth = isSafe ? 1.4 : 0.9;
       ctx.beginPath();
-      ctx.roundRect(x, y, sz, sz, 5);
+      ludoRoundRect(ctx, x, y, sz, sz, 5);
       ctx.stroke();
 
       if (isSafe) {
@@ -1142,17 +1155,17 @@ export function createLudoEngine(ui) {
         ctx.fillStyle = def.color;
         ctx.globalAlpha = 0.85;
         ctx.beginPath();
-        ctx.roundRect(x, y, sz, sz, 5);
+        ludoRoundRect(ctx, x, y, sz, sz, 5);
         ctx.fill();
         ctx.globalAlpha = 1;
         ctx.fillStyle = "rgba(255,255,255,0.32)";
         ctx.beginPath();
-        ctx.roundRect(x + 1.5, y + 1, sz - 3, sz * 0.35, 3);
+        ludoRoundRect(ctx, x + 1.5, y + 1, sz - 3, sz * 0.35, 3);
         ctx.fill();
         ctx.strokeStyle = "#fffdf7";
         ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.roundRect(x, y, sz, sz, 5);
+        ludoRoundRect(ctx, x, y, sz, sz, 5);
         ctx.stroke();
       });
     });
@@ -1171,7 +1184,7 @@ export function createLudoEngine(ui) {
     ];
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(cx0, cy0, cs, cs, 10);
+    ludoRoundRect(ctx, cx0, cy0, cs, cs, 10);
     ctx.clip();
     tris.forEach((tr) => {
       ctx.beginPath();
@@ -1192,7 +1205,7 @@ export function createLudoEngine(ui) {
     ctx.strokeStyle = "#fff8e1";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(cx0, cy0, cs, cs, 10);
+    ludoRoundRect(ctx, cx0, cy0, cs, cs, 10);
     ctx.stroke();
 
     // Glowing rotating gold center medallion
@@ -1410,8 +1423,12 @@ export function createLudoEngine(ui) {
     if (state.rafId) cancelAnimationFrame(state.rafId);
     const tick = (now) => {
       if (!state.active) return;
-      drawBoard(now);
-      state.rafId = requestAnimationFrame(tick);
+      try {
+        drawBoard(now);
+      } catch (err) {
+        console.error("[LudoRender]", err);
+      }
+      if (state.active) state.rafId = requestAnimationFrame(tick);
     };
     state.rafId = requestAnimationFrame(tick);
   }
@@ -1475,6 +1492,10 @@ export function createLudoEngine(ui) {
   }
 
   window.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
+  window.addEventListener("orientationchange", () => { if (state.active) setTimeout(resizeCanvas, 180); });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
+  }
 
   return {
     state,

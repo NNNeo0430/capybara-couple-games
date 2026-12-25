@@ -5,7 +5,7 @@ import os
 import re
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-OUT_HTML = os.path.join(ROOT, "dist", "capybara_arcade_v15_singlefile.html")
+OUT_HTML = os.path.join(ROOT, "dist", "capybara_arcade_v16_singlefile.html")
 os.makedirs(os.path.dirname(OUT_HTML), exist_ok=True)
 
 

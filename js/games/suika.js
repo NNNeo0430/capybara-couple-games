@@ -1,10 +1,28 @@
 // Capybara Suika Merge Battle (合成大水豚 • Ghép Capybara Khổng Lồ v11)
 // 10 Colab Blind-Box Spheres, 3D Crystal Showcase Jar, Squash-and-Stretch Physics,
 // Double-Ring Starburst Merge Shockwaves, Real Sprite Evolution Strip & Parachute Orange Attacks!
-import { t, tShort } from "../i18n.js?v=15";
-import { sound } from "../audio.js?v=15";
-import { net } from "../network.js?v=15";
-import { getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=15";
+import { t, tShort } from "../i18n.js?v=16";
+import { sound } from "../audio.js?v=16";
+import { net } from "../network.js?v=16";
+import { getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=16";
+
+function suikaRoundRect(ctx, x, y, w, h, r) {
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(x, y, w, h, r);
+    return;
+  }
+  const [tl, tr, br, bl] = Array.isArray(r) ? r : [r, r, r, r];
+  ctx.moveTo(x + tl, y);
+  ctx.lineTo(x + w - tr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + tr);
+  ctx.lineTo(x + w, y + h - br);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - br, y + h);
+  ctx.lineTo(x + bl, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - bl);
+  ctx.lineTo(x, y + tl);
+  ctx.quadraticCurveTo(x, y, x + tl, y);
+  ctx.closePath();
+}
 
 const SUIKA_W = 360;
 const SUIKA_H = 500;
@@ -515,17 +533,17 @@ export function createSuikaEngine(ui) {
     jarGrad.addColorStop(1, "rgba(255, 244, 224, 0.78)");
     ctx.fillStyle = jarGrad;
     ctx.beginPath();
-    ctx.roundRect(SUIKA_JAR_L, SUIKA_DANGER_Y - 12, SUIKA_JAR_R - SUIKA_JAR_L, SUIKA_JAR_B - SUIKA_DANGER_Y + 14, [10, 10, 26, 26]);
+    suikaRoundRect(ctx, SUIKA_JAR_L, SUIKA_DANGER_Y - 12, SUIKA_JAR_R - SUIKA_JAR_L, SUIKA_JAR_B - SUIKA_DANGER_Y + 14, [10, 10, 26, 26]);
     ctx.fill();
 
     // Specular curved glass reflections
     ctx.fillStyle = "rgba(255, 255, 255, 0.44)";
     ctx.beginPath();
-    ctx.roundRect(SUIKA_JAR_L + 9, SUIKA_DANGER_Y + 4, 9, SUIKA_JAR_B - SUIKA_DANGER_Y - 26, 5);
+    suikaRoundRect(ctx, SUIKA_JAR_L + 9, SUIKA_DANGER_Y + 4, 9, SUIKA_JAR_B - SUIKA_DANGER_Y - 26, 5);
     ctx.fill();
     ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
     ctx.beginPath();
-    ctx.roundRect(SUIKA_JAR_R - 17, SUIKA_DANGER_Y + 16, 5, SUIKA_JAR_B - SUIKA_DANGER_Y - 40, 3);
+    suikaRoundRect(ctx, SUIKA_JAR_R - 17, SUIKA_DANGER_Y + 16, 5, SUIKA_JAR_B - SUIKA_DANGER_Y - 40, 3);
     ctx.fill();
 
     // Warm oak wooden base tray underneath jar!
@@ -534,7 +552,7 @@ export function createSuikaEngine(ui) {
     baseGrad.addColorStop(1, "#6c3812");
     ctx.fillStyle = baseGrad;
     ctx.beginPath();
-    ctx.roundRect(SUIKA_JAR_L - 6, SUIKA_JAR_B - 2, SUIKA_JAR_R - SUIKA_JAR_L + 12, 18, [4, 4, 12, 12]);
+    suikaRoundRect(ctx, SUIKA_JAR_L - 6, SUIKA_JAR_B - 2, SUIKA_JAR_R - SUIKA_JAR_L + 12, 18, [4, 4, 12, 12]);
     ctx.fill();
     ctx.strokeStyle = "#4a2511";
     ctx.lineWidth = 2;
@@ -816,16 +834,20 @@ export function createSuikaEngine(ui) {
     let hudTick = 0;
     const tick = (now) => {
       if (!state.active) return;
-      const dtSec = Math.min(0.035, Math.max(0.008, (now - state.lastTickNow) / 1000));
-      state.lastTickNow = now;
-      stepPhysics(dtSec, now);
-      drawScene(now);
-      hudTick += dtSec;
-      if (hudTick >= 0.5) {
-        hudTick = 0;
-        if (state.mode === "race" && !state.gameOver) updateHud();
+      try {
+        const dtSec = Math.min(0.035, Math.max(0.008, (now - state.lastTickNow) / 1000));
+        state.lastTickNow = now;
+        stepPhysics(dtSec, now);
+        drawScene(now);
+        hudTick += dtSec;
+        if (hudTick >= 0.5) {
+          hudTick = 0;
+          if (state.mode === "race" && !state.gameOver) updateHud();
+        }
+      } catch (err) {
+        console.error("[SuikaRender]", err);
       }
-      state.rafId = requestAnimationFrame(tick);
+      if (state.active) state.rafId = requestAnimationFrame(tick);
     };
     state.rafId = requestAnimationFrame(tick);
     state.syncTimer = setInterval(sendTelemetry, 1200);
@@ -883,6 +905,10 @@ export function createSuikaEngine(ui) {
   }
 
   window.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
+  window.addEventListener("orientationchange", () => { if (state.active) setTimeout(resizeCanvas, 180); });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
+  }
 
   return {
     state,

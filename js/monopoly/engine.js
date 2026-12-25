@@ -6,13 +6,13 @@
 // - Synchronized Online Lucky Wheel, Cuddle Rain, Emotes/Bilingual Chat, and Game Over Modal
 // - Complete Dice settle timing (no premature hide)
 
-import { MAPS, REGIONS } from "../data/maps.js?v=15";
-import { ITEM_DEFS, ITEM_KEYS, WEATHER_EVENTS, WHEEL_SLICES, EVENT_CARDS } from "../data/events.js?v=15";
-import { t, tShort, getLangMode } from "../i18n.js?v=15";
-import { sound } from "../audio.js?v=15";
-import { net } from "../network.js?v=15";
-import { activeSkins, setSkin } from "../skins.js?v=15";
-import { BoardRenderer } from "./renderer.js?v=15";
+import { MAPS, REGIONS } from "../data/maps.js?v=16";
+import { ITEM_DEFS, ITEM_KEYS, WEATHER_EVENTS, WHEEL_SLICES, EVENT_CARDS } from "../data/events.js?v=16";
+import { t, tShort, getLangMode } from "../i18n.js?v=16";
+import { sound } from "../audio.js?v=16";
+import { net } from "../network.js?v=16";
+import { activeSkins, setSkin } from "../skins.js?v=16";
+import { BoardRenderer } from "./renderer.js?v=16";
 
 const DICE_ROTATIONS = {
   1: "rotateX(0deg) rotateY(0deg)",
@@ -361,19 +361,27 @@ export function createMonopolyEngine(ui) {
   async function animateStepBetween(actor, startIdx, nextIdx, totalTiles) {
     sound.playHop();
     const duration = 200;
-    const t0 = performance.now();
     await new Promise((resolve) => {
+      let t0 = null;
+      let finished = false;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(guard);
+        actor.pos = nextIdx % totalTiles;
+        actor.visualPos = nextIdx % totalTiles;
+        actor.hopHeight = 0;
+        resolve();
+      };
+      const guard = setTimeout(done, duration + 220);
       function step(now) {
-        const p = Math.min(1, (now - t0) / duration);
+        if (finished) return;
+        if (t0 === null) t0 = now;
+        const p = Math.max(0, Math.min(1, (now - t0) / duration));
         actor.visualPos = startIdx + p;
         actor.hopHeight = Math.sin(p * Math.PI) * 34;
         if (p < 1) requestAnimationFrame(step);
-        else {
-          actor.pos = nextIdx % totalTiles;
-          actor.visualPos = nextIdx % totalTiles;
-          actor.hopHeight = 0;
-          resolve();
-        }
+        else done();
       }
       requestAnimationFrame(step);
     });
@@ -549,14 +557,27 @@ export function createMonopolyEngine(ui) {
         await animateStepBetween(player, startIdx, nextIdx, totalTiles);
       } else {
         sound.playHop();
-        const t0 = performance.now();
         await new Promise((resolve) => {
+          let t0 = null;
+          let finished = false;
+          const done = () => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(guard);
+            player.pos = nextIdx;
+            player.visualPos = nextIdx;
+            player.hopHeight = 0;
+            resolve();
+          };
+          const guard = setTimeout(done, 430);
           function backStep(now) {
-            const p = Math.min(1, (now - t0) / 210);
+            if (finished) return;
+            if (t0 === null) t0 = now;
+            const p = Math.max(0, Math.min(1, (now - t0) / 210));
             player.visualPos = startIdx - p;
             player.hopHeight = Math.sin(p * Math.PI) * 30;
             if (p < 1) requestAnimationFrame(backStep);
-            else { player.pos = nextIdx; player.visualPos = nextIdx; player.hopHeight = 0; resolve(); }
+            else done();
           }
           requestAnimationFrame(backStep);
         });

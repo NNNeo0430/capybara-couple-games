@@ -1,7 +1,7 @@
 // Hybrid Audio Engine: Colab GPU custom MP3 BGM & SFX with seamless WebAudio fallback
 const STORAGE_KEY = "capy_audio_prefs_v2";
 
-const AUDIO_VER = "15";
+const AUDIO_VER = "16";
 
 function resolveAsset(relPath) {
   if (window.__INLINE_ASSETS__ && window.__INLINE_ASSETS__[relPath]) {
@@ -55,6 +55,7 @@ class SoundManager {
     this.sfxLoading = {};
     this.sfxPools = {};
     this.sfxReady = {};
+    this.sfxPreloaded = false;
     this.unlocked = false;
 
     try {
@@ -62,8 +63,6 @@ class SoundManager {
       if (typeof saved.bgmMuted === "boolean") this.bgmMuted = saved.bgmMuted;
       if (typeof saved.sfxMuted === "boolean") this.sfxMuted = saved.sfxMuted;
     } catch (e) {}
-
-    this._preloadSfx();
   }
 
   _savePrefs() {
@@ -87,19 +86,15 @@ class SoundManager {
   }
 
   _preloadSfx() {
-    Object.entries(SFX_PATHS).forEach(([key, rel]) => {
-      const src = resolveAsset(rel);
-      const a = new Audio();
-      a.preload = "auto";
-      a.src = src;
-      a.addEventListener("canplaythrough", () => {
-        this.sfxReady[key] = true;
-      }, { once: true });
-      a.addEventListener("error", () => {
-        this.sfxReady[key] = false;
-      }, { once: true });
-      this.sfxPools[key] = a;
-      this._fetchRawSfx(key, src);
+    if (this.sfxPreloaded) return;
+    this.sfxPreloaded = true;
+    const entries = Object.entries(SFX_PATHS);
+    entries.forEach(([key, rel], idx) => {
+      // Stagger SFX fetches slightly so iOS Safari never starves priority image downloads
+      setTimeout(() => {
+        const src = resolveAsset(rel);
+        this._fetchRawSfx(key, src);
+      }, idx * 80);
     });
   }
 
@@ -157,6 +152,7 @@ class SoundManager {
   unlock() {
     this.unlocked = true;
     this._ensureCtx();
+    this._preloadSfx();
     this._decodeAllSfx();
     if (this.currentBgmKey && !this.bgmMuted) {
       this.playBgm(this.currentBgmKey);

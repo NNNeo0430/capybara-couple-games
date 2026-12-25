@@ -1,13 +1,35 @@
-// Character Figurine Skins Manager (Lulu & Lumei)
-import { t, getLangMode } from "./i18n.js?v=15";
+// Character Figurine Skins Manager (Lulu & Lumei) — Priority Loading + Auto-Retry for iOS Safari
+import { t, getLangMode } from "./i18n.js?v=16";
 
 const SKIN_STORAGE_KEY = "capy_skins_v90";
+const ASSET_VER = "16";
 
 export function resolveImageAsset(relPath) {
   if (window.__INLINE_ASSETS__ && window.__INLINE_ASSETS__[relPath]) {
     return window.__INLINE_ASSETS__[relPath];
   }
-  return `./${relPath}?v=15`;
+  return `./${relPath}?v=${ASSET_VER}`;
+}
+
+function loadImageWithRetry(relPath, maxRetries = 3) {
+  const img = new Image();
+  img.decoding = "async";
+  const baseSrc = resolveImageAsset(relPath);
+  const isData = typeof baseSrc === "string" && baseSrc.startsWith("data:");
+  let attempt = 0;
+  if (!isData) {
+    img.addEventListener("error", () => {
+      if (attempt >= maxRetries) return;
+      attempt += 1;
+      const delay = attempt === 1 ? 1000 : attempt === 2 ? 2400 : 4500;
+      setTimeout(() => {
+        const sep = baseSrc.includes("?") ? "&" : "?";
+        img.src = `${baseSrc}${sep}rt=${attempt}`;
+      }, delay);
+    });
+  }
+  img.src = baseSrc;
+  return img;
 }
 
 export const SKIN_CATALOG = {
@@ -71,7 +93,20 @@ export const tileAtlasImages = {};
 export const arcadeImages = {};
 export const activeSkins = { 0: "classic", 1: "classic" };
 
+export function ensureMapAssetsLoaded(mapKey) {
+  const k = mapKey === "vn" ? "vn" : "cn";
+  if (!mapImages[k] && MAP_IMAGE_FILES[k]) {
+    mapImages[k] = loadImageWithRetry(MAP_IMAGE_FILES[k], 4);
+  }
+  if (!tileAtlasImages[k] && TILE_ATLAS_FILES[k]) {
+    tileAtlasImages[k] = loadImageWithRetry(TILE_ATLAS_FILES[k], 4);
+  }
+}
+
 export function getArcadeImg(key) {
+  if (!arcadeImages[key] && ARCADE_IMAGE_FILES[key]) {
+    arcadeImages[key] = loadImageWithRetry(ARCADE_IMAGE_FILES[key], 3);
+  }
   return arcadeImages[key] || null;
 }
 
@@ -92,6 +127,10 @@ export function getSkinSrc(playerId, skinId = activeSkins[playerId]) {
 
 export function getSkinSprite(playerId) {
   const sid = activeSkins[playerId] || "classic";
+  if (!skinImages[playerId][sid]) {
+    const meta = getSkinMeta(playerId, sid);
+    skinImages[playerId][sid] = loadImageWithRetry(meta.file, 4);
+  }
   return (skinImages[playerId] && skinImages[playerId][sid]) || null;
 }
 
@@ -110,34 +149,33 @@ export function initAllVisualAssets(onSkinUpdated) {
     }
   } catch (e) {}
 
+  // Priority 1 (immediate): Only active hero sprites + CN map & atlas (4 requests total!)
+  // Prevents iOS Safari / 5G connection starvation from queuing 40+ images + 24 audio streams at once.
   [0, 1].forEach((pid) => {
-    SKIN_CATALOG[pid].forEach((item) => {
-      const img = new Image();
-      img.src = resolveImageAsset(item.file);
-      skinImages[pid][item.id] = img;
-    });
+    const meta = getSkinMeta(pid, activeSkins[pid]);
+    skinImages[pid][meta.id] = loadImageWithRetry(meta.file, 4);
   });
-
-  Object.entries(MAP_IMAGE_FILES).forEach(([k, file]) => {
-    const img = new Image();
-    img.src = resolveImageAsset(file);
-    mapImages[k] = img;
-  });
-
-  Object.entries(TILE_ATLAS_FILES).forEach(([k, file]) => {
-    const img = new Image();
-    img.src = resolveImageAsset(file);
-    tileAtlasImages[k] = img;
-  });
-
-  Object.entries(ARCADE_IMAGE_FILES).forEach(([k, file]) => {
-    const img = new Image();
-    img.src = resolveImageAsset(file);
-    arcadeImages[k] = img;
-  });
+  ensureMapAssetsLoaded("cn");
 
   refreshSkinDOM();
   if (onSkinUpdated) onSkinUpdated();
+
+  // Priority 2 (deferred): Remaining skins + VN map after core assets settle
+  const loadSecondary = () => {
+    [0, 1].forEach((pid) => {
+      SKIN_CATALOG[pid].forEach((item) => {
+        if (!skinImages[pid][item.id]) {
+          skinImages[pid][item.id] = loadImageWithRetry(item.file, 3);
+        }
+      });
+    });
+    ensureMapAssetsLoaded("vn");
+  };
+  if (document.readyState === "complete") {
+    setTimeout(loadSecondary, 900);
+  } else {
+    window.addEventListener("load", () => setTimeout(loadSecondary, 900), { once: true });
+  }
 }
 
 export function refreshSkinDOM() {

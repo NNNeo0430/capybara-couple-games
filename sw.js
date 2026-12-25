@@ -1,5 +1,5 @@
-// Capybara 6-in-1 Arcade PWA Service Worker — Offline-Capable & Fast Media Cache
-const CACHE_NAME = "capy-arcade-v15-0";
+// Capybara 6-in-1 Arcade PWA Service Worker — Offline-Capable & iOS-Friendly Media Cache
+const CACHE_NAME = "capy-arcade-v16-0";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -10,29 +10,38 @@ const CORE_ASSETS = [
   "./assets/icons/icon-512.png",
   "./assets/icons/icon-maskable-512.png",
   "./assets/icons/favicon-32.png",
-  "./css/base.css?v=15",
-  "./css/monopoly.css?v=15",
-  "./css/uno.css?v=15",
-  "./css/arcade.css?v=15",
-  "./js/i18n.js?v=15",
-  "./js/audio.js?v=15",
-  "./js/skins.js?v=15",
-  "./js/network.js?v=15",
-  "./js/data/maps.js?v=15",
-  "./js/data/events.js?v=15",
-  "./js/monopoly/renderer.js?v=15",
-  "./js/monopoly/engine.js?v=15",
-  "./js/uno/uno.js?v=15",
-  "./js/games/ludo.js?v=15",
-  "./js/games/memory.js?v=15",
-  "./js/games/gomoku.js?v=15",
-  "./js/games/suika.js?v=15",
-  "./js/main.js?v=15",
+  "./css/base.css?v=16",
+  "./css/monopoly.css?v=16",
+  "./css/uno.css?v=16",
+  "./css/arcade.css?v=16",
+  "./js/i18n.js?v=16",
+  "./js/audio.js?v=16",
+  "./js/skins.js?v=16",
+  "./js/network.js?v=16",
+  "./js/data/maps.js?v=16",
+  "./js/data/events.js?v=16",
+  "./js/monopoly/renderer.js?v=16",
+  "./js/monopoly/engine.js?v=16",
+  "./js/uno/uno.js?v=16",
+  "./js/games/ludo.js?v=16",
+  "./js/games/memory.js?v=16",
+  "./js/games/gomoku.js?v=16",
+  "./js/games/suika.js?v=16",
+  "./js/main.js?v=16",
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).then(() => self.skipWaiting())
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        Promise.all(
+          CORE_ASSETS.map((url) =>
+            cache.add(url).catch(() => null)
+          )
+        )
+      )
+      .then(() => self.skipWaiting())
   );
 });
 

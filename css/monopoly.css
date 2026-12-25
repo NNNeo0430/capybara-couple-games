@@ -137,6 +137,7 @@
 /* ================= Board Stage & 3D Dice ================= */
 .board-stage {
   position: absolute;
+  top: 0; right: 0; bottom: 0; left: 0;
   inset: 0;
   z-index: 1;
 }
@@ -152,6 +153,7 @@
 
 .dice-overlay {
   position: absolute;
+  top: 0; right: 0; bottom: 0; left: 0;
   inset: 0;
   z-index: 30;
   display: flex;
@@ -339,7 +341,7 @@
 }
 
 /* ================= Items, Assets, Wheel, Cuddle, Voucher ================= */
-.item-list, .asset-list { display: flex; flex-direction: column; gap: 7px; max-height: 44dvh; overflow-y: auto; }
+.item-list, .asset-list { display: flex; flex-direction: column; gap: 7px; max-height: 44vh; max-height: 44dvh; overflow-y: auto; }
 .item-card, .asset-item {
   background: #fffef9;
   border: 2px solid #c99768;
@@ -399,6 +401,7 @@
 
 .cuddle-overlay {
   position: absolute;
+  top: 0; right: 0; bottom: 0; left: 0;
   inset: 0;
   z-index: 90;
   background: linear-gradient(180deg, rgba(255,228,236,0.96) 0%, rgba(255,243,210,0.97) 100%);

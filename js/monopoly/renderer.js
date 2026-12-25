@@ -5,9 +5,9 @@
 // - Smooth Airplane Curved Flight Animation (no jarring teleport!)
 // - Clean pinch-to-zoom, drag pan, auto-follow camera, weather ambience
 
-import { MAPS, REGIONS } from "../data/maps.js?v=15";
-import { getLangMode } from "../i18n.js?v=15";
-import { mapImages, tileAtlasImages, getSkinSprite, activeSkins } from "../skins.js?v=15";
+import { MAPS, REGIONS } from "../data/maps.js?v=16";
+import { getLangMode } from "../i18n.js?v=16";
+import { mapImages, tileAtlasImages, getSkinSprite, activeSkins, ensureMapAssetsLoaded } from "../skins.js?v=16";
 
 const TILE_ATLAS_META = {
   cn: { cols: 6, cell: 224 },
@@ -56,12 +56,16 @@ function getUprightBodyCorners(bodyPts, tilt, edgeAngle, toScreenX, toScreenY) {
 }
 
 function drawAtlasCellOnParallelogram(ctx, atlas, sx, sy, sw, sh, tl, tr, bl) {
+  if (!atlas || !atlas.complete || atlas.naturalWidth <= 0 || sw <= 0 || sh <= 0) return;
+  if (sx < 0 || sy < 0 || sx + sw > atlas.naturalWidth || sy + sh > atlas.naturalHeight) return;
+  const a = (tr.x - tl.x) / sw;
+  const b = (tr.y - tl.y) / sw;
+  const c = (bl.x - tl.x) / sh;
+  const d = (bl.y - tl.y) / sh;
+  if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c) || !Number.isFinite(d)) return;
+  if (Math.abs(a * d - b * c) < 1e-6) return;
   ctx.save();
-  ctx.transform(
-    (tr.x - tl.x) / sw, (tr.y - tl.y) / sw,
-    (bl.x - tl.x) / sh, (bl.y - tl.y) / sh,
-    tl.x, tl.y
-  );
+  ctx.transform(a, b, c, d, tl.x, tl.y);
   ctx.drawImage(atlas, sx, sy, sw, sh, 0, 0, sw, sh);
   ctx.restore();
 }
@@ -120,6 +124,7 @@ export class BoardRenderer {
     this.hoveredTile = -1;
     this.running = false;
     this.rafId = null;
+    this._dpr = 1;
 
     this.gesture = {
       mode: null, startX: 0, startY: 0, lastX: 0, lastY: 0,
@@ -135,8 +140,12 @@ export class BoardRenderer {
     this.running = true;
     const tick = () => {
       if (!this.running) return;
-      this.render();
-      this.rafId = requestAnimationFrame(tick);
+      try {
+        this.render();
+      } catch (err) {
+        console.error("[BoardRenderer]", err);
+      }
+      if (this.running) this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
   }
@@ -149,15 +158,26 @@ export class BoardRenderer {
     }
   }
 
-  resize() {
+  _syncCanvasSize() {
     const parent = this.canvas.parentElement;
-    if (!parent) return;
-    const rect = parent.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
+    const rect = parent ? parent.getBoundingClientRect() : null;
+    const w = Math.round((rect && rect.width) || this.canvas.clientWidth || window.innerWidth || 0);
+    const h = Math.round((rect && rect.height) || this.canvas.clientHeight || window.innerHeight || 0);
+    if (!w || !h) return null;
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    this.canvas.width = Math.round(rect.width * dpr);
-    this.canvas.height = Math.round(rect.height * dpr);
+    const targetW = Math.round(w * dpr);
+    const targetH = Math.round(h * dpr);
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH || this._dpr !== dpr) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
+      this._dpr = dpr;
+    }
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { w, h, dpr };
+  }
+
+  resize() {
+    this._syncCanvasSize();
   }
 
   triggerBuildPop(tileIdx) {
@@ -260,11 +280,13 @@ export class BoardRenderer {
   }
 
   getMapMetrics(w, h) {
-    const bg = mapImages[this.helpers.getMapKey()];
-    if (!bg || !bg.complete || bg.naturalWidth <= 0 || !w || !h) {
-      return { baseW: w || 1, baseH: h || 1, minZoom: 1.0, overviewZoom: 1.0, maxZoom: 3.4 };
+    if (!w || !h) {
+      return { baseW: 1, baseH: 1, minZoom: 1.0, overviewZoom: 1.0, maxZoom: 3.4 };
     }
-    const imgRatio = bg.naturalWidth / bg.naturalHeight;
+    const bg = mapImages[this.helpers.getMapKey()];
+    const hasBg = !!(bg && bg.complete && bg.naturalWidth > 0 && bg.naturalHeight > 0);
+    // Always preserve exact 9:16 map geometry even while map WebP is still loading on slow mobile networks!
+    const imgRatio = hasBg ? bg.naturalWidth / bg.naturalHeight : 1080 / 1920;
     const viewRatio = w / h;
     let coverW, coverH;
     if (viewRatio > imgRatio) {
@@ -351,6 +373,10 @@ export class BoardRenderer {
 
   _bindEvents() {
     window.addEventListener("resize", () => this.resize());
+    window.addEventListener("orientationchange", () => setTimeout(() => this.resize(), 180));
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", () => this.resize());
+    }
     const c = this.canvas;
     const g = this.gesture;
 
@@ -1428,82 +1454,85 @@ export class BoardRenderer {
 
   render() {
     const ctx = this.ctx;
-    const w = this.canvas.clientWidth;
-    const h = this.canvas.clientHeight;
-    if (!w || !h) return;
+    const dims = this._syncCanvasSize();
+    if (!dims) return;
+    const { w, h } = dims;
     ctx.clearRect(0, 0, w, h);
 
     const mapKey = this.helpers.getMapKey();
+    ensureMapAssetsLoaded(mapKey);
     const bg = mapImages[mapKey];
+    const hasBg = !!(bg && bg.complete && bg.naturalWidth > 0 && bg.naturalHeight > 0);
     const mapObj = MAPS[mapKey];
     const coords = mapObj.coords;
     const activePlayer = this.state.players[this.state.turn] || this.state.players[0];
     const activePos = this.getInterpolatedPos(activePlayer);
 
-    let drawX = 0, drawY = 0, drawW = w, drawH = h;
-    if (bg && bg.complete && bg.naturalWidth > 0) {
-      const { baseW, baseH, minZoom, overviewZoom, maxZoom } = this.getMapMetrics(w, h);
-      const focusOffsetY = h * 0.025;
+    const { baseW, baseH, minZoom, overviewZoom, maxZoom } = this.getMapMetrics(w, h);
+    const focusOffsetY = h * 0.025;
 
-      if (!this.state.camera.initialized) {
-        const initZoom = Math.max(minZoom, Math.min(maxZoom, this.getFollowZoom(w, h)));
-        this.state.camera.zoom = initZoom;
-        this.state.camera.targetZoom = initZoom;
-        this.state.camera.manualMode = false;
-        this.state.camera.overviewMode = false;
-        drawW = baseW * initZoom;
-        drawH = baseH * initZoom;
-        const initMaxPanX = Math.max(0, (drawW - w) / 2);
-        const initMaxPanY = Math.max(0, (drawH - h) / 2);
-        this.state.camera.x = Math.max(-initMaxPanX, Math.min(initMaxPanX, (0.5 - activePos.x) * drawW));
-        this.state.camera.y = Math.max(-initMaxPanY, Math.min(initMaxPanY, (0.5 - activePos.y) * drawH + focusOffsetY));
-        this.state.camera.initialized = true;
-        if (this.helpers.onCameraChange) this.helpers.onCameraChange();
-      } else if (!this.state.camera.manualMode) {
-        if (this.state.camera.overviewMode) this.state.camera.targetZoom = overviewZoom;
-        const zoomEase = this.state.isAnimating ? 0.16 : 0.13;
-        this.state.camera.zoom += (this.state.camera.targetZoom - this.state.camera.zoom) * zoomEase;
-        if (Math.abs(this.state.camera.zoom - this.state.camera.targetZoom) < 0.002) {
-          this.state.camera.zoom = this.state.camera.targetZoom;
-        }
+    let drawW, drawH;
+    if (!this.state.camera.initialized) {
+      const initZoom = Math.max(minZoom, Math.min(maxZoom, this.getFollowZoom(w, h)));
+      this.state.camera.zoom = initZoom;
+      this.state.camera.targetZoom = initZoom;
+      this.state.camera.manualMode = false;
+      this.state.camera.overviewMode = false;
+      drawW = baseW * initZoom;
+      drawH = baseH * initZoom;
+      const initMaxPanX = Math.max(0, (drawW - w) / 2);
+      const initMaxPanY = Math.max(0, (drawH - h) / 2);
+      this.state.camera.x = Math.max(-initMaxPanX, Math.min(initMaxPanX, (0.5 - activePos.x) * drawW));
+      this.state.camera.y = Math.max(-initMaxPanY, Math.min(initMaxPanY, (0.5 - activePos.y) * drawH + focusOffsetY));
+      this.state.camera.initialized = true;
+      if (this.helpers.onCameraChange) this.helpers.onCameraChange();
+    } else if (!this.state.camera.manualMode) {
+      if (this.state.camera.overviewMode) this.state.camera.targetZoom = overviewZoom;
+      const zoomEase = this.state.isAnimating ? 0.16 : 0.13;
+      this.state.camera.zoom += (this.state.camera.targetZoom - this.state.camera.zoom) * zoomEase;
+      if (Math.abs(this.state.camera.zoom - this.state.camera.targetZoom) < 0.002) {
+        this.state.camera.zoom = this.state.camera.targetZoom;
       }
-      this.state.camera.zoom = Math.max(minZoom, Math.min(maxZoom, this.state.camera.zoom));
+    }
+    this.state.camera.zoom = Math.max(minZoom, Math.min(maxZoom, this.state.camera.zoom));
 
-      drawW = baseW * this.state.camera.zoom;
-      drawH = baseH * this.state.camera.zoom;
-      const maxPanX = Math.max(0, (drawW - w) / 2);
-      const maxPanY = Math.max(0, (drawH - h) / 2);
+    drawW = baseW * this.state.camera.zoom;
+    drawH = baseH * this.state.camera.zoom;
+    const maxPanX = Math.max(0, (drawW - w) / 2);
+    const maxPanY = Math.max(0, (drawH - h) / 2);
 
-      if (!this.state.camera.manualMode) {
-        const rawTargetX = this.state.camera.overviewMode ? 0 : (0.5 - activePos.x) * drawW;
-        const rawTargetY = this.state.camera.overviewMode ? focusOffsetY : (0.5 - activePos.y) * drawH + focusOffsetY;
-        const ease = this.state.isAnimating ? 0.16 : 0.11;
-        this.state.camera.x += (Math.max(-maxPanX, Math.min(maxPanX, rawTargetX)) - this.state.camera.x) * ease;
-        this.state.camera.y += (Math.max(-maxPanY, Math.min(maxPanY, rawTargetY)) - this.state.camera.y) * ease;
+    if (!this.state.camera.manualMode) {
+      const rawTargetX = this.state.camera.overviewMode ? 0 : (0.5 - activePos.x) * drawW;
+      const rawTargetY = this.state.camera.overviewMode ? focusOffsetY : (0.5 - activePos.y) * drawH + focusOffsetY;
+      const ease = this.state.isAnimating ? 0.16 : 0.11;
+      this.state.camera.x += (Math.max(-maxPanX, Math.min(maxPanX, rawTargetX)) - this.state.camera.x) * ease;
+      this.state.camera.y += (Math.max(-maxPanY, Math.min(maxPanY, rawTargetY)) - this.state.camera.y) * ease;
+    }
+    this.state.camera.x = Math.max(-maxPanX, Math.min(maxPanX, this.state.camera.x));
+    this.state.camera.y = Math.max(-maxPanY, Math.min(maxPanY, this.state.camera.y));
+
+    const drawX = (w - drawW) / 2 + this.state.camera.x;
+    const drawY = (h - drawH) / 2 + this.state.camera.y;
+
+    if (!hasBg || drawW < w - 1 || drawH < h - 1) {
+      // Luminous storybook lagoon-and-sky backdrop (shown while map loads or on ultrawide screens!)
+      ctx.save();
+      const amb = ctx.createLinearGradient(0, 0, 0, h);
+      if (mapKey === "vn") {
+        amb.addColorStop(0, "#f5d7a3");
+        amb.addColorStop(0.42, "#5cb4b6");
+        amb.addColorStop(1, "#2a7c87");
+      } else {
+        amb.addColorStop(0, "#f6d8ad");
+        amb.addColorStop(0.42, "#63aba0");
+        amb.addColorStop(1, "#33696d");
       }
-      this.state.camera.x = Math.max(-maxPanX, Math.min(maxPanX, this.state.camera.x));
-      this.state.camera.y = Math.max(-maxPanY, Math.min(maxPanY, this.state.camera.y));
+      ctx.fillStyle = amb;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
 
-      drawX = (w - drawW) / 2 + this.state.camera.x;
-      drawY = (h - drawH) / 2 + this.state.camera.y;
-
-      if (drawW < w - 1 || drawH < h - 1) {
-        // Wide landscape fallback: serene sky-to-lagoon gradient backdrop + soft feathered edges (zero ghost copy!)
-        ctx.save();
-        const amb = ctx.createLinearGradient(0, 0, 0, h);
-        if (mapKey === "vn") {
-          amb.addColorStop(0, "#f5d7a3");
-          amb.addColorStop(0.42, "#5cb4b6");
-          amb.addColorStop(1, "#2a7c87");
-        } else {
-          amb.addColorStop(0, "#f6d8ad");
-          amb.addColorStop(0.42, "#63aba0");
-          amb.addColorStop(1, "#33696d");
-        }
-        ctx.fillStyle = amb;
-        ctx.fillRect(0, 0, w, h);
-        ctx.restore();
-      }
+    if (hasBg) {
       ctx.drawImage(bg, drawX, drawY, drawW, drawH);
 
       if (drawW < w - 1) {
@@ -1522,25 +1551,25 @@ export class BoardRenderer {
         ctx.fillStyle = gr;
         ctx.fillRect(drawX + drawW - edgeW - 1, drawY, edgeW + 2, drawH);
       }
-
-      // Subtle living sunlit sparkle motes across the center lotus lagoon
-      const nowSp = performance.now() / 1000;
-      ctx.save();
-      for (let s = 0; s < 10; s++) {
-        const sx = drawX + (0.28 + ((s * 0.173) % 0.44)) * drawW;
-        const sy = drawY + (0.41 + ((s * 0.119) % 0.21)) * drawH;
-        const tw = Math.pow(Math.max(0, Math.sin(nowSp * 1.9 + s * 1.37)), 4);
-        if (tw > 0.08) {
-          const r = (1.6 + tw * 2.2) * Math.max(0.7, drawW / 540);
-          ctx.globalAlpha = tw * 0.78;
-          ctx.fillStyle = "#fff9d2";
-          ctx.beginPath();
-          ctx.arc(sx, sy, r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      ctx.restore();
     }
+
+    // Subtle living sunlit sparkle motes across the center lotus lagoon
+    const nowSp = performance.now() / 1000;
+    ctx.save();
+    for (let s = 0; s < 10; s++) {
+      const sx = drawX + (0.28 + ((s * 0.173) % 0.44)) * drawW;
+      const sy = drawY + (0.41 + ((s * 0.119) % 0.21)) * drawH;
+      const tw = Math.pow(Math.max(0, Math.sin(nowSp * 1.9 + s * 1.37)), 4);
+      if (tw > 0.08) {
+        const r = (1.6 + tw * 2.2) * Math.max(0.7, drawW / 540);
+        ctx.globalAlpha = tw * 0.78;
+        ctx.fillStyle = "#fff9d2";
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
 
     const toScreenX = (nx) => drawX + nx * drawW;
     const toScreenY = (ny) => drawY + ny * drawH;
