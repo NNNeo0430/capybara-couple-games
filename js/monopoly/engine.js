@@ -6,13 +6,13 @@
 // - Synchronized Online Lucky Wheel, Cuddle Rain, Emotes/Bilingual Chat, and Game Over Modal
 // - Complete Dice settle timing (no premature hide)
 
-import { MAPS, REGIONS } from "../data/maps.js?v=16";
-import { ITEM_DEFS, ITEM_KEYS, WEATHER_EVENTS, WHEEL_SLICES, EVENT_CARDS } from "../data/events.js?v=16";
-import { t, tShort, getLangMode } from "../i18n.js?v=16";
-import { sound } from "../audio.js?v=16";
-import { net } from "../network.js?v=16";
-import { activeSkins, setSkin } from "../skins.js?v=16";
-import { BoardRenderer } from "./renderer.js?v=16";
+import { MAPS, REGIONS } from "../data/maps.js?v=17";
+import { ITEM_DEFS, ITEM_KEYS, WEATHER_EVENTS, WHEEL_SLICES, EVENT_CARDS } from "../data/events.js?v=17";
+import { t, tShort, getLangMode } from "../i18n.js?v=17";
+import { sound } from "../audio.js?v=17";
+import { net } from "../network.js?v=17";
+import { activeSkins, setSkin } from "../skins.js?v=17";
+import { BoardRenderer } from "./renderer.js?v=17";
 
 const DICE_ROTATIONS = {
   1: "rotateX(0deg) rotateY(0deg)",
@@ -28,6 +28,7 @@ export function createMonopolyEngine(ui) {
     active: false,
     mapKey: "cn",
     winMode: "bankrupt", // bankrupt | rounds25 | target40k
+    firstTurn: 0,
     turn: 0,
     round: 1,
     hasMovedOnce: false,
@@ -250,12 +251,13 @@ export function createMonopolyEngine(ui) {
     if (ui.onHudRefresh) ui.onHudRefresh();
   }
 
-  function resetGameData({ mapKey = state.mapKey, winMode = state.winMode } = {}) {
+  function resetGameData({ mapKey = state.mapKey, winMode = state.winMode, firstPlayer = 0 } = {}) {
     state.mapKey = mapKey;
     state.winMode = winMode;
     state.ownership = {};
     state.roadblocks = {};
-    state.turn = 0;
+    state.firstTurn = firstPlayer === 1 ? 1 : 0;
+    state.turn = state.firstTurn;
     state.round = 1;
     state.hasMovedOnce = false;
     state.cuddleDoneThisTurn = false;
@@ -288,6 +290,7 @@ export function createMonopolyEngine(ui) {
     return {
       gameType: "monopoly", eventType, extra,
       mapKey: state.mapKey, winMode: state.winMode,
+      firstTurn: state.firstTurn,
       turn: state.turn, round: state.round,
       hasMovedOnce: state.hasMovedOnce,
       weatherIdx: state.weatherIdx, weatherTurnsLeft: state.weatherTurnsLeft,
@@ -312,6 +315,7 @@ export function createMonopolyEngine(ui) {
       sound.playBgm(state.mapKey);
     }
     if (data.winMode) state.winMode = data.winMode;
+    if (typeof data.firstTurn === "number") state.firstTurn = data.firstTurn === 1 ? 1 : 0;
     if (typeof data.round === "number") state.round = data.round;
     if (typeof data.hasMovedOnce === "boolean") state.hasMovedOnce = data.hasMovedOnce;
     if (typeof data.weatherIdx === "number") state.weatherIdx = data.weatherIdx;
@@ -1333,7 +1337,18 @@ export function createMonopolyEngine(ui) {
       desc: t(reasonZh, reasonVi), price: `💎 ${getTotalAssets(winner.id).toLocaleString()}`,
       customHtmlReady: true,
       buttons: [
-        { text: t("再来一局", "Chơi lại"), cls: "m-btn-green", onClick: () => { ui.closeModal(); resetGameData(); syncOnline("SYNC_FULL", { toast: t("新的一局开始啦！", "Ván mới bắt đầu!") }); refreshHUD(); } },
+        {
+          text: t("再来一局", "Chơi lại"),
+          cls: "m-btn-green",
+          onClick: () => {
+            ui.closeModal();
+            const pick = ui.pickFirstTurn ? ui.pickFirstTurn() : { mode: "lulu", winner: 0, duel: null };
+            resetGameData({ firstPlayer: pick.winner });
+            syncOnline("SYNC_FULL", { toast: t("新的一局开始啦！", "Ván mới bắt đầu!") });
+            refreshHUD();
+            if (ui.announceFirstTurn) ui.announceFirstTurn(pick, { onApplyWinner: setFirstTurn });
+          },
+        },
         { text: t("回大厅", "Về sảnh"), cls: "m-btn-gray", onClick: () => { ui.closeModal(); ui.backToLobby(); } },
       ],
     });
@@ -1394,7 +1409,7 @@ export function createMonopolyEngine(ui) {
       }
 
       const nextTurn = 1 - state.turn;
-      if (nextTurn === 0) {
+      if (nextTurn === state.firstTurn) {
         state.round += 1;
         if (state.winMode === "rounds25" && state.round > 25) {
           const a0 = getTotalAssets(0), a1 = getTotalAssets(1);
@@ -1684,11 +1699,19 @@ export function createMonopolyEngine(ui) {
     });
   }
 
+  function setFirstTurn(pid) {
+    state.firstTurn = pid === 1 ? 1 : 0;
+    state.turn = state.firstTurn;
+    state.camera.initialized = false;
+    refreshHUD();
+  }
+
   return {
     state, initRenderer, getRenderer: () => renderer,
-    enter({ mapKey, winMode }) {
+    setFirstTurn,
+    enter({ mapKey, winMode, firstPlayer = 0 }) {
       state.active = true;
-      resetGameData({ mapKey, winMode });
+      resetGameData({ mapKey, winMode, firstPlayer });
       if (renderer) { renderer.resize(); renderer.start(); }
       sound.playBgm(state.mapKey);
       refreshHUD();
@@ -1706,9 +1729,13 @@ export function createMonopolyEngine(ui) {
           {
             text: t("确认切换", "Chuyển ngay"), cls: "m-btn-green",
             onClick: () => {
-              ui.closeModal(); resetGameData({ mapKey: nextKey }); sound.playBgm(nextKey);
+              ui.closeModal();
+              const pick = ui.pickFirstTurn ? ui.pickFirstTurn() : { mode: "lulu", winner: 0, duel: null };
+              resetGameData({ mapKey: nextKey, firstPlayer: pick.winner });
+              sound.playBgm(nextKey);
               const msg = t(`已切换至：${nextMap.nameZh}`, `Đã chuyển sang: ${nextMap.nameVi}`);
               syncOnline("MAP_SWITCH", { toast: msg }); ui.showToast(msg); refreshHUD();
+              if (ui.announceFirstTurn) ui.announceFirstTurn(pick, { onApplyWinner: setFirstTurn });
             },
           },
           { text: t("取消", "Hủy"), cls: "m-btn-gray", onClick: ui.closeModal },

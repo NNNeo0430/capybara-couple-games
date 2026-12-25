@@ -4,10 +4,10 @@
 // - Smooth Step-by-Step Parabolic Hop Animations with Squash-and-Stretch & Tile Ripples
 // - Curved Sky-Arc Airplane Flight (+12), Electric Color-Hop (+4), Spinning Kickback-to-Yard Arcs!
 // - Translucent Porcelain Stepping Stones over Colab Storybook Garden Backdrop + 3D AI Capybara Figurines
-import { t, tShort, getLangMode } from "../i18n.js?v=16";
-import { sound } from "../audio.js?v=16";
-import { net } from "../network.js?v=16";
-import { getSkinSprite, getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=16";
+import { t, tShort, getLangMode } from "../i18n.js?v=17";
+import { sound } from "../audio.js?v=17";
+import { net } from "../network.js?v=17";
+import { getSkinSprite, getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=17";
 
 // Exact 52-cell clockwise outer perimeter track on 15x15 grid [col, row]
 const LUDO_TRACK = [
@@ -224,7 +224,7 @@ export function createLudoEngine(ui) {
     }
   }
 
-  function buildNewMatch(playerCount = 2) {
+  function buildNewMatch(playerCount = 2, firstPlayer = 0) {
     state.playerCount = playerCount === 4 ? 4 : 2;
     const ids = state.playerCount === 4 ? [0, 2, 1, 3] : [0, 1];
     state.players = ids.map((id) => ({
@@ -232,7 +232,9 @@ export function createLudoEngine(ui) {
       isAi: id >= 2,
       tokens: [0, -1, -1, -1],
     }));
-    state.turnIdx = 0;
+    const startPid = firstPlayer === 1 ? 1 : 0;
+    const foundIdx = state.players.findIndex((p) => p.id === startPid);
+    state.turnIdx = foundIdx >= 0 ? foundIdx : 0;
     state.phase = "ROLL";
     state.diceVal = 0;
     state.consecutiveSixes = 0;
@@ -704,10 +706,12 @@ export function createLudoEngine(ui) {
           cls: "m-btn-green",
           onClick: () => {
             ui.closeModal();
-            buildNewMatch(state.playerCount);
+            const pick = ui.pickFirstTurn ? ui.pickFirstTurn() : { mode: "lulu", winner: 0, duel: null };
+            buildNewMatch(state.playerCount, pick.winner);
             renderMiniDieFace(0);
             updateUI();
             sendSync("SYNC_FULL", { toast: t("✈️ 飞行棋新局开始！", "✈️ Bắt đầu ván mới!") });
+            if (ui.announceFirstTurn) ui.announceFirstTurn(pick, { onApplyWinner: setFirstTurn });
           },
         },
         { text: t("🏠 返回大厅", "🏠 Về sảnh"), cls: "m-btn-gray", onClick: () => { ui.closeModal(); ui.backToLobby(); } },
@@ -1433,10 +1437,20 @@ export function createLudoEngine(ui) {
     state.rafId = requestAnimationFrame(tick);
   }
 
-  function enter({ playerCount = 2 } = {}) {
+  function setFirstTurn(pid) {
+    const startPid = pid === 1 ? 1 : 0;
+    const foundIdx = state.players.findIndex((p) => p.id === startPid);
+    state.turnIdx = foundIdx >= 0 ? foundIdx : 0;
+    const cur = getActivePlayer();
+    const def = getDef(cur.id);
+    state.statusText = t(`轮到 ${def.zh} 掷骰子！`, `Đến lượt ${def.vi} tung xúc xắc!`);
+    updateUI();
+  }
+
+  function enter({ playerCount = 2, firstPlayer = 0 } = {}) {
     clearTimers();
     state.active = true;
-    buildNewMatch(playerCount);
+    buildNewMatch(playerCount, firstPlayer);
     mountDOM();
     renderMiniDieFace(0);
     sound.playBgm("arcade");
@@ -1499,6 +1513,7 @@ export function createLudoEngine(ui) {
 
   return {
     state,
+    setFirstTurn,
     enter,
     enterAsGuest,
     exit,

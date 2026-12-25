@@ -4,10 +4,10 @@
 // - Wild color flood wave, Reverse orbital spin, Skip seat slam, +2/+4 screen shake & sparkles
 // - Authoritative host WSS online sync with hand privacy isolation & remote move animation replay
 
-import { t, tShort, getLangMode } from "../i18n.js?v=16";
-import { sound } from "../audio.js?v=16";
-import { net } from "../network.js?v=16";
-import { getSkinSrc } from "../skins.js?v=16";
+import { t, tShort, getLangMode } from "../i18n.js?v=17";
+import { sound } from "../audio.js?v=17";
+import { net } from "../network.js?v=17";
+import { getSkinSrc } from "../skins.js?v=17";
 
 const UNO_COLORS = ["red", "yellow", "green", "blue"];
 const UNO_COLOR_META = {
@@ -429,7 +429,7 @@ export function createUnoEngine(ui) {
           onClick: () => {
             ui.closeModal();
             if (net.mode === "online" && net.role === 1) sendGuestAction("restart");
-            else initGame(state.playerCount);
+            else restartWithFirstTurn();
           },
         },
         { text: t("回大厅", "Về sảnh"), cls: "m-btn-gray", onClick: () => { ui.closeModal(); ui.backToLobby(); } },
@@ -942,13 +942,24 @@ export function createUnoEngine(ui) {
     }
   }
 
-  function initGame(playerCount = state.playerCount) {
+  function setFirstTurn(pid) {
+    state.currentIdx = pid === 1 && state.players.length >= 2 ? 1 : 0;
+    render(false);
+  }
+
+  function restartWithFirstTurn() {
+    const pick = ui.pickFirstTurn ? ui.pickFirstTurn() : { mode: "lulu", winner: 0, duel: null };
+    initGame(state.playerCount, pick.winner);
+    if (ui.announceFirstTurn) ui.announceFirstTurn(pick, { onApplyWinner: setFirstTurn });
+  }
+
+  function initGame(playerCount = state.playerCount, firstPlayer = 0) {
     clearAllTimers();
     const n = Math.max(2, Math.min(4, Number(playerCount) || 2));
     state.active = true;
     state.playerCount = n;
     state.direction = 1;
-    state.currentIdx = 0;
+    state.currentIdx = firstPlayer === 1 && n >= 2 ? 1 : 0;
     state.winnerIdx = -1;
     state.drewThisTurn = false;
     state.handHidden = false;
@@ -1058,7 +1069,7 @@ export function createUnoEngine(ui) {
         });
       }
     } else if (action === "restart") {
-      initGame(state.playerCount);
+      restartWithFirstTurn();
     }
   }
 
@@ -1144,7 +1155,8 @@ export function createUnoEngine(ui) {
 
   return {
     state,
-    enter(playerCount) { initGame(playerCount); },
+    setFirstTurn,
+    enter(playerCount, firstPlayer = 0) { initGame(playerCount, firstPlayer); },
     enterAsGuest() { state.active = true; sound.playBgm("uno"); },
     exit() { clearAllTimers(); state.active = false; },
     syncFull() { syncHostToGuest("UNO_SYNC_FULL"); },

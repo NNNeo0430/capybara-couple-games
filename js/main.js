@@ -1,16 +1,24 @@
 // Main Application Controller: Clean Dual-Game Lobby, Modal System, Audio Controls, Bilingual Chat, Online Coordinator
-import { t, tShort, cycleLangMode, QUICK_CHATS, QUICK_EMOTES } from "./i18n.js?v=16";
-import { sound } from "./audio.js?v=16";
-import { net } from "./network.js?v=16";
-import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, activeSkins } from "./skins.js?v=16";
-import { createMonopolyEngine } from "./monopoly/engine.js?v=16";
-import { createUnoEngine } from "./uno/uno.js?v=16";
-import { createLudoEngine } from "./games/ludo.js?v=16";
-import { createMemoryEngine } from "./games/memory.js?v=16";
-import { createGomokuEngine } from "./games/gomoku.js?v=16";
-import { createSuikaEngine } from "./games/suika.js?v=16";
+import { t, tShort, cycleLangMode, QUICK_CHATS, QUICK_EMOTES } from "./i18n.js?v=17";
+import { sound } from "./audio.js?v=17";
+import { net } from "./network.js?v=17";
+import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, activeSkins, getSkinSrc } from "./skins.js?v=17";
+import { createMonopolyEngine } from "./monopoly/engine.js?v=17";
+import { createUnoEngine } from "./uno/uno.js?v=17";
+import { createLudoEngine } from "./games/ludo.js?v=17";
+import { createMemoryEngine } from "./games/memory.js?v=17";
+import { createGomokuEngine } from "./games/gomoku.js?v=17";
+import { createSuikaEngine } from "./games/suika.js?v=17";
 
 const ALL_LOBBY_GAMES = ["monopoly", "uno", "ludo", "memory", "gomoku", "suika"];
+const FIRST_TURN_MODES = ["dice", "random", "lulu", "lumei"];
+const FIRST_TURN_STORAGE_KEY = "capy_first_turn_mode_v1";
+
+let savedFirstTurn = "dice";
+try {
+  const s = localStorage.getItem(FIRST_TURN_STORAGE_KEY);
+  if (FIRST_TURN_MODES.includes(s)) savedFirstTurn = s;
+} catch (e) {}
 
 const appState = {
   selectedGame: "monopoly", // monopoly | uno | ludo | memory | gomoku | suika
@@ -22,8 +30,212 @@ const appState = {
   selectedMemoryAi: false,
   selectedGomokuAi: false,
   selectedSuikaMode: "race",
+  firstTurnMode: savedFirstTurn, // dice | random | lulu | lumei
   activeGame: null, // null (lobby) | one of ALL_LOBBY_GAMES
 };
+
+let pendingOnlineDuel = null;
+let lastPlayedDuelId = "";
+let duelTimers = [];
+
+function clearDuelTimers() {
+  duelTimers.forEach((id) => clearTimeout(id));
+  duelTimers = [];
+}
+
+function addDuelTimer(fn, ms) {
+  const id = setTimeout(() => {
+    duelTimers = duelTimers.filter((x) => x !== id);
+    fn();
+  }, ms);
+  duelTimers.push(id);
+  return id;
+}
+
+function rollDistinctDuel() {
+  const r0 = Math.floor(Math.random() * 6) + 1;
+  let r1 = Math.floor(Math.random() * 6) + 1;
+  while (r1 === r0) r1 = Math.floor(Math.random() * 6) + 1;
+  return {
+    id: `ft_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    r0,
+    r1,
+    winner: r0 > r1 ? 0 : 1,
+  };
+}
+
+function pickFirstTurn() {
+  const mode = appState.firstTurnMode;
+  if (mode === "lulu") return { mode, winner: 0, duel: null };
+  if (mode === "lumei") return { mode, winner: 1, duel: null };
+  if (mode === "random") return { mode, winner: Math.random() < 0.5 ? 0 : 1, duel: null };
+  const duel = rollDistinctDuel();
+  return { mode: "dice", winner: duel.winner, duel };
+}
+
+function firstTurnName(pid, isAiSecond = false) {
+  if (pid === 0) return tShort("噜噜", "Lulu");
+  return isAiSecond ? tShort("水豚 AI", "Capy AI") : tShort("噜妹", "Lumei");
+}
+
+function openFirstTurnDuelModal(duel, { isAiSecond = false, allowReroll = false, autoCloseMs = 0, onReroll = null, onDone = null } = {}) {
+  if (!duel) {
+    if (onDone) onDone(0);
+    return;
+  }
+  clearDuelTimers();
+  lastPlayedDuelId = duel.id || "";
+
+  const p0Name = tShort("噜噜", "Lulu");
+  const p1Name = isAiSecond ? tShort("水豚 AI", "Capy AI") : tShort("噜妹", "Lumei");
+  const winName = firstTurnName(duel.winner, isAiSecond);
+  let settledDone = false;
+  const finishConfirm = () => {
+    if (settledDone) return;
+    settledDone = true;
+    clearDuelTimers();
+    closeModal();
+    if (onDone) onDone(duel.winner);
+  };
+
+  const customEl = document.getElementById("modal-custom");
+  customEl.innerHTML = `
+    <div class="duel-arena">
+      <div class="duel-box">
+        <img id="ft-av-0" class="duel-avatar p0" src="${getSkinSrc(0)}" alt="Lulu" />
+        <div class="duel-name">🧡 ${p0Name}</div>
+        <div id="ft-die-0" class="duel-die rolling">🎲 ?</div>
+      </div>
+      <div class="duel-vs">VS</div>
+      <div class="duel-box">
+        <img id="ft-av-1" class="duel-avatar p1" src="${getSkinSrc(1)}" alt="Lumei" />
+        <div class="duel-name">${isAiSecond ? "🤖" : "💖"} ${p1Name}</div>
+        <div id="ft-die-1" class="duel-die rolling">🎲 ?</div>
+      </div>
+    </div>
+    <div id="ft-banner" class="duel-result-banner">${t("🎲 双方正在掷骰子比大小…", "🎲 Đang tung xúc xắc chọn người đi trước...")}</div>
+  `;
+
+  openModal({
+    ribbon: t("🎲 掷骰定先手 • Tung Xúc Xắc", "🎲 Tung Xúc Xắc Chọn Lượt"),
+    icon: "",
+    title: t("谁点数大，谁先开局！", "Ai điểm cao hơn sẽ đi trước!"),
+    desc: "",
+    customHtmlReady: true,
+    buttons: [
+      { text: t("🎲 投掷中…", "🎲 Đang tung..."), cls: "m-btn-gray", onClick: () => {} },
+    ],
+  });
+  const initBtn = document.querySelector("#modal-actions button");
+  if (initBtn) initBtn.disabled = true;
+
+  sound.playDice();
+
+  // Rapidly shuffle faces while tumbling for 640ms
+  const rollTicks = 8;
+  for (let k = 0; k < rollTicks; k++) {
+    addDuelTimer(() => {
+      const d0 = document.getElementById("ft-die-0");
+      const d1 = document.getElementById("ft-die-1");
+      if (d0) d0.textContent = `🎲 ${(k * 2 + 1) % 6 + 1}`;
+      if (d1) d1.textContent = `🎲 ${(k * 5 + 3) % 6 + 1}`;
+    }, k * 75);
+  }
+
+  addDuelTimer(() => {
+    const d0 = document.getElementById("ft-die-0");
+    const d1 = document.getElementById("ft-die-1");
+    const av0 = document.getElementById("ft-av-0");
+    const av1 = document.getElementById("ft-av-1");
+    const banner = document.getElementById("ft-banner");
+    if (!d0 || !d1) return;
+
+    d0.classList.remove("rolling");
+    d1.classList.remove("rolling");
+    d0.textContent = `🎲 ${duel.r0}`;
+    d1.textContent = `🎲 ${duel.r1}`;
+    if (duel.winner === 0) {
+      d0.classList.add("win");
+      if (av0) av0.classList.add("win");
+    } else {
+      d1.classList.add("win");
+      if (av1) av1.classList.add("win");
+    }
+    if (banner) {
+      banner.textContent = t(
+        `👑 ${winName} 点数获胜，本局先手行动！`,
+        `👑 ${winName} thắng điểm, đi trước ván này!`
+      );
+    }
+    sound.playSweet();
+
+    const actionsEl = document.getElementById("modal-actions");
+    if (actionsEl) {
+      actionsEl.innerHTML = "";
+      const goBtn = document.createElement("button");
+      goBtn.className = "m-btn m-btn-green";
+      goBtn.textContent = t(`🚀 ${winName}先手，开玩！`, `🚀 ${winName} đi trước!`);
+      goBtn.onclick = finishConfirm;
+      actionsEl.appendChild(goBtn);
+
+      if (allowReroll) {
+        const reBtn = document.createElement("button");
+        reBtn.className = "m-btn m-btn-gold";
+        reBtn.textContent = t("🎲 不服重掷", "🎲 Tung lại");
+        reBtn.onclick = () => {
+          const nextDuel = rollDistinctDuel();
+          if (onReroll) onReroll(nextDuel);
+          openFirstTurnDuelModal(nextDuel, { isAiSecond, allowReroll, autoCloseMs, onReroll, onDone });
+        };
+        actionsEl.appendChild(reBtn);
+      }
+    }
+
+    if (autoCloseMs > 0) {
+      addDuelTimer(finishConfirm, autoCloseMs);
+    }
+  }, 640);
+}
+
+function announceFirstTurn(pick, { isAiSecond = false, onApplyWinner = null, onConfirm = null, showModalNow = true } = {}) {
+  const safePick = pick || { mode: "lulu", winner: 0, duel: null };
+  const winName = firstTurnName(safePick.winner, isAiSecond);
+
+  if (safePick.mode === "dice" && safePick.duel) {
+    if (net.mode === "online" && net.role === 0) {
+      if (net.isConnected()) {
+        pendingOnlineDuel = null;
+        net.send({ gameType: "common", eventType: "FIRST_TURN_DUEL", duel: safePick.duel });
+      } else {
+        pendingOnlineDuel = safePick.duel;
+      }
+    }
+    if (showModalNow) {
+      openFirstTurnDuelModal(safePick.duel, {
+        isAiSecond,
+        allowReroll: net.mode === "local",
+        autoCloseMs: net.mode === "online" ? 2300 : 0,
+        onReroll: (nd) => {
+          if (onApplyWinner) onApplyWinner(nd.winner);
+        },
+        onDone: (w) => {
+          if (onConfirm) onConfirm(w);
+        },
+      });
+    } else if (onConfirm) {
+      onConfirm(safePick.winner);
+    }
+    return;
+  }
+
+  pendingOnlineDuel = null;
+  if (safePick.mode === "random") {
+    showToast(t(`🔀 随机抽签：本局由【${winName}】先手！`, `🔀 Ngẫu nhiên: ${winName} đi trước!`));
+  } else {
+    showToast(t(`${safePick.winner === 0 ? "🧡" : "💖"} 本局由【${winName}】先手！`, `${safePick.winner === 0 ? "🧡" : "💖"} ${winName} đi trước!`));
+  }
+  if (onConfirm) onConfirm(safePick.winner);
+}
 
 function showToast(msg) {
   const el = document.getElementById("toast-banner");
@@ -85,6 +297,7 @@ function openModal({ ribbon, icon, title, desc, price, buttons = [], customHtmlR
 }
 
 function closeModal() {
+  clearDuelTimers();
   document.getElementById("modal-backdrop").classList.add("hidden");
 }
 
@@ -93,6 +306,8 @@ const uiCallbacks = {
   closeModal,
   showToast,
   backToLobby,
+  pickFirstTurn,
+  announceFirstTurn,
 };
 
 const monopoly = createMonopolyEngine(uiCallbacks);
@@ -191,6 +406,17 @@ function selectLobbyGame(type) {
     if (btn) btn.classList.toggle("active", g === appState.selectedGame);
     const cfg = document.getElementById(`${g}-lobby-config`);
     if (cfg) cfg.style.display = g === appState.selectedGame ? "flex" : "none";
+  });
+  const ftCfg = document.getElementById("first-turn-config");
+  if (ftCfg) ftCfg.style.display = appState.selectedGame === "suika" ? "none" : "flex";
+}
+
+function selectFirstTurnMode(mode) {
+  appState.firstTurnMode = FIRST_TURN_MODES.includes(mode) ? mode : "dice";
+  try { localStorage.setItem(FIRST_TURN_STORAGE_KEY, appState.firstTurnMode); } catch (e) {}
+  FIRST_TURN_MODES.forEach((m) => {
+    const el = document.getElementById(`opt-first-${m}`);
+    if (el) el.classList.toggle("selected", m === appState.firstTurnMode);
   });
 }
 
@@ -313,35 +539,58 @@ function buildInviteStatusHtml() {
   `;
 }
 
-function enterSelectedGame({ asGuest = false } = {}) {
+function enterSelectedGame({ asGuest = false, showFirstTurnModal = true } = {}) {
   const g = appState.selectedGame;
   setGameShellMode(g);
+  const pick = !asGuest && g !== "suika" ? pickFirstTurn() : { mode: "lulu", winner: 0, duel: null };
+  const deferAi = pick.mode === "dice" && showFirstTurnModal;
+  let isAiSecond = false;
+
   if (g === "uno") {
     if (asGuest) uno.enterAsGuest();
-    else uno.enter(appState.selectedUnoCount);
+    else uno.enter(appState.selectedUnoCount, pick.winner);
   } else if (g === "ludo") {
     if (asGuest) ludo.enterAsGuest();
-    else ludo.enter({ playerCount: appState.selectedLudoCount });
+    else ludo.enter({ playerCount: appState.selectedLudoCount, firstPlayer: pick.winner });
   } else if (g === "memory") {
+    isAiSecond = !asGuest && net.mode === "local" && appState.selectedMemoryAi;
     if (asGuest) memory.enterAsGuest();
-    else memory.enter({ gridMode: appState.selectedMemoryGrid, vsAi: appState.selectedMemoryAi });
+    else memory.enter({ gridMode: appState.selectedMemoryGrid, vsAi: appState.selectedMemoryAi, firstPlayer: pick.winner, deferAiStart: deferAi });
   } else if (g === "gomoku") {
+    isAiSecond = !asGuest && net.mode === "local" && appState.selectedGomokuAi;
     if (asGuest) gomoku.enterAsGuest();
-    else gomoku.enter({ vsAi: appState.selectedGomokuAi });
+    else gomoku.enter({ vsAi: appState.selectedGomokuAi, firstPlayer: pick.winner, deferAiStart: deferAi });
   } else if (g === "suika") {
     if (asGuest) suika.enterAsGuest();
     else suika.enter({ mode: appState.selectedSuikaMode });
   } else {
-    monopoly.enter({ mapKey: appState.selectedMap, winMode: appState.selectedWinMode });
+    monopoly.enter({ mapKey: appState.selectedMap, winMode: appState.selectedWinMode, firstPlayer: pick.winner });
   }
+
+  if (!asGuest && g !== "suika") {
+    const eng = gameEngines[g];
+    announceFirstTurn(pick, {
+      isAiSecond,
+      showModalNow: showFirstTurnModal,
+      onApplyWinner: (w) => {
+        if (eng && eng.setFirstTurn) eng.setFirstTurn(w, false);
+      },
+      onConfirm: (w) => {
+        if (eng && eng.setFirstTurn && isAiSecond) eng.setFirstTurn(w, true);
+      },
+    });
+  }
+  return pick;
 }
 
 function startLocalGame() {
   sound.unlock();
   net.setLocalMode();
-  enterSelectedGame({ asGuest: false });
-  if (appState.selectedGame === "monopoly") {
-    showToast(t("开局赠送 1 张道具卡！点击城市查地契，双指可自由缩放～", "Tặng 1 thẻ đạo cụ! Bấm ô xem đất, kéo 2 ngón phóng to!"));
+  pendingOnlineDuel = null;
+  const pick = enterSelectedGame({ asGuest: false, showFirstTurnModal: true });
+  if (appState.selectedGame === "monopoly" && pick.mode !== "dice") {
+    const starter = firstTurnName(pick.winner);
+    showToast(t(`${starter} 先手！开局送 1 张道具卡，双指可自由缩放～`, `${starter} đi trước! Tặng 1 thẻ đạo cụ, kéo 2 ngón phóng to!`));
   }
   updateRoomBadgeUI("offline", "");
 }
@@ -349,7 +598,7 @@ function startLocalGame() {
 function createOnlineRoom() {
   sound.unlock();
   const code = net.createRoom();
-  enterSelectedGame({ asGuest: false });
+  enterSelectedGame({ asGuest: false, showFirstTurnModal: false });
   updateRoomBadgeUI(net.status, net.statusDetail);
   openInviteModal(code);
 }
@@ -374,10 +623,21 @@ function openInviteModal(code = net.roomCode) {
   if (net.mode !== "online" || !code) return;
   const url = net.getInviteUrl(appState.activeGame || appState.selectedGame);
 
+  const firstHintMap = {
+    dice: t("🎲 先手：掷骰比大小（连线后双方同步揭晓）", "🎲 Lượt đầu: Tung xúc xắc đồng bộ khi kết nối"),
+    random: t("🔀 先手：已随机抽定", "🔀 Lượt đầu: Đã chọn ngẫu nhiên"),
+    lulu: t("🧡 先手：噜噜先", "🧡 Lượt đầu: Lulu đi trước"),
+    lumei: t("💖 先手：噜妹先", "💖 Lượt đầu: Lumei đi trước"),
+  };
+  const firstHint = appState.activeGame !== "suika"
+    ? `<div style="font-size:10.5px;font-weight:800;color:#9c4a1a;margin-top:5px;">${firstHintMap[appState.firstTurnMode] || ""}</div>`
+    : "";
+
   document.getElementById("modal-custom").innerHTML = `
     <div class="invite-code-box">
       <div class="invite-code-num">${code}</div>
       <div id="invite-live-status">${buildInviteStatusHtml()}</div>
+      ${firstHint}
     </div>
   `;
 
@@ -562,11 +822,19 @@ net.on("connected", (role) => {
   if (document.getElementById("invite-live-status")) {
     setTimeout(() => {
       if (document.getElementById("invite-live-status")) closeModal();
-    }, 650);
+    }, pendingOnlineDuel ? 220 : 650);
   }
   if (role === 0) {
     const activeEng = appState.activeGame ? gameEngines[appState.activeGame] : null;
     if (activeEng && activeEng.syncFull) setTimeout(() => activeEng.syncFull(), 180);
+    if (pendingOnlineDuel && appState.activeGame && appState.activeGame !== "suika") {
+      const duelToRun = pendingOnlineDuel;
+      pendingOnlineDuel = null;
+      setTimeout(() => {
+        net.send({ gameType: "common", eventType: "FIRST_TURN_DUEL", duel: duelToRun });
+        openFirstTurnDuelModal(duelToRun, { allowReroll: false, autoCloseMs: 2400 });
+      }, 360);
+    }
   } else if (role === 1) {
     net.send({ gameType: "common", eventType: "SKIN_CHANGE", playerId: 1, skinId: activeSkins[1] });
   }
@@ -589,6 +857,9 @@ net.on("message", (data) => {
     } else if (data.eventType === "QUICK_CHAT" && data.text) {
       showFloatingBubble(data.text, false);
       sound.playTone(720, "sine", 0.12, 0, 0.09);
+    } else if (data.eventType === "FIRST_TURN_DUEL" && data.duel) {
+      if (data.duel.id && data.duel.id === lastPlayedDuelId) return;
+      openFirstTurnDuelModal(data.duel, { allowReroll: false, autoCloseMs: 2400 });
     }
     return;
   }
@@ -612,6 +883,7 @@ net.on("message", (data) => {
 // ============== Expose clean window bindings for HTML buttons ==============
 window.app = {
   selectLobbyGame,
+  selectFirstTurnMode,
   selectLobbyMap,
   selectLobbyWinMode,
   selectUnoCount,
@@ -736,6 +1008,7 @@ if (
 }
 
 // ============== Bootstrap ==============
+selectFirstTurnMode(appState.firstTurnMode);
 initAllVisualAssets(() => {
   monopoly.initRenderer(document.getElementById("board-canvas"));
   updateAudioButtonUI();

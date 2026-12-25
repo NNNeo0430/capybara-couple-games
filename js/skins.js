@@ -1,8 +1,8 @@
 // Character Figurine Skins Manager (Lulu & Lumei) — Priority Loading + Auto-Retry for iOS Safari
-import { t, getLangMode } from "./i18n.js?v=16";
+import { t, getLangMode } from "./i18n.js?v=17";
 
 const SKIN_STORAGE_KEY = "capy_skins_v90";
-const ASSET_VER = "16";
+const ASSET_VER = "17";
 
 export function resolveImageAsset(relPath) {
   if (window.__INLINE_ASSETS__ && window.__INLINE_ASSETS__[relPath]) {

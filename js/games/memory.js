@@ -1,9 +1,9 @@
 // CN-VN Gourmet Memory Match (中越美食翻翻乐 • Lật Thẻ Ẩm Thực Trung-Việt)
 // High-Craft 3D Flip Cards, Dealing Cascade, Combo Multiplier, Sparkle Explosions, Bento Collection & Online Sync
-import { t, tShort } from "../i18n.js?v=16";
-import { sound } from "../audio.js?v=16";
-import { net } from "../network.js?v=16";
-import { getSkinSrc, getArcadeImgSrc } from "../skins.js?v=16";
+import { t, tShort } from "../i18n.js?v=17";
+import { sound } from "../audio.js?v=17";
+import { net } from "../network.js?v=17";
+import { getSkinSrc, getArcadeImgSrc } from "../skins.js?v=17";
 
 const MEM_DISHES = [
   { id: 0,  img: "food_0",  emoji: "🍜", zh: "牛肉河粉",   vi: "Phở Bò",         origin: "🇻🇳" },
@@ -87,7 +87,7 @@ export function createMemoryEngine(ui) {
     return deck.map((c, idx) => ({ ...c, uid: idx }));
   }
 
-  function resetMatch(gridMode = state.gridMode, vsAi = state.vsAi, customDeck = null) {
+  function resetMatch(gridMode = state.gridMode, vsAi = state.vsAi, customDeck = null, firstPlayer = 0) {
     clearTimers();
     state.gridMode = gridMode === "4x6" ? "4x6" : "4x4";
     state.vsAi = net.mode === "online" ? false : !!vsAi;
@@ -95,7 +95,7 @@ export function createMemoryEngine(ui) {
       ? customDeck.map((c, idx) => ({ ...c, uid: idx }))
       : createShuffledDeck(state.gridMode);
     state.openIndices = [];
-    state.turn = 0;
+    state.turn = firstPlayer === 1 ? 1 : 0;
     state.scores = [0, 0];
     state.pairs = [0, 0];
     state.streaks = [0, 0];
@@ -204,10 +204,7 @@ export function createMemoryEngine(ui) {
             cls: "m-btn-green",
             onClick: () => {
               ui.closeModal();
-              resetMatch(state.gridMode, state.vsAi);
-              renderGrid();
-              updateHud();
-              sendSync("MEM_INIT", { toast: t("🍜 新一桌中越美食已上齐！", "🍜 Bàn ăn mới đã sẵn sàng!") });
+              restartWithFirstTurn(state.gridMode, t("🍜 新一桌中越美食已上齐！", "🍜 Bàn ăn mới đã sẵn sàng!"));
             },
           },
           { text: t("🏠 返回大厅", "🏠 Về sảnh"), cls: "m-btn-gray", onClick: () => { ui.closeModal(); ui.backToLobby(); } },
@@ -444,20 +441,14 @@ export function createMemoryEngine(ui) {
         return;
       }
       const nextMode = state.gridMode === "4x4" ? "4x6" : "4x4";
-      resetMatch(nextMode, state.vsAi);
-      renderGrid();
-      updateHud();
-      sendSync("MEM_INIT", { toast: t(`🍽️ 已切换为 ${nextMode} 美食盛宴！`, `🍽️ Đã đổi bàn ${nextMode}!`) });
+      restartWithFirstTurn(nextMode, t(`🍽️ 已切换为 ${nextMode} 美食盛宴！`, `🍽️ Đã đổi bàn ${nextMode}!`));
     };
     document.getElementById("mem-restart-btn").onclick = () => {
       if (net.mode === "online" && net.role !== 0) {
         ui.showToast(t("请由房主噜噜重开新一桌哦～", "Chủ phòng Lulu mới tạo bàn mới được!"));
         return;
       }
-      resetMatch(state.gridMode, state.vsAi);
-      renderGrid();
-      updateHud();
-      sendSync("MEM_INIT", { toast: t("🍜 重新洗牌上菜！", "🍜 Đã xáo bài mới!") });
+      restartWithFirstTurn(state.gridMode, t("🍜 重新洗牌上菜！", "🍜 Đã xáo bài mới!"));
     };
     document.getElementById("mem-chat-btn").onclick = () => window.app?.openQuickChatModal();
   }
@@ -559,16 +550,44 @@ export function createMemoryEngine(ui) {
     }
   }
 
-  function enter({ gridMode = "4x4", vsAi = false } = {}) {
+  function setFirstTurn(pid, triggerAi = false) {
+    state.turn = pid === 1 ? 1 : 0;
+    updateHud();
+    if (triggerAi && state.vsAi && state.turn === 1 && state.winnerId === null && state.openIndices.length === 0) {
+      later(aiTakeTurn, 620);
+    }
+  }
+
+  function restartWithFirstTurn(gridMode, toastMsg) {
+    const pick = ui.pickFirstTurn ? ui.pickFirstTurn() : { mode: "lulu", winner: 0, duel: null };
+    resetMatch(gridMode, state.vsAi, null, pick.winner);
+    renderGrid();
+    updateHud();
+    sendSync("MEM_INIT", { toast: toastMsg });
+    if (ui.announceFirstTurn) {
+      ui.announceFirstTurn(pick, {
+        isAiSecond: state.vsAi,
+        onApplyWinner: (w) => setFirstTurn(w, false),
+        onConfirm: (w) => setFirstTurn(w, true),
+      });
+    } else if (state.vsAi && state.turn === 1) {
+      later(aiTakeTurn, 720);
+    }
+  }
+
+  function enter({ gridMode = "4x4", vsAi = false, firstPlayer = 0, deferAiStart = false } = {}) {
     clearTimers();
     state.active = true;
-    resetMatch(gridMode, vsAi);
+    resetMatch(gridMode, vsAi, null, firstPlayer);
     mountDOM();
     renderGrid();
     updateHud();
     sound.playBgm("arcade");
     if (sound.playFlip) sound.playFlip();
     if (net.mode === "online" && net.role === 0) sendSync("MEM_INIT");
+    if (!deferAiStart && state.vsAi && state.turn === 1) {
+      later(aiTakeTurn, 780);
+    }
   }
 
   function enterAsGuest() {
@@ -612,6 +631,7 @@ export function createMemoryEngine(ui) {
 
   return {
     state,
+    setFirstTurn,
     enter,
     enterAsGuest,
     exit,

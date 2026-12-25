@@ -13,16 +13,16 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./css/base.css?v=16" />
-  <link rel="stylesheet" href="./css/monopoly.css?v=16" />
-  <link rel="stylesheet" href="./css/uno.css?v=16" />
-  <link rel="stylesheet" href="./css/arcade.css?v=16" />
+  <link rel="stylesheet" href="./css/base.css?v=17" />
+  <link rel="stylesheet" href="./css/monopoly.css?v=17" />
+  <link rel="stylesheet" href="./css/uno.css?v=17" />
+  <link rel="stylesheet" href="./css/arcade.css?v=17" />
 </head>
 <body>
   <div id="app" class="game-shell">
     <!-- ==================== 联机与六合一游戏大厅 ==================== -->
     <section id="lobby-screen" class="lobby-screen">
-      <div class="lobby-title-badge">中越双语六合一游乐园 • Capybara Arcade v16</div>
+      <div class="lobby-title-badge">中越双语六合一游乐园 • Capybara Arcade v17</div>
       <h1 class="lobby-main-title">水豚情侣游乐园<br/><small>Capybara 6-in-1 • 大富翁 • UNO • 飞行棋 • 美食翻翻乐</small></h1>
 
       <div class="lobby-heroes">
@@ -127,6 +127,24 @@
             </button>
             <button id="opt-win-target40k" class="map-opt" onclick="app.selectLobbyWinMode('target40k')">
               🏆 4万冲刺<br/><small>Đạt 40k</small>
+            </button>
+          </div>
+        </div>
+
+        <div id="first-turn-config" class="lobby-sub-config" style="display:flex;">
+          <div class="lobby-label">先手顺序 • Ai đi trước:</div>
+          <div class="first-turn-row">
+            <button id="opt-first-dice" class="map-opt selected" onclick="app.selectFirstTurnMode('dice')">
+              🎲 掷骰决定<br/><small>拼点数</small>
+            </button>
+            <button id="opt-first-random" class="map-opt" onclick="app.selectFirstTurnMode('random')">
+              🔀 随机先手<br/><small>50/50</small>
+            </button>
+            <button id="opt-first-lulu" class="map-opt" onclick="app.selectFirstTurnMode('lulu')">
+              🧡 噜噜先<br/><small>Lulu</small>
+            </button>
+            <button id="opt-first-lumei" class="map-opt" onclick="app.selectFirstTurnMode('lumei')">
+              💖 噜妹先<br/><small>Lumei</small>
             </button>
           </div>
         </div>
@@ -378,6 +396,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=16"></script>
+  <script type="module" src="./js/main.js?v=17"></script>
 </body>
 </html>

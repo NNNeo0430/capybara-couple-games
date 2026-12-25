@@ -177,6 +177,20 @@ body {
   gap: 6px;
 }
 
+.first-turn-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.first-turn-row .map-opt {
+  padding: 6px 3px;
+  font-size: 11px;
+  border-radius: 12px;
+}
+.first-turn-row .map-opt small {
+  font-size: 9px;
+}
+
 .game-switch-btn, .map-opt {
   border: 2.5px solid var(--wood-border);
   border-radius: 14px;
@@ -472,12 +486,22 @@ body {
 .relay-wait { background: #fff8e1; color: #8d5a34; border-color: #d48806; }
 .relay-fail { background: #ffebee; color: #b71c1c; border-color: #c62828; }
 
-.duel-arena { display: flex; align-items: center; justify-content: space-around; padding: 8px 4px; background: #fff8e1; border: 2px solid var(--wood-border); border-radius: 16px; }
-.duel-box { text-align: center; }
-.duel-name { font-size: 12px; font-weight: 900; color: var(--text-dark); margin-bottom: 4px; }
-.duel-die { font-size: 26px; font-weight: 900; padding: 6px 14px; border-radius: 14px; background: #fff; border: 2.5px solid var(--wood-border); }
-.duel-die.win { background: #ffeb3b; border-color: #e65100; box-shadow: 0 0 12px rgba(255,193,7,0.8); }
-.duel-vs { font-size: 16px; font-weight: 900; color: #d84315; }
+.duel-arena { display: flex; align-items: center; justify-content: space-around; padding: 10px 6px; background: #fff8e1; border: 2px solid var(--wood-border); border-radius: 16px; gap: 6px; }
+.duel-box { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
+.duel-avatar { width: 46px; height: 46px; border-radius: 50%; border: 2.5px solid var(--wood-border); background: #fffdf8; object-fit: contain; box-shadow: 0 2px 6px rgba(0,0,0,0.16); transition: transform 0.25s ease, box-shadow 0.25s ease; }
+.duel-avatar.p0 { border-color: #f57c00; }
+.duel-avatar.p1 { border-color: #d81b60; }
+.duel-avatar.win { transform: scale(1.12); box-shadow: 0 0 14px rgba(255, 193, 7, 0.9); }
+.duel-name { font-size: 12px; font-weight: 900; color: var(--text-dark); margin-bottom: 2px; }
+.duel-die { font-size: 24px; font-weight: 900; padding: 6px 14px; border-radius: 14px; background: #fff; border: 2.5px solid var(--wood-border); min-width: 72px; transition: transform 0.22s cubic-bezier(0.22, 1.4, 0.36, 1), background 0.22s ease; }
+.duel-die.rolling { animation: duelDieShake 0.14s infinite alternate; background: #fff3cd; }
+.duel-die.win { background: linear-gradient(180deg, #fff59d 0%, #ffca28 100%); border-color: #e65100; box-shadow: 0 0 14px rgba(255,193,7,0.85); transform: scale(1.08); }
+.duel-vs { font-size: 16px; font-weight: 900; color: #d84315; flex-shrink: 0; }
+.duel-result-banner { margin-top: 8px; padding: 6px 10px; border-radius: 12px; background: linear-gradient(180deg, #fff8e1 0%, #ffe082 100%); border: 2px solid #e65100; font-size: 12.5px; font-weight: 900; color: #7a2e00; text-align: center; }
+@keyframes duelDieShake {
+  0%   { transform: rotate(-10deg) scale(1.04); }
+  100% { transform: rotate(10deg) scale(0.96); }
+}
 
 /* Bilingual Rulebook Cards */
 .rules-list {

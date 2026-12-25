@@ -1,7 +1,7 @@
 // Hybrid Audio Engine: Colab GPU custom MP3 BGM & SFX with seamless WebAudio fallback
 const STORAGE_KEY = "capy_audio_prefs_v2";
 
-const AUDIO_VER = "16";
+const AUDIO_VER = "17";
 
 function resolveAsset(relPath) {
   if (window.__INLINE_ASSETS__ && window.__INLINE_ASSETS__[relPath]) {

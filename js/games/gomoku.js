@@ -1,9 +1,9 @@
 // Capybara Gomoku (水豚五子棋 • Cờ Caro Capybara v11)
 // Zen Luxury Kaya Wood Goban, Elastic Stone Drop-In Bounce, Wood Ripple Rings, Drifting Sakura Petals & Flowing Victory Beam
-import { t, tShort } from "../i18n.js?v=16";
-import { sound } from "../audio.js?v=16";
-import { net } from "../network.js?v=16";
-import { getSkinSprite, getSkinSrc, getArcadeImg } from "../skins.js?v=16";
+import { t, tShort } from "../i18n.js?v=17";
+import { sound } from "../audio.js?v=17";
+import { net } from "../network.js?v=17";
+import { getSkinSprite, getSkinSrc, getArcadeImg } from "../skins.js?v=17";
 
 const GMK_N = 15;
 const GMK_STARS = [
@@ -292,20 +292,16 @@ export function createGomokuEngine(ui) {
       icon: winnerId === -1 ? "🤝" : "🏆",
       title,
       desc: t(
-        `当前总比分：噜噜 ${state.seriesScore[0]} : ${state.seriesScore[1]} ${playerLabel(1)}\n下局将自动交换先后手！`,
+        `当前总比分：噜噜 ${state.seriesScore[0]} : ${state.seriesScore[1]} ${playerLabel(1)}`,
         `Tỷ số: Lulu ${state.seriesScore[0]} : ${state.seriesScore[1]} ${playerLabel(1)}`
       ),
       buttons: [
         {
-          text: t("🔄 再来一局(换先手)", "🔄 Chơi lại"),
+          text: t("🔄 再来一局", "🔄 Chơi lại"),
           cls: "m-btn-green",
           onClick: () => {
             ui.closeModal();
-            state.firstPlayer = 1 - state.firstPlayer;
-            resetBoard(true);
-            updateUI();
-            sendSync("GMK_REMATCH", { toast: t("⚫⚪ 新一局开始，已互换先后手！", "⚫⚪ Ván mới, đổi lượt đi trước!") });
-            if (state.vsAi && state.turn === 1) state.aiTimer = setTimeout(playAiMove, 450);
+            restartWithFirstTurn(t("⚫⚪ 新一局开始！", "⚫⚪ Ván mới bắt đầu!"));
           },
         },
         { text: t("🏠 返回大厅", "🏠 Về sảnh"), cls: "m-btn-gray", onClick: () => { ui.closeModal(); ui.backToLobby(); } },
@@ -362,11 +358,7 @@ export function createGomokuEngine(ui) {
       if (state.previewCell) placeStone(state.previewCell.r, state.previewCell.c, false);
     };
     document.getElementById("gmk-restart").onclick = () => {
-      state.firstPlayer = 1 - state.firstPlayer;
-      resetBoard(true);
-      updateUI();
-      sendSync("GMK_REMATCH", { toast: t("⚫⚪ 已重开新一局！", "⚫⚪ Đã bắt đầu ván mới!") });
-      if (state.vsAi && state.turn === 1) state.aiTimer = setTimeout(playAiMove, 450);
+      restartWithFirstTurn(t("⚫⚪ 已重开新一局！", "⚫⚪ Đã bắt đầu ván mới!"));
     };
     document.getElementById("gmk-chat").onclick = () => window.app?.openQuickChatModal();
 
@@ -714,11 +706,37 @@ export function createGomokuEngine(ui) {
     state.rafId = requestAnimationFrame(tick);
   }
 
-  function enter({ vsAi = false } = {}) {
+  function setFirstTurn(pid, triggerAi = false, keepScores = false) {
+    state.firstPlayer = pid === 1 ? 1 : 0;
+    resetBoard(keepScores);
+    updateUI();
+    if (triggerAi && state.vsAi && state.turn === 1 && state.winnerId === null) {
+      state.aiTimer = setTimeout(playAiMove, 450);
+    }
+  }
+
+  function restartWithFirstTurn(toastMsg) {
+    const pick = ui.pickFirstTurn ? ui.pickFirstTurn() : { mode: "lulu", winner: 1 - state.firstPlayer, duel: null };
+    state.firstPlayer = pick.winner === 1 ? 1 : 0;
+    resetBoard(true);
+    updateUI();
+    sendSync("GMK_REMATCH", { toast: toastMsg });
+    if (ui.announceFirstTurn) {
+      ui.announceFirstTurn(pick, {
+        isAiSecond: state.vsAi,
+        onApplyWinner: (w) => setFirstTurn(w, false, true),
+        onConfirm: (w) => setFirstTurn(w, true, true),
+      });
+    } else if (state.vsAi && state.turn === 1) {
+      state.aiTimer = setTimeout(playAiMove, 450);
+    }
+  }
+
+  function enter({ vsAi = false, firstPlayer = 0, deferAiStart = false } = {}) {
     clearTimers();
     state.active = true;
     state.vsAi = net.mode === "online" ? false : !!vsAi;
-    state.firstPlayer = 0;
+    state.firstPlayer = firstPlayer === 1 ? 1 : 0;
     initPetals();
     resetBoard(false);
     mountDOM();
@@ -726,6 +744,9 @@ export function createGomokuEngine(ui) {
     updateUI();
     startLoop();
     if (net.mode === "online" && net.role === 0) sendSync("SYNC_FULL");
+    if (!deferAiStart && state.vsAi && state.turn === 1) {
+      state.aiTimer = setTimeout(playAiMove, 520);
+    }
   }
 
   function enterAsGuest() { enter({ vsAi: false }); }
@@ -776,6 +797,7 @@ export function createGomokuEngine(ui) {
 
   return {
     state,
+    setFirstTurn,
     enter,
     enterAsGuest,
     exit,
