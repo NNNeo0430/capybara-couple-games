@@ -139,6 +139,7 @@ export function createLudoEngine(ui) {
     validTokenIds: [],
     statusText: "",
     winnerId: null,
+    resultRecorded: false,
     aiTimer: null,
     timers: [],
     rafId: null,
@@ -240,6 +241,7 @@ export function createLudoEngine(ui) {
     state.consecutiveSixes = 0;
     state.validTokenIds = [];
     state.winnerId = null;
+    state.resultRecorded = false;
     state.activeMove = null;
     state.kickAnims = [];
     state.ripples = [];
@@ -566,6 +568,7 @@ export function createLudoEngine(ui) {
         state.validTokenIds = [];
         state.statusText = t(`🏆 ${def.zh} 赢得水豚飞行棋冠军！`, `🏆 ${def.vi} vô địch Cờ Cá Ngựa!`);
         sound.playWin();
+        recordWinOnce(player.id);
         updateUI();
         later(() => showWinModal(player.id), 450);
         return;
@@ -691,6 +694,27 @@ export function createLudoEngine(ui) {
         rollDice(false);
       }
     }, 680);
+  }
+
+  function recordWinOnce(winnerId) {
+    if (state.resultRecorded || winnerId === null || winnerId === undefined) return;
+    state.resultRecorded = true;
+    const winPlayer = state.players.find((p) => p.id === winnerId);
+    const isAiWinner = Boolean(winPlayer && winPlayer.isAi) || winnerId >= 2;
+    const def = getDef(winnerId);
+    const done0 = (state.players.find((p) => p.id === 0)?.tokens || []).filter((p) => p >= 56).length;
+    const done1 = (state.players.find((p) => p.id === 1)?.tokens || []).filter((p) => p >= 56).length;
+    ui.recordResult?.({
+      game: "ludo",
+      winner: isAiWinner ? 1 : winnerId,
+      scores: [done0, done1],
+      isAi: isAiWinner,
+      meta: {
+        playerCount: state.playerCount,
+        summaryZh: `${state.playerCount}人飞行棋 · ${def.zh} 4只抵达终点`,
+        summaryVi: `Cờ Cá Ngựa ${state.playerCount}P · ${def.vi} về đích`,
+      },
+    });
   }
 
   function showWinModal(winnerId) {
@@ -1497,12 +1521,16 @@ export function createLudoEngine(ui) {
     state.validTokenIds = Array.isArray(data.validTokenIds) ? [...data.validTokenIds] : [];
     state.statusText = data.statusText || "";
     state.winnerId = typeof data.winnerId === "number" ? data.winnerId : null;
+    if (state.winnerId === null) state.resultRecorded = false;
     state.activeMove = null;
     renderMiniDieFace(state.diceVal);
     updateUI();
     startLoop();
     if (data.extra?.toast) ui.showToast(data.extra.toast);
-    if (state.winnerId !== null) showWinModal(state.winnerId);
+    if (state.winnerId !== null) {
+      recordWinOnce(state.winnerId);
+      showWinModal(state.winnerId);
+    }
   }
 
   window.addEventListener("resize", () => { if (state.active) resizeCanvas(); });

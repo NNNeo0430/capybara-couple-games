@@ -19,6 +19,7 @@ export function createGomokuEngine(ui) {
     firstPlayer: 0,
     turn: 0,
     winnerId: null,
+    resultRecorded: false,
     winLine: [],
     winBorn: 0,
     seriesScore: [0, 0],
@@ -62,6 +63,7 @@ export function createGomokuEngine(ui) {
     state.history = [];
     state.turn = state.firstPlayer;
     state.winnerId = null;
+    state.resultRecorded = false;
     state.winLine = [];
     state.winBorn = 0;
     state.previewCell = null;
@@ -167,6 +169,22 @@ export function createGomokuEngine(ui) {
       spawnVictoryConfetti(win);
       updateStatusLabel();
       sound.playWin();
+      if (!state.resultRecorded) {
+        state.resultRecorded = true;
+        const moves = state.history.length;
+        ui.recordResult?.({
+          game: "gomoku",
+          winner: pid,
+          scores: [...state.seriesScore],
+          isAi: state.vsAi && pid === 1,
+          meta: {
+            moves,
+            vsAi: state.vsAi,
+            summaryZh: `第 ${moves} 手五子连珠 (${state.seriesScore[0]}:${state.seriesScore[1]})`,
+            summaryVi: `Thắng ở nước ${moves} (${state.seriesScore[0]}:${state.seriesScore[1]})`,
+          },
+        });
+      }
       updateUI();
       if (!fromRemote) net.send({ gameType: "gomoku", eventType: "GMK_MOVE", r, c, player: pid });
       setTimeout(() => { if (state.active) showWinModal(pid); }, 900);
@@ -176,6 +194,20 @@ export function createGomokuEngine(ui) {
     if (state.history.length >= GMK_N * GMK_N) {
       state.winnerId = -1;
       updateStatusLabel();
+      if (!state.resultRecorded) {
+        state.resultRecorded = true;
+        ui.recordResult?.({
+          game: "gomoku",
+          winner: -1,
+          scores: [...state.seriesScore],
+          isAi: state.vsAi,
+          meta: {
+            moves: state.history.length,
+            summaryZh: "棋逢对手 · 满盘平局",
+            summaryVi: "Hòa cờ kín bàn",
+          },
+        });
+      }
       updateUI();
       if (!fromRemote) net.send({ gameType: "gomoku", eventType: "GMK_MOVE", r, c, player: pid });
       showWinModal(-1);

@@ -9,6 +9,14 @@ import { createLudoEngine } from "./games/ludo.js?v=17";
 import { createMemoryEngine } from "./games/memory.js?v=17";
 import { createGomokuEngine } from "./games/gomoku.js?v=17";
 import { createSuikaEngine } from "./games/suika.js?v=17";
+import { recordGameResult, getStatsSummary } from "./stats.js?v=17";
+import {
+  initStatsUI,
+  openStatsPage,
+  closeStatsPage,
+  showAchievementToasts,
+  refreshStatsUI,
+} from "./stats_ui.js?v=17";
 
 const ALL_LOBBY_GAMES = ["monopoly", "uno", "ludo", "memory", "gomoku", "suika"];
 const FIRST_TURN_MODES = ["dice", "random", "lulu", "lumei"];
@@ -301,6 +309,15 @@ function closeModal() {
   document.getElementById("modal-backdrop").classList.add("hidden");
 }
 
+function recordResult(payload) {
+  const res = recordGameResult(payload);
+  refreshStatsUI();
+  if (res && Array.isArray(res.newlyUnlocked) && res.newlyUnlocked.length > 0) {
+    showAchievementToasts(res.newlyUnlocked);
+  }
+  return res;
+}
+
 const uiCallbacks = {
   openModal,
   closeModal,
@@ -308,6 +325,7 @@ const uiCallbacks = {
   backToLobby,
   pickFirstTurn,
   announceFirstTurn,
+  recordResult,
 };
 
 const monopoly = createMonopolyEngine(uiCallbacks);
@@ -355,6 +373,7 @@ function setGameShellMode(mode) {
   }
 
   lobbyEl.classList.add("hidden");
+  closeStatsPage();
   exitAllGames(mode);
   appState.activeGame = mode;
 
@@ -698,6 +717,7 @@ function openSkinModal(focusPlayerId = null) {
       });
       sound.playSweet();
       refreshActiveGameUI();
+      refreshStatsUI();
       openSkinModal(pid);
       showToast(t(`👗 已切换为【${meta.zh}】！`, `👗 Đã đổi sang ${meta.vi}!`));
     },
@@ -709,6 +729,7 @@ function openSkinModal(focusPlayerId = null) {
       else { setSkin(0, s0); setSkin(1, s1); }
       sound.playSweet();
       refreshActiveGameUI();
+      refreshStatsUI();
       openSkinModal(focusPlayerId);
     },
   });
@@ -900,6 +921,11 @@ window.app = {
   openSkinModal,
   openAudioModal,
   openQuickChatModal,
+  openStatsPage,
+  closeStatsPage,
+  recordResult,
+  getStatsSummary,
+  showAchievementToasts,
   promptPwaInstall,
   sendEmote,
   cycleLang: () => {
@@ -907,6 +933,7 @@ window.app = {
     document.getElementById("btn-lang").textContent = label;
     refreshSkinDOM();
     refreshActiveGameUI();
+    refreshStatsUI();
   },
   toggleMapOrBackMonopoly: () => {
     if (appState.activeGame && appState.activeGame !== "monopoly") {
@@ -1009,9 +1036,11 @@ if (
 
 // ============== Bootstrap ==============
 selectFirstTurnMode(appState.firstTurnMode);
+initStatsUI({ openModal, closeModal, showToast });
 initAllVisualAssets(() => {
   monopoly.initRenderer(document.getElementById("board-canvas"));
   updateAudioButtonUI();
+  refreshStatsUI();
 });
 
 // Support ?room=XXXX&game=uno/monopoly invite links!

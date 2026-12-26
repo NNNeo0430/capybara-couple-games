@@ -246,6 +246,37 @@ export function createSuikaEngine(ui) {
     const oppName = net.mode === "online" && net.role === 1 ? tShort("噜噜", "Lulu") : tShort("噜妹", "Lumei");
     const topSpec = SUIKA_TIERS[state.maxTier] || SUIKA_TIERS[0];
 
+    const isOnline = net.mode === "online";
+    const luluScore = isOnline && net.role === 1 ? state.oppScore : state.score;
+    const lumeiScore = isOnline ? (net.role === 1 ? state.score : state.oppScore) : 0;
+    const suikaWinner = isOnline
+      ? luluScore > lumeiScore
+        ? 0
+        : lumeiScore > luluScore
+          ? 1
+          : -1
+      : null;
+    ui.recordResult?.({
+      game: "suika",
+      winner: suikaWinner,
+      scores: isOnline ? [luluScore, lumeiScore] : [state.score],
+      isAi: false,
+      meta: {
+        score: state.score,
+        oppScore: state.oppScore,
+        maxTier: state.maxTier,
+        mode: state.mode,
+        reason,
+        perfect: state.score >= 1500,
+        summaryZh: isOnline
+          ? `联机竞速 ${luluScore}:${lumeiScore} · ${topSpec.emoji}${topSpec.zh}`
+          : `得分 ${state.score.toLocaleString()} 分 · ${topSpec.emoji}${topSpec.zh}`,
+        summaryVi: isOnline
+          ? `Đua Online ${luluScore}:${lumeiScore} · ${topSpec.emoji}${topSpec.vi}`
+          : `Điểm ${state.score.toLocaleString()} · ${topSpec.emoji}${topSpec.vi}`,
+      },
+    });
+
     let title = reason === "time" ? t("⏱️ 3 分钟竞速时间到！", "⏱️ Hết giờ đua 3 phút!") : t("🍊 罐子装满溢出啦！", "🍊 Hũ đã đầy tràn rồi!");
     let desc = t(
       `${myName} 最终得分：${state.score} 分（最高合成：${topSpec.emoji} ${topSpec.zh}）\n历史最高纪录：${state.bestScore} 分`,

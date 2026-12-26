@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./css/monopoly.css?v=17" />
   <link rel="stylesheet" href="./css/uno.css?v=17" />
   <link rel="stylesheet" href="./css/arcade.css?v=17" />
+  <link rel="stylesheet" href="./css/stats.css?v=17" />
 </head>
 <body>
   <div id="app" class="game-shell">
@@ -37,6 +38,18 @@
           <div id="lobby-skin-lumei" class="hero-skin-tag">👗 经典手办</div>
         </div>
       </div>
+
+      <button
+        id="btn-lobby-stats"
+        type="button"
+        class="lobby-stats-btn"
+        data-i18n-zh="🏆 战绩成就"
+        data-i18n-vi="🏆 Thành Tích"
+        onclick="app.openStatsPage()"
+      >
+        <span class="lobby-stats-label">🏆 战绩成就 • Thành Tích</span>
+        <span class="lobby-stats-count">🏅 0/12 · 0局</span>
+      </button>
 
       <div class="lobby-card">
         <div class="lobby-label">1. 选择游戏 • Chọn trò chơi (6 合 1):</div>
@@ -188,6 +201,13 @@
         </div>
 
         <div class="control-group">
+          <button
+            id="btn-stats-hud"
+            class="glossy-chip chip-amber"
+            data-i18n-zh="🏆 战绩"
+            data-i18n-vi="🏆 Thành Tích"
+            onclick="app.openStatsPage()"
+          >🏆 战绩</button>
           <button id="btn-audio" class="glossy-chip chip-green" onclick="app.openAudioModal()">🎵 音乐</button>
           <button id="btn-skin" class="glossy-chip chip-pink" onclick="app.openSkinModal()">👗 换装</button>
           <button id="btn-map" class="glossy-chip chip-teal" onclick="app.toggleMapOrBackMonopoly()">🇨🇳 中国图</button>
@@ -394,6 +414,10 @@
       <div id="cuddle-arena" class="cuddle-arena"></div>
       <div id="cuddle-score-pill" class="cuddle-score-pill">⏱️ 5s • 💰 +300</div>
     </div>
+
+    <!-- ==================== 战绩与成就全屏层 ==================== -->
+    <section id="stats-screen" class="stats-screen hidden" aria-hidden="true"></section>
+    <div id="achievement-toast-layer" class="ach-toast-layer" aria-live="polite"></div>
   </div>
 
   <script type="module" src="./js/main.js?v=17"></script>
