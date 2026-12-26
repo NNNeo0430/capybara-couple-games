@@ -214,9 +214,6 @@ a:focus-visible,
 }
 
 @media (max-width: 410px) {
-  .brand-text {
-    max-width: 76px;
-  }
   .lobby-title-badge {
     font-size: 10.5px;
     padding: 4px 10px;

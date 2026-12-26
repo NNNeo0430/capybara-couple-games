@@ -5,9 +5,9 @@
 // - Smooth Airplane Curved Flight Animation (no jarring teleport!)
 // - Clean pinch-to-zoom, drag pan, auto-follow camera, weather ambience
 
-import { MAPS, REGIONS } from "../data/maps.js?v=17";
-import { getLangMode } from "../i18n.js?v=17";
-import { mapImages, tileAtlasImages, getSkinSprite, activeSkins, ensureMapAssetsLoaded } from "../skins.js?v=17";
+import { MAPS, REGIONS } from "../data/maps.js?v=18";
+import { getLangMode } from "../i18n.js?v=18";
+import { mapImages, tileAtlasImages, getSkinSprite, activeSkins, ensureMapAssetsLoaded } from "../skins.js?v=18";
 
 const TILE_ATLAS_META = {
   cn: { cols: 6, cell: 224 },

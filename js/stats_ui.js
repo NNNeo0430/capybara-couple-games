@@ -1,13 +1,13 @@
 // Stats & Achievements Storybook UI + Gold-Rimmed Achievement Unlock Toast Queue
-import { t, tShort, getLangMode } from "./i18n.js?v=17";
-import { sound } from "./audio.js?v=17";
-import { getSkinSrc } from "./skins.js?v=17";
+import { t, tShort, getLangMode } from "./i18n.js?v=18";
+import { sound } from "./audio.js?v=18";
+import { getSkinSrc } from "./skins.js?v=18";
 import {
   STATS_GAME_META,
   getStatsSummary,
   resetStats,
   getAchievementById,
-} from "./stats.js?v=17";
+} from "./stats.js?v=18";
 
 const statsUiDeps = {
   openModal: null,
@@ -111,8 +111,8 @@ function statsUiUpdateEntryButtons(summary) {
   const mode = getLangMode();
   const lobbyBtn = document.getElementById("btn-lobby-stats");
   if (lobbyBtn) {
-    const zh = lobbyBtn.getAttribute("data-i18n-zh") || "🏆 战绩成就";
-    const vi = lobbyBtn.getAttribute("data-i18n-vi") || "🏆 Thành Tích";
+    const zh = lobbyBtn.getAttribute("data-stats-zh") || lobbyBtn.getAttribute("data-i18n-zh") || "🏆 战绩成就";
+    const vi = lobbyBtn.getAttribute("data-stats-vi") || lobbyBtn.getAttribute("data-i18n-vi") || "🏆 Thành Tích";
     const viPlain = vi.replace(/^🏆\s*/, "");
     const label = mode === "vi" ? vi : mode === "zh" ? zh : `${zh} • ${viPlain}`;
     const labelEl = lobbyBtn.querySelector(".lobby-stats-label");

@@ -10,29 +10,29 @@ import {
   prefersReducedMotion,
   QUICK_CHATS,
   QUICK_EMOTES,
-} from "./i18n.js?v=17";
-import { createSafeStorage } from "./core/rules.js?v=17";
-import { sound } from "./audio.js?v=17";
-import { celebrateVictory, attachButtonFeedback } from "./fx.js?v=17";
-import { net } from "./network.js?v=17";
-import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, activeSkins, getSkinSrc } from "./skins.js?v=17";
-import { initPwa, promptPwaInstall, previewUpdateBanner, warmOfflineCache, refreshPwaBannerLang } from "./pwa.js?v=17";
-import { createMonopolyEngine } from "./monopoly/engine.js?v=17";
-import { createUnoEngine } from "./uno/uno.js?v=17";
-import { createLudoEngine } from "./games/ludo.js?v=17";
-import { createMemoryEngine } from "./games/memory.js?v=17";
-import { createGomokuEngine } from "./games/gomoku.js?v=17";
-import { createSuikaEngine } from "./games/suika.js?v=17";
-import { createReactionEngine } from "./games/reaction.js?v=17";
-import { createRhythmEngine } from "./games/rhythm.js?v=17";
-import { recordGameResult, getStatsSummary } from "./stats.js?v=17";
+} from "./i18n.js?v=18";
+import { createSafeStorage } from "./core/rules.js?v=18";
+import { sound } from "./audio.js?v=18";
+import { celebrateVictory, attachButtonFeedback } from "./fx.js?v=18";
+import { net } from "./network.js?v=18";
+import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, activeSkins, getSkinSrc } from "./skins.js?v=18";
+import { initPwa, promptPwaInstall, previewUpdateBanner, warmOfflineCache, refreshPwaBannerLang } from "./pwa.js?v=18";
+import { createMonopolyEngine } from "./monopoly/engine.js?v=18";
+import { createUnoEngine } from "./uno/uno.js?v=18";
+import { createLudoEngine } from "./games/ludo.js?v=18";
+import { createMemoryEngine } from "./games/memory.js?v=18";
+import { createGomokuEngine } from "./games/gomoku.js?v=18";
+import { createSuikaEngine } from "./games/suika.js?v=18";
+import { createReactionEngine } from "./games/reaction.js?v=18";
+import { createRhythmEngine } from "./games/rhythm.js?v=18";
+import { recordGameResult, getStatsSummary } from "./stats.js?v=18";
 import {
   initStatsUI,
   openStatsPage,
   closeStatsPage,
   showAchievementToasts,
   refreshStatsUI,
-} from "./stats_ui.js?v=17";
+} from "./stats_ui.js?v=18";
 
 const ALL_LOBBY_GAMES = ["monopoly", "uno", "ludo", "memory", "gomoku", "suika", "reaction", "rhythm"];
 const SIMULTANEOUS_GAMES = ["suika", "reaction", "rhythm"];
@@ -303,10 +303,12 @@ function announceFirstTurn(pick, { isAiSecond = false, onApplyWinner = null, onC
   }
 
   pendingOnlineDuel = null;
+  const winZh = safePick.winner === 0 ? "噜噜" : isAiSecond ? "水豚 AI" : "噜妹";
+  const winVi = safePick.winner === 0 ? "Lulu" : isAiSecond ? "Capy AI" : "Lumei";
   if (safePick.mode === "random") {
-    showToast(t(`🔀 随机抽签：本局由【${winName}】先手！`, `🔀 Ngẫu nhiên: ${winName} đi trước!`));
+    showToast(t(`🔀 随机抽签：本局由【${winZh}】先手！`, `🔀 Ngẫu nhiên: ${winVi} đi trước!`));
   } else {
-    showToast(t(`${safePick.winner === 0 ? "🧡" : "💖"} 本局由【${winName}】先手！`, `${safePick.winner === 0 ? "🧡" : "💖"} ${winName} đi trước!`));
+    showToast(t(`${safePick.winner === 0 ? "🧡" : "💖"} 本局由【${winZh}】先手！`, `${safePick.winner === 0 ? "🧡" : "💖"} ${winVi} đi trước!`));
   }
   if (onConfirm) onConfirm(safePick.winner);
 }
@@ -487,6 +489,15 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
 
+  if (ev.key === "Escape") {
+    const statsScreen = document.getElementById("stats-screen");
+    if (statsScreen && !statsScreen.classList.contains("hidden")) {
+      ev.preventDefault();
+      closeStatsPage();
+      return;
+    }
+  }
+
   if (ev.key === "Enter" || ev.key === " ") {
     const target = ev.target;
     if (
@@ -547,6 +558,8 @@ function updateMapButtonUI() {
   } else if (appState.activeGame) {
     btnMap.style.display = "inline-flex";
     btnMap.textContent = tShort("🎮 换游戏", "🎮 Đổi");
+  } else {
+    btnMap.textContent = appState.selectedMap === "vn" ? tShort("🇻🇳 越南图", "🇻🇳 VN") : tShort("🇨🇳 中国图", "🇨🇳 TQ");
   }
 }
 
@@ -765,32 +778,56 @@ function selectReactionTarget(wins) {
   appState.selectedReactionTarget = Number(wins) === 4 ? 4 : 3;
   const b5 = document.getElementById("opt-rx-bo5");
   const b7 = document.getElementById("opt-rx-bo7");
-  if (b5) b5.classList.toggle("selected", appState.selectedReactionTarget === 3);
-  if (b7) b7.classList.toggle("selected", appState.selectedReactionTarget === 4);
+  if (b5) {
+    b5.classList.toggle("selected", appState.selectedReactionTarget === 3);
+    b5.setAttribute("aria-pressed", String(appState.selectedReactionTarget === 3));
+  }
+  if (b7) {
+    b7.classList.toggle("selected", appState.selectedReactionTarget === 4);
+    b7.setAttribute("aria-pressed", String(appState.selectedReactionTarget === 4));
+  }
 }
 
 function selectReactionAi(useAi) {
   appState.selectedReactionAi = !!useAi;
   const pvp = document.getElementById("opt-rx-pvp");
   const ai = document.getElementById("opt-rx-ai");
-  if (pvp) pvp.classList.toggle("selected", !appState.selectedReactionAi);
-  if (ai) ai.classList.toggle("selected", appState.selectedReactionAi);
+  if (pvp) {
+    pvp.classList.toggle("selected", !appState.selectedReactionAi);
+    pvp.setAttribute("aria-pressed", String(!appState.selectedReactionAi));
+  }
+  if (ai) {
+    ai.classList.toggle("selected", appState.selectedReactionAi);
+    ai.setAttribute("aria-pressed", String(appState.selectedReactionAi));
+  }
 }
 
 function selectRhythmTrack(track) {
   appState.selectedRhythmTrack = track === "party" ? "party" : "chill";
   const ch = document.getElementById("opt-rhy-chill");
   const pt = document.getElementById("opt-rhy-party");
-  if (ch) ch.classList.toggle("selected", appState.selectedRhythmTrack === "chill");
-  if (pt) pt.classList.toggle("selected", appState.selectedRhythmTrack === "party");
+  if (ch) {
+    ch.classList.toggle("selected", appState.selectedRhythmTrack === "chill");
+    ch.setAttribute("aria-pressed", String(appState.selectedRhythmTrack === "chill"));
+  }
+  if (pt) {
+    pt.classList.toggle("selected", appState.selectedRhythmTrack === "party");
+    pt.setAttribute("aria-pressed", String(appState.selectedRhythmTrack === "party"));
+  }
 }
 
 function selectRhythmAi(useAi) {
   appState.selectedRhythmAi = !!useAi;
   const pvp = document.getElementById("opt-rhy-pvp");
   const ai = document.getElementById("opt-rhy-ai");
-  if (pvp) pvp.classList.toggle("selected", !appState.selectedRhythmAi);
-  if (ai) ai.classList.toggle("selected", appState.selectedRhythmAi);
+  if (pvp) {
+    pvp.classList.toggle("selected", !appState.selectedRhythmAi);
+    pvp.setAttribute("aria-pressed", String(!appState.selectedRhythmAi));
+  }
+  if (ai) {
+    ai.classList.toggle("selected", appState.selectedRhythmAi);
+    ai.setAttribute("aria-pressed", String(appState.selectedRhythmAi));
+  }
 }
 
 function updateRoomBadgeUI(status, detail) {
@@ -920,8 +957,9 @@ function startLocalGame() {
   pendingOnlineDuel = null;
   const pick = enterSelectedGame({ asGuest: false, showFirstTurnModal: true });
   if (appState.selectedGame === "monopoly" && pick.mode !== "dice") {
-    const starter = firstTurnName(pick.winner);
-    showToast(t(`${starter} 先手！开局送 1 张道具卡，双指可自由缩放～`, `${starter} đi trước! Tặng 1 thẻ đạo cụ, kéo 2 ngón phóng to!`));
+    const starterZh = pick.winner === 0 ? "噜噜" : "噜妹";
+    const starterVi = pick.winner === 0 ? "Lulu" : "Lumei";
+    showToast(t(`${starterZh} 先手！开局送 1 张道具卡，双指可自由缩放～`, `${starterVi} đi trước! Tặng 1 thẻ đạo cụ, kéo 2 ngón phóng to!`));
   }
   updateRoomBadgeUI("offline", "");
 }

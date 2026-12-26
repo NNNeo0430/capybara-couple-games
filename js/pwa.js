@@ -1,5 +1,5 @@
 // PWA Install Manager, Service Worker Lifecycle & Bilingual Non-Blocking Update Banner
-import { t } from "./i18n.js?v=17";
+import { t } from "./i18n.js?v=18";
 
 let uiHooks = {
   openModal: null,

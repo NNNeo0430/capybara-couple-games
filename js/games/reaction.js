@@ -1,9 +1,9 @@
 // Capybara Lightning Reaction Duel (⚡ 闪电水豚反应对决 • Đấu Phản Xạ)
 // Same-screen 2P split arena (Portrait top/bottom, Landscape left/right), Keyboard, AI Rival & Online WSS Sync
-import { t, tShort } from "../i18n.js?v=17";
-import { sound } from "../audio.js?v=17";
-import { net } from "../network.js?v=17";
-import { getSkinSrc } from "../skins.js?v=17";
+import { t, tShort } from "../i18n.js?v=18";
+import { sound } from "../audio.js?v=18";
+import { net } from "../network.js?v=18";
+import { getSkinSrc } from "../skins.js?v=18";
 
 const RX_WAIT_MIN_MS = 1500;
 const RX_WAIT_MAX_MS = 4200;
@@ -850,9 +850,9 @@ export function createReactionEngine(ui) {
       </div>
 
       <div class="arc-footer">
-        <button id="rx-btn-restart" class="arc-btn m-btn-teal">🔄 重新开始</button>
-        <button id="rx-btn-rules" class="arc-btn arc-btn-sm m-btn-gold">📖 规则</button>
-        <button id="rx-btn-chat" class="arc-btn arc-btn-sm m-btn-pink">💬</button>
+        <button type="button" id="rx-btn-restart" class="arc-btn m-btn-teal">🔄 重新开始</button>
+        <button type="button" id="rx-btn-rules" class="arc-btn arc-btn-sm m-btn-gold">📖 规则</button>
+        <button type="button" id="rx-btn-chat" class="arc-btn arc-btn-sm m-btn-pink" aria-label="${t("双语快捷喊话", "Tin nhắn nhanh song ngữ")}">💬</button>
       </div>
     `;
 

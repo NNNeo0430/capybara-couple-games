@@ -1,11 +1,11 @@
 // Capybara Suika Merge Battle (合成大水豚 • Ghép Capybara Khổng Lồ v11)
 // 10 Colab Blind-Box Spheres, 3D Crystal Showcase Jar, Squash-and-Stretch Physics,
 // Double-Ring Starburst Merge Shockwaves, Real Sprite Evolution Strip & Parachute Orange Attacks!
-import { t, tShort, prefersReducedMotion } from "../i18n.js?v=17";
-import { createSafeStorage } from "../core/rules.js?v=17";
-import { sound } from "../audio.js?v=17";
-import { net } from "../network.js?v=17";
-import { getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=17";
+import { t, tShort, prefersReducedMotion } from "../i18n.js?v=18";
+import { createSafeStorage } from "../core/rules.js?v=18";
+import { sound } from "../audio.js?v=18";
+import { net } from "../network.js?v=18";
+import { getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=18";
 
 function suikaRoundRect(ctx, x, y, w, h, r) {
   if (typeof ctx.roundRect === "function") {

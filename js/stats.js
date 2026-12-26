@@ -24,8 +24,8 @@ export const STATS_GAME_META = {
   memory:   { id: "memory",   icon: "🍜", zh: "美食翻翻乐", vi: "Lật Thẻ Ẩm Thực", accent: "#43a047" },
   gomoku:   { id: "gomoku",   icon: "⚫", zh: "水豚五子棋", vi: "Cờ Caro", accent: "#6d4c41" },
   suika:    { id: "suika",    icon: "🍉", zh: "合成大水豚", vi: "Ghép Capybara", accent: "#fb8c00" },
-  reaction: { id: "reaction", icon: "⚡", zh: "闪电抢橘子", vi: "Đấu Phản Xạ", accent: "#8e24aa" },
-  rhythm:   { id: "rhythm",   icon: "🎵", zh: "节拍大作战", vi: "Nhịp Điệu Capy", accent: "#d81b60" },
+  reaction: { id: "reaction", icon: "⚡", zh: "闪电反应对决", vi: "Đấu Phản Xạ", accent: "#8e24aa" },
+  rhythm:   { id: "rhythm",   icon: "🥁", zh: "橘子节拍战",   vi: "Đập Nhịp Quýt", accent: "#d81b60" },
 };
 
 const statsMemoryFallbackMap = new Map();

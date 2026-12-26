@@ -444,8 +444,8 @@ def main():
         for p in css_files
     )
 
-    # Strip external manifest/icon/stylesheet links, then re-insert inline data-URI favicons + <style>
-    html = re.sub(r'\s*<link\s+rel="(manifest|icon|apple-touch-icon)"[^>]*>\s*', "\n", html)
+    # Strip external manifest/icon/preload/stylesheet links, then re-insert inline data-URI favicons + <style>
+    html = re.sub(r'\s*<link\s+rel="(manifest|icon|apple-touch-icon|preload)"[^>]*>\s*', "\n", html)
     html = re.sub(r'\s*<link\s+rel="stylesheet"[^>]*>\s*', "\n", html)
 
     icon_tags = []

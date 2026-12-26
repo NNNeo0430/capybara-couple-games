@@ -1,9 +1,9 @@
 // Capybara Orange Rhythm Tap (🥁 橘子节拍大作战 • Đập Nhịp Quýt)
 // Same-screen 2P 4-lane rhythm battle (2 lanes Lulu P1 + 2 lanes Lumei P2), AI Rival, Online Race & Live WebAudio Pentatonic Synth!
-import { t, tShort } from "../i18n.js?v=17";
-import { sound } from "../audio.js?v=17";
-import { net } from "../network.js?v=17";
-import { getSkinSrc } from "../skins.js?v=17";
+import { t, tShort } from "../i18n.js?v=18";
+import { sound } from "../audio.js?v=18";
+import { net } from "../network.js?v=18";
+import { getSkinSrc } from "../skins.js?v=18";
 
 const RHY_WIN_PERFECT = 0.07;  // ±70ms -> +100
 const RHY_WIN_GREAT   = 0.135; // ±135ms -> +65
@@ -1135,9 +1135,9 @@ export function createRhythmEngine(ui) {
       </div>
 
       <div class="arc-footer">
-        <button id="rhy-btn-restart" class="arc-btn m-btn-teal">🔄 重打本曲</button>
-        <button id="rhy-btn-rules" class="arc-btn arc-btn-sm m-btn-gold">📖 规则</button>
-        <button id="rhy-btn-chat" class="arc-btn arc-btn-sm m-btn-pink">💬</button>
+        <button type="button" id="rhy-btn-restart" class="arc-btn m-btn-teal">🔄 重打本曲</button>
+        <button type="button" id="rhy-btn-rules" class="arc-btn arc-btn-sm m-btn-gold">📖 规则</button>
+        <button type="button" id="rhy-btn-chat" class="arc-btn arc-btn-sm m-btn-pink" aria-label="${t("双语快捷喊话", "Tin nhắn nhanh song ngữ")}">💬</button>
       </div>
     `;
 

@@ -81,10 +81,10 @@ export function applyDomTranslations(root = document) {
     document.documentElement.lang = mode === "vi" ? "vi" : "zh-CN";
     document.title =
       mode === "zh"
-        ? "水豚情侣游乐园 • 六合一"
+        ? "水豚情侣游乐园 • 八合一"
         : mode === "vi"
-          ? "Khu Vui Chơi Capybara • 6-trong-1"
-          : "水豚情侣游乐园 • Khu Vui Chơi Capybara 6-in-1";
+          ? "Khu Vui Chơi Capybara • 8-trong-1"
+          : "水豚情侣游乐园 • Khu Vui Chơi Capybara 8-in-1";
   }
 
   if (!root || !root.querySelectorAll) return;

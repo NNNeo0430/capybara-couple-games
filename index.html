@@ -24,18 +24,18 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="preload" as="style" href="./css/base.css?v=17" />
-  <link rel="preload" as="image" href="./assets/images/lulu_classic.webp?v=17" type="image/webp" />
-  <link rel="preload" as="image" href="./assets/images/lumei_classic.webp?v=17" type="image/webp" />
-  <link rel="stylesheet" href="./css/base.css?v=17" />
-  <link rel="stylesheet" href="./css/monopoly.css?v=17" />
-  <link rel="stylesheet" href="./css/uno.css?v=17" />
-  <link rel="stylesheet" href="./css/arcade.css?v=17" />
-  <link rel="stylesheet" href="./css/a11y.css?v=17" />
-  <link rel="stylesheet" href="./css/stats.css?v=17" />
-  <link rel="stylesheet" href="./css/new_games.css?v=17" />
-  <link rel="stylesheet" href="./css/pwa.css?v=17" />
-  <link rel="stylesheet" href="./css/polish.css?v=17" />
+  <link rel="preload" as="style" href="./css/base.css?v=18" />
+  <link rel="preload" as="image" href="./assets/images/lulu_classic.webp?v=18" type="image/webp" />
+  <link rel="preload" as="image" href="./assets/images/lumei_classic.webp?v=18" type="image/webp" />
+  <link rel="stylesheet" href="./css/base.css?v=18" />
+  <link rel="stylesheet" href="./css/monopoly.css?v=18" />
+  <link rel="stylesheet" href="./css/uno.css?v=18" />
+  <link rel="stylesheet" href="./css/arcade.css?v=18" />
+  <link rel="stylesheet" href="./css/a11y.css?v=18" />
+  <link rel="stylesheet" href="./css/stats.css?v=18" />
+  <link rel="stylesheet" href="./css/new_games.css?v=18" />
+  <link rel="stylesheet" href="./css/pwa.css?v=18" />
+  <link rel="stylesheet" href="./css/polish.css?v=18" />
 </head>
 <body>
   <div id="app" class="game-shell">
@@ -100,8 +100,11 @@
         id="btn-lobby-stats"
         type="button"
         class="lobby-stats-btn"
-        data-i18n-zh="🏆 战绩成就"
-        data-i18n-vi="🏆 Thành Tích"
+        data-stats-zh="🏆 战绩成就"
+        data-stats-vi="🏆 Thành Tích"
+        data-i18n-aria-zh="打开战绩统计与成就徽章页面"
+        data-i18n-aria-vi="Mở trang thành tích và huy hiệu"
+        aria-label="打开战绩统计与成就徽章页面 • Mở trang thành tích và huy hiệu"
         onclick="app.openStatsPage()"
       >
         <span class="lobby-stats-label">🏆 战绩成就 • Thành Tích</span>
@@ -260,42 +263,26 @@
         </div>
 
         <div id="reaction-lobby-config" class="lobby-sub-config" style="display:none;">
-          <div class="lobby-label" data-i18n-zh="2. 闪电反应赛制 (BO5/BO7):" data-i18n-vi="2. Thể thức Đấu Phản Xạ (BO5/BO7):">2. 闪电反应赛制 • Thể thức Đấu Phản Xạ:</div>
+          <div class="lobby-label" data-i18n-zh="2. 闪电反应赛制 (BO5/BO7):" data-i18n-vi="2. Thể thức Đấu Phản Xạ (BO5/BO7):" data-i18n-bi="2. 闪电反应赛制 • Thể thức Đấu Phản Xạ:">2. 闪电反应赛制 • Thể thức Đấu Phản Xạ:</div>
           <div class="map-select-row">
-            <button id="opt-rx-bo5" class="map-opt selected" onclick="app.selectReactionTarget(3)">
-              <span data-i18n-zh="⚡ 五局三胜 BO5" data-i18n-vi="⚡ Thắng 3/5 (BO5)">⚡ 五局三胜 BO5</span><br/><small data-i18n-zh="先赢 3 局称王" data-i18n-vi="Chạm 3 thắng">先赢 3 局称王</small>
-            </button>
-            <button id="opt-rx-bo7" class="map-opt" onclick="app.selectReactionTarget(4)">
-              <span data-i18n-zh="🔥 七局四胜 BO7" data-i18n-vi="🔥 Thắng 4/7 (BO7)">🔥 七局四胜 BO7</span><br/><small data-i18n-zh="先赢 4 局加冕" data-i18n-vi="Chạm 4 thắng">先赢 4 局加冕</small>
-            </button>
+            <button type="button" id="opt-rx-bo5" class="map-opt selected" aria-pressed="true" onclick="app.selectReactionTarget(3)" data-i18n-html="1" data-i18n-zh="⚡ 五局三胜 BO5<br/><small>先赢 3 局称王</small>" data-i18n-vi="⚡ Thắng 3/5 (BO5)<br/><small>Chạm 3 thắng</small>" data-i18n-bi="⚡ 五局三胜 BO5<br/><small>Chạm 3 • 3局胜</small>">⚡ 五局三胜 BO5<br/><small>Chạm 3 • 3局胜</small></button>
+            <button type="button" id="opt-rx-bo7" class="map-opt" aria-pressed="false" onclick="app.selectReactionTarget(4)" data-i18n-html="1" data-i18n-zh="🔥 七局四胜 BO7<br/><small>先赢 4 局加冕</small>" data-i18n-vi="🔥 Thắng 4/7 (BO7)<br/><small>Chạm 4 thắng</small>" data-i18n-bi="🔥 七局四胜 BO7<br/><small>Chạm 4 • 4局胜</small>">🔥 七局四胜 BO7<br/><small>Chạm 4 • 4局胜</small></button>
           </div>
           <div class="map-select-row">
-            <button id="opt-rx-pvp" class="map-opt selected" onclick="app.selectReactionAi(false)">
-              <span data-i18n-zh="👥 情侣同屏/联机" data-i18n-vi="👥 Đấu Đôi / Online">👥 情侣同屏/联机</span><br/><small data-i18n-zh="双区抢橘子 PK" data-i18n-vi="Thi phản xạ 2 vùng">双区抢橘子 PK</small>
-            </button>
-            <button id="opt-rx-ai" class="map-opt" onclick="app.selectReactionAi(true)">
-              <span data-i18n-zh="🤖 挑战水豚 AI" data-i18n-vi="🤖 Đấu với Capy AI">🤖 挑战水豚 AI</span><br/><small data-i18n-zh="单人练手速" data-i18n-vi="Luyện tốc độ tay">单人练手速</small>
-            </button>
+            <button type="button" id="opt-rx-pvp" class="map-opt selected" aria-pressed="true" onclick="app.selectReactionAi(false)" data-i18n-html="1" data-i18n-zh="👥 情侣同屏/联机<br/><small>双区抢橘子 PK</small>" data-i18n-vi="👥 Đấu Đôi / Online<br/><small>Thi phản xạ 2 vùng</small>" data-i18n-bi="👥 情侣对战<br/><small>Chung / Online</small>">👥 情侣对战<br/><small>Chung / Online</small></button>
+            <button type="button" id="opt-rx-ai" class="map-opt" aria-pressed="false" onclick="app.selectReactionAi(true)" data-i18n-html="1" data-i18n-zh="🤖 挑战水豚 AI<br/><small>单人练手速</small>" data-i18n-vi="🤖 Đấu Capy AI<br/><small>Luyện tốc độ tay</small>" data-i18n-bi="🤖 挑战水豚 AI<br/><small>Đấu Capy AI</small>">🤖 挑战水豚 AI<br/><small>Đấu Capy AI</small></button>
           </div>
         </div>
 
         <div id="rhythm-lobby-config" class="lobby-sub-config" style="display:none;">
-          <div class="lobby-label" data-i18n-zh="2. 选择节拍曲目:" data-i18n-vi="2. Chọn bản nhạc Đập Nhịp Quýt:">2. 选择节拍曲目 • Chọn bản nhạc:</div>
+          <div class="lobby-label" data-i18n-zh="2. 选择节拍曲目:" data-i18n-vi="2. Chọn bản nhạc Đập Nhịp Quýt:" data-i18n-bi="2. 选择节拍曲目 • Chọn bản nhạc:">2. 选择节拍曲目 • Chọn bản nhạc:</div>
           <div class="map-select-row">
-            <button id="opt-rhy-chill" class="map-opt selected" onclick="app.selectRhythmTrack('chill')">
-              <span data-i18n-zh="♨️ 温泉慢摇" data-i18n-vi="♨️ Onsen Chill">♨️ 温泉慢摇</span><br/><small data-i18n-zh="105 BPM · 约 35 秒" data-i18n-vi="105 BPM · ~35 giây">105 BPM · 约 35 秒</small>
-            </button>
-            <button id="opt-rhy-party" class="map-opt" onclick="app.selectRhythmTrack('party')">
-              <span data-i18n-zh="🏮 夜市狂欢" data-i18n-vi="🏮 Chợ Đêm Sôi Động">🏮 夜市狂欢</span><br/><small data-i18n-zh="132 BPM · 约 40 秒" data-i18n-vi="132 BPM · ~40 giây">132 BPM · 约 40 秒</small>
-            </button>
+            <button type="button" id="opt-rhy-chill" class="map-opt selected" aria-pressed="true" onclick="app.selectRhythmTrack('chill')" data-i18n-html="1" data-i18n-zh="♨️ 温泉慢摇<br/><small>105 BPM · 约 35 秒</small>" data-i18n-vi="♨️ Onsen Chill<br/><small>105 BPM · ~35 giây</small>" data-i18n-bi="♨️ 温泉慢摇<br/><small>105 BPM · 35s</small>">♨️ 温泉慢摇<br/><small>105 BPM · 35s</small></button>
+            <button type="button" id="opt-rhy-party" class="map-opt" aria-pressed="false" onclick="app.selectRhythmTrack('party')" data-i18n-html="1" data-i18n-zh="🏮 夜市狂欢<br/><small>132 BPM · 约 40 秒</small>" data-i18n-vi="🏮 Chợ Đêm Sôi Động<br/><small>132 BPM · ~40 giây</small>" data-i18n-bi="🏮 夜市狂欢<br/><small>132 BPM · 40s</small>">🏮 夜市狂欢<br/><small>132 BPM · 40s</small></button>
           </div>
           <div class="map-select-row">
-            <button id="opt-rhy-pvp" class="map-opt selected" onclick="app.selectRhythmAi(false)">
-              <span data-i18n-zh="👥 双人节拍对决" data-i18n-vi="👥 Đấu Nhịp 2 Người">👥 双人节拍对决</span><br/><small data-i18n-zh="同屏 4 轨 / 联机竞速" data-i18n-vi="4 làn / Đua Online">同屏 4 轨 / 联机竞速</small>
-            </button>
-            <button id="opt-rhy-ai" class="map-opt" onclick="app.selectRhythmAi(true)">
-              <span data-i18n-zh="🤖 伴奏战 AI" data-i18n-vi="🤖 Đấu cùng AI">🤖 伴奏战 AI</span><br/><small data-i18n-zh="噜噜双轨 vs AI" data-i18n-vi="Lulu 2 làn vs AI">噜噜双轨 vs AI</small>
-            </button>
+            <button type="button" id="opt-rhy-pvp" class="map-opt selected" aria-pressed="true" onclick="app.selectRhythmAi(false)" data-i18n-html="1" data-i18n-zh="👥 双人节拍对决<br/><small>同屏 4 轨 / 联机竞速</small>" data-i18n-vi="👥 Đấu Nhịp 2 Người<br/><small>4 làn / Đua Online</small>" data-i18n-bi="👥 双人节拍对决<br/><small>4 làn / Online</small>">👥 双人节拍对决<br/><small>4 làn / Online</small></button>
+            <button type="button" id="opt-rhy-ai" class="map-opt" aria-pressed="false" onclick="app.selectRhythmAi(true)" data-i18n-html="1" data-i18n-zh="🤖 伴奏战 AI<br/><small>噜噜双轨 vs AI</small>" data-i18n-vi="🤖 Đấu cùng AI<br/><small>Lulu 2 làn vs AI</small>" data-i18n-bi="🤖 伴奏战 AI<br/><small>Lulu vs AI</small>">🤖 伴奏战 AI<br/><small>Lulu vs AI</small></button>
           </div>
         </div>
 
@@ -886,6 +873,6 @@
     <div id="achievement-toast-layer" class="ach-toast-layer" aria-live="polite"></div>
   </div>
 
-  <script type="module" src="./js/main.js?v=17"></script>
+  <script type="module" src="./js/main.js?v=18"></script>
 </body>
 </html>

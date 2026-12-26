@@ -441,6 +441,21 @@
     padding: 1px 6px;
   }
 
+  .lobby-stats-btn {
+    padding: 5px 9px;
+    gap: 4px;
+    border-radius: 13px;
+  }
+
+  .lobby-stats-label {
+    font-size: 11px;
+  }
+
+  .lobby-stats-count {
+    font-size: 9.8px;
+    padding: 1.5px 6px;
+  }
+
   .lobby-card {
     grid-column: 2;
     grid-row: 1 / -1;
@@ -752,15 +767,15 @@
   }
 
   .game-shell.uno-active .toast-banner {
-    top: 4px;
-    bottom: auto;
-    max-width: 48vw;
-    padding: 3px 10px;
+    top: auto;
+    bottom: 10px;
+    max-width: 56vw;
+    padding: 3.5px 12px;
     font-size: 10.5px;
   }
 
-  /* ---- 6E. Arcade Stage Landscape: Full-Height Board Left + Compact Controls Right ---- */
-  .arcade-stage {
+  /* ---- 6E. Arcade Stage Landscape: Full-Height Board Left + Compact Controls Right (Board Games Only) ---- */
+  .game-shell:not(.reaction-active):not(.rhythm-active) .arcade-stage {
     max-width: none;
     min-height: 0;
     padding: 2px 12px 10px;
@@ -770,6 +785,69 @@
     column-gap: 12px;
     row-gap: 5px;
     align-items: stretch;
+  }
+
+  .game-shell.reaction-active .arcade-stage,
+  .game-shell.rhythm-active .arcade-stage {
+    max-width: none;
+    min-height: 0;
+    padding: 2px 12px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .game-shell.reaction-active .arcade-stage > .arc-footer,
+  .game-shell.rhythm-active .arcade-stage > .arc-footer {
+    grid-column: auto;
+    grid-row: auto;
+    flex-wrap: nowrap;
+  }
+
+  .game-shell.reaction-active .rx-arena {
+    flex-direction: row;
+    gap: 8px;
+  }
+
+  .game-shell.reaction-active .rx-zone-p1 {
+    transform: none;
+  }
+
+  .game-shell.reaction-active .rx-zone {
+    padding: 10px 14px;
+  }
+
+  .game-shell.reaction-active .rx-orb {
+    width: 96px;
+    height: 96px;
+  }
+
+  .game-shell.reaction-active .rx-orb-icon {
+    font-size: 32px;
+  }
+
+  .game-shell.reaction-active .rx-orb-label {
+    font-size: 10px;
+  }
+
+  .game-shell.rhythm-active .rhy-pads-row {
+    padding: 4px 6px 5px;
+    gap: 5px;
+  }
+
+  .game-shell.rhythm-active .rhy-pad {
+    min-height: 44px;
+    flex-direction: row;
+    gap: 5px;
+    border-radius: 11px;
+  }
+
+  .game-shell.rhythm-active .rhy-pad-ico {
+    font-size: 18px;
+  }
+
+  .game-shell.rhythm-active .rhy-pad-role {
+    display: none;
   }
 
   .arcade-stage > .arc-board-wrap,

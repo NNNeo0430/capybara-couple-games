@@ -1,5 +1,5 @@
 // Capybara Couple Arcade PWA Service Worker — Offline-First Complete Media + Controlled Update Prompt
-const CACHE_VERSION = "v17-2";
+const CACHE_VERSION = "v18-0";
 const CORE_CACHE = `capy-core-${CACHE_VERSION}`;
 const MEDIA_CACHE = `capy-media-${CACHE_VERSION}`;
 const VALID_CACHES = new Set([CORE_CACHE, MEDIA_CACHE]);
@@ -16,32 +16,36 @@ const CORE_ASSETS = [
   "./assets/icons/icon-512.png",
   "./assets/icons/icon-maskable-192.png",
   "./assets/icons/icon-maskable-512.png",
-  "./css/base.css?v=17",
-  "./css/monopoly.css?v=17",
-  "./css/uno.css?v=17",
-  "./css/arcade.css?v=17",
-  "./css/a11y.css?v=17",
-  "./css/stats.css?v=17",
-  "./css/new_games.css?v=17",
-  "./css/pwa.css?v=17",
-  "./js/i18n.js?v=17",
-  "./js/audio.js?v=17",
-  "./js/skins.js?v=17",
-  "./js/network.js?v=17",
-  "./js/core/rules.js?v=17",
-  "./js/stats.js?v=17",
-  "./js/stats_ui.js?v=17",
-  "./js/pwa.js?v=17",
-  "./js/data/maps.js?v=17",
-  "./js/data/events.js?v=17",
-  "./js/monopoly/renderer.js?v=17",
-  "./js/monopoly/engine.js?v=17",
-  "./js/uno/uno.js?v=17",
-  "./js/games/ludo.js?v=17",
-  "./js/games/memory.js?v=17",
-  "./js/games/gomoku.js?v=17",
-  "./js/games/suika.js?v=17",
-  "./js/main.js?v=17",
+  "./css/base.css?v=18",
+  "./css/monopoly.css?v=18",
+  "./css/uno.css?v=18",
+  "./css/arcade.css?v=18",
+  "./css/a11y.css?v=18",
+  "./css/stats.css?v=18",
+  "./css/new_games.css?v=18",
+  "./css/pwa.css?v=18",
+  "./css/polish.css?v=18",
+  "./js/i18n.js?v=18",
+  "./js/audio.js?v=18",
+  "./js/skins.js?v=18",
+  "./js/network.js?v=18",
+  "./js/core/rules.js?v=18",
+  "./js/stats.js?v=18",
+  "./js/stats_ui.js?v=18",
+  "./js/pwa.js?v=18",
+  "./js/fx.js?v=18",
+  "./js/data/maps.js?v=18",
+  "./js/data/events.js?v=18",
+  "./js/monopoly/renderer.js?v=18",
+  "./js/monopoly/engine.js?v=18",
+  "./js/uno/uno.js?v=18",
+  "./js/games/ludo.js?v=18",
+  "./js/games/memory.js?v=18",
+  "./js/games/gomoku.js?v=18",
+  "./js/games/suika.js?v=18",
+  "./js/games/reaction.js?v=18",
+  "./js/games/rhythm.js?v=18",
+  "./js/main.js?v=18",
 ];
 
 // Full game media (WebP sprites/maps/tiles/bgs + MP3 BGM/SFX) warmed during idle for 100% offline play
@@ -175,7 +179,7 @@ async function matchOfflineFallback(req, url) {
   const exact = await caches.match(req);
   if (exact) return exact;
 
-  // Query-version resilient lookup (e.g. ?v=17 vs ?v=18, ?rt=1, ?game=uno)
+  // Query-version resilient lookup (e.g. ?v=18 vs ?v=18, ?rt=1, ?game=uno)
   const noSearch = await caches.match(req, { ignoreSearch: true });
   if (noSearch) return noSearch;
 
