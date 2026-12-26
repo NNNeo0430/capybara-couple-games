@@ -1,13 +1,14 @@
 {
   "id": "./",
-  "name": "水豚情侣游乐园 • Capybara 6-in-1 Arcade",
+  "lang": "zh-CN",
+  "name": "水豚情侣游乐园 • Capybara 8-in-1 Arcade",
   "short_name": "水豚游乐园",
-  "description": "中越双语六合一情侣联机游乐园：大富翁、UNO、飞行棋、中越美食翻翻乐、五子棋、合成大水豚",
+  "description": "中越双语八合一情侣联机游乐园（支持离线畅玩）：大富翁、UNO、飞行棋、中越美食翻翻乐、五子棋、合成大水豚等 8 款情侣派对游戏 • 8 Trò Chơi Đôi Trung - Việt.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#2b1a10",
   "theme_color": "#ff8f00",
   "categories": ["games", "entertainment"],
@@ -25,10 +26,57 @@
       "purpose": "any"
     },
     {
+      "src": "./assets/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "./assets/icons/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "水豚大富翁 • Cờ Tỷ Phú",
+      "short_name": "大富翁",
+      "description": "直达中越双地图情侣大富翁 • Mở ngay Cờ Tỷ Phú Capybara",
+      "url": "./index.html?game=monopoly",
+      "icons": [
+        {
+          "src": "./assets/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "水豚 UNO • Bài UNO",
+      "short_name": "UNO",
+      "description": "直达 2–4 人水豚高颜值 UNO 牌桌 • Mở ngay bàn bài UNO",
+      "url": "./index.html?game=uno",
+      "icons": [
+        {
+          "src": "./assets/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "合成大水豚 • Ghép Capybara",
+      "short_name": "大水豚",
+      "description": "直达合成大水豚竞速/无限模式 • Mở ngay Ghép Capybara",
+      "url": "./index.html?game=suika",
+      "icons": [
+        {
+          "src": "./assets/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }

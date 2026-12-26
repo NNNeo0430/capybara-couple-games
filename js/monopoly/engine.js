@@ -21,7 +21,7 @@ import {
 import { t, tShort, getLangMode, prefersReducedMotion } from "../i18n.js?v=17";
 import { sound } from "../audio.js?v=17";
 import { net } from "../network.js?v=17";
-import { activeSkins, setSkin } from "../skins.js?v=17";
+import { activeSkins, setSkin, ensureMapAssetsLoaded } from "../skins.js?v=17";
 import { BoardRenderer } from "./renderer.js?v=17";
 
 const DICE_ROTATIONS = {
@@ -1931,6 +1931,7 @@ export function createMonopolyEngine(ui) {
     enter({ mapKey, winMode, firstPlayer = 0 }) {
       state.active = true;
       resetGameData({ mapKey, winMode, firstPlayer });
+      ensureMapAssetsLoaded(state.mapKey);
       if (renderer) { renderer.resize(); renderer.start(); }
       sound.playBgm(state.mapKey);
       const starter = state.players[state.turn];
@@ -1963,6 +1964,7 @@ export function createMonopolyEngine(ui) {
             onClick: () => {
               ui.closeModal();
               const pick = ui.pickFirstTurn ? ui.pickFirstTurn() : { mode: "lulu", winner: 0, duel: null };
+              ensureMapAssetsLoaded(nextKey);
               resetGameData({ mapKey: nextKey, firstPlayer: pick.winner });
               sound.playBgm(nextKey);
               const msg = t(`已切换至：${nextMap.nameZh}`, `Đã chuyển sang: ${nextMap.nameVi}`);

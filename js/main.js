@@ -15,6 +15,7 @@ import { createSafeStorage } from "./core/rules.js?v=17";
 import { sound } from "./audio.js?v=17";
 import { net } from "./network.js?v=17";
 import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, activeSkins, getSkinSrc } from "./skins.js?v=17";
+import { initPwa, promptPwaInstall, previewUpdateBanner, warmOfflineCache, refreshPwaBannerLang } from "./pwa.js?v=17";
 import { createMonopolyEngine } from "./monopoly/engine.js?v=17";
 import { createUnoEngine } from "./uno/uno.js?v=17";
 import { createLudoEngine } from "./games/ludo.js?v=17";
@@ -1248,6 +1249,7 @@ function syncLangUI() {
   updateRoomBadgeUI(net.status, net.statusDetail);
   refreshActiveGameUI();
   refreshStatsUI();
+  refreshPwaBannerLang();
 }
 
 // ============== Expose clean window bindings for HTML buttons ==============
@@ -1280,6 +1282,8 @@ window.app = {
   getStatsSummary,
   showAchievementToasts,
   promptPwaInstall,
+  previewUpdateBanner,
+  warmOfflineCache,
   sendEmote,
   setLangMode: (idxOrMode) => {
     setLangMode(idxOrMode);
@@ -1310,83 +1314,8 @@ window.app = {
   unoPrivacy: () => uno.togglePrivacy(),
 };
 
-// ============== PWA Service Worker & Add-to-Home-Screen Support ==============
-let deferredPwaPrompt = null;
-
-function isStandalonePwa() {
-  return (
-    window.matchMedia?.("(display-mode: standalone)").matches ||
-    window.navigator.standalone === true
-  );
-}
-
-function updatePwaInstallBtn() {
-  const btn = document.getElementById("btn-pwa-install");
-  if (!btn) return;
-  const isHttp = location.protocol === "https:" || location.hostname === "localhost";
-  if (!isHttp || isStandalonePwa()) {
-    btn.classList.add("hidden");
-    return;
-  }
-  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  if (deferredPwaPrompt || isIos) {
-    btn.classList.remove("hidden");
-  }
-}
-
-function promptPwaInstall() {
-  if (deferredPwaPrompt) {
-    deferredPwaPrompt.prompt();
-    deferredPwaPrompt.userChoice
-      .then((res) => {
-        if (res && res.outcome === "accepted") {
-          showToast(t("🎉 已开始安装「水豚游乐园」到桌面！", "🎉 Đang thêm vào màn hình chính!"));
-          const btn = document.getElementById("btn-pwa-install");
-          if (btn) btn.classList.add("hidden");
-        }
-      })
-      .finally(() => {
-        deferredPwaPrompt = null;
-      });
-    return;
-  }
-
-  openModal({
-    ribbon: t("📲 添加到手机桌面", "📲 Thêm vào màn hình chính"),
-    icon: "📱",
-    title: t("变成独立情侣小游戏 App！", "Cài như ứng dụng toàn màn hình!"),
-    desc: t(
-      "🍎 苹果 iPhone（Safari 打开）：\n1. 点屏幕正下方【分享 ⬆️】按钮\n2. 往下滑点【添加到主屏幕 ➕】→【添加】\n\n🤖 安卓手机（Chrome / Edge）：\n点右上角【⋮】菜单 →【安装应用 / 添加到主屏幕】即可生成撸噜&噜妹专属桌面图标！",
-      "🍎 iPhone (Safari): Chạm nút Chia sẻ ⬆️ ở dưới → Thêm vào MH chính\n🤖 Android (Chrome): Chạm ⋮ góc trên → Cài đặt ứng dụng / Thêm vào MH chính"
-    ),
-    buttons: [{ text: t("知道啦", "Đã hiểu"), cls: "m-btn-green", onClick: closeModal }],
-  });
-}
-
-window.addEventListener("beforeinstallprompt", (ev) => {
-  ev.preventDefault();
-  deferredPwaPrompt = ev;
-  updatePwaInstallBtn();
-});
-
-window.addEventListener("appinstalled", () => {
-  deferredPwaPrompt = null;
-  const btn = document.getElementById("btn-pwa-install");
-  if (btn) btn.classList.add("hidden");
-});
-
-if (
-  "serviceWorker" in navigator &&
-  (location.protocol === "https:" || location.hostname === "localhost") &&
-  !window.__INLINE_ASSETS__
-) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").then((reg) => {
-      if (reg && reg.update) reg.update().catch(() => {});
-    }).catch(() => {});
-    updatePwaInstallBtn();
-  });
-}
+// ============== PWA Service Worker, Update Prompt & Install Support ==============
+initPwa({ openModal, closeModal, showToast });
 
 // ============== Bootstrap ==============
 selectLobbyGame(appState.selectedGame);

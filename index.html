@@ -8,11 +8,25 @@
   <meta name="apple-mobile-web-app-title" content="水豚游乐园" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#ff8f00" />
+  <meta name="description" content="中越双语八合一情侣联机游乐园（支持离线畅玩）：大富翁、UNO、飞行棋、中越美食翻翻乐、五子棋、合成大水豚、闪电反应对决、橘子节拍战 • 8 Trò Chơi Đôi Trung - Việt." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="水豚情侣游乐园 • Capybara 8-in-1 Couple Arcade" />
+  <meta property="og:description" content="中越双语八合一情侣联机游乐园，支持 PWA 安装与离线畅玩！8 Trò Chơi Đôi Trung - Việt, chơi offline & online." />
+  <meta property="og:image" content="./assets/icons/og-share.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="水豚情侣游乐园 • Capybara 8-in-1 Couple Arcade" />
+  <meta name="twitter:description" content="中越双语八合一情侣联机游乐园，支持 PWA 离线畅玩 • 8 Trò Chơi Đôi Trung - Việt." />
+  <meta name="twitter:image" content="./assets/icons/og-share.png" />
   <title>水豚情侣游乐园 • Khu Vui Chơi Capybara 8-in-1</title>
   <link rel="icon" type="image/x-icon" href="./favicon.ico" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.json" />
+  <link rel="preload" as="style" href="./css/base.css?v=17" />
+  <link rel="preload" as="image" href="./assets/images/lulu_classic.webp?v=17" type="image/webp" />
+  <link rel="preload" as="image" href="./assets/images/lumei_classic.webp?v=17" type="image/webp" />
   <link rel="stylesheet" href="./css/base.css?v=17" />
   <link rel="stylesheet" href="./css/monopoly.css?v=17" />
   <link rel="stylesheet" href="./css/uno.css?v=17" />
@@ -20,6 +34,7 @@
   <link rel="stylesheet" href="./css/a11y.css?v=17" />
   <link rel="stylesheet" href="./css/stats.css?v=17" />
   <link rel="stylesheet" href="./css/new_games.css?v=17" />
+  <link rel="stylesheet" href="./css/pwa.css?v=17" />
 </head>
 <body>
   <div id="app" class="game-shell">
@@ -61,7 +76,7 @@
           data-i18n-aria-vi="Chạm để đổi trang phục Lulu"
           aria-label="点击更换噜噜水豚皮肤 • Chạm để đổi trang phục Lulu"
         >
-          <img id="lobby-img-lulu" alt="噜噜" data-i18n-alt-zh="噜噜水豚" data-i18n-alt-vi="Capybara Lulu" />
+          <img id="lobby-img-lulu" alt="噜噜" data-i18n-alt-zh="噜噜水豚" data-i18n-alt-vi="Capybara Lulu" decoding="async" fetchpriority="high" />
           <span data-i18n-zh="🇨🇳 噜噜" data-i18n-vi="🇨🇳 Lulu" data-i18n-bi="🇨🇳 噜噜 Lulu">🇨🇳 噜噜 Lulu</span>
           <div id="lobby-skin-lulu" class="hero-skin-tag">👗 经典手办</div>
         </div>
@@ -74,7 +89,7 @@
           data-i18n-aria-vi="Chạm để đổi trang phục Lumei"
           aria-label="点击更换噜妹水豚皮肤 • Chạm để đổi trang phục Lumei"
         >
-          <img id="lobby-img-lumei" alt="噜妹" data-i18n-alt-zh="噜妹水豚" data-i18n-alt-vi="Capybara Lumei" />
+          <img id="lobby-img-lumei" alt="噜妹" data-i18n-alt-zh="噜妹水豚" data-i18n-alt-vi="Capybara Lumei" decoding="async" fetchpriority="high" />
           <span data-i18n-zh="🇻🇳 噜妹" data-i18n-vi="🇻🇳 Lumei" data-i18n-bi="🇻🇳 噜妹 Lumei">🇻🇳 噜妹 Lumei</span>
           <div id="lobby-skin-lumei" class="hero-skin-tag">👗 经典手办</div>
         </div>
@@ -483,7 +498,7 @@
             data-i18n-aria-vi="Đổi trang phục Capybara Lulu"
             aria-label="更换噜噜水豚皮肤 • Đổi trang phục Capybara Lulu"
           >
-            <img id="avatar-p1" alt="Lulu" data-i18n-alt-zh="噜噜头像" data-i18n-alt-vi="Ảnh đại diện Lulu" />
+            <img id="avatar-p1" alt="Lulu" data-i18n-alt-zh="噜噜头像" data-i18n-alt-vi="Ảnh đại diện Lulu" loading="lazy" decoding="async" />
           </div>
           <div class="player-info">
             <div class="player-name-row">
@@ -514,7 +529,7 @@
             data-i18n-aria-vi="Đổi trang phục Capybara Lumei"
             aria-label="更换噜妹水豚皮肤 • Đổi trang phục Capybara Lumei"
           >
-            <img id="avatar-p2" alt="Lumei" data-i18n-alt-zh="噜妹头像" data-i18n-alt-vi="Ảnh đại diện Lumei" />
+            <img id="avatar-p2" alt="Lumei" data-i18n-alt-zh="噜妹头像" data-i18n-alt-vi="Ảnh đại diện Lumei" loading="lazy" decoding="async" />
           </div>
           <div class="player-info">
             <div class="player-name-row">
@@ -844,9 +859,9 @@
     <div id="cuddle-overlay" class="cuddle-overlay hidden">
       <div class="cuddle-header">
         <div class="cuddle-heroes">
-          <img id="cuddle-img-lulu" alt="Lulu" data-i18n-alt-zh="噜噜" data-i18n-alt-vi="Lulu" />
+          <img id="cuddle-img-lulu" alt="Lulu" data-i18n-alt-zh="噜噜" data-i18n-alt-vi="Lulu" loading="lazy" decoding="async" />
           <span style="font-size:28px;" aria-hidden="true">💖</span>
-          <img id="cuddle-img-lumei" alt="Lumei" data-i18n-alt-zh="噜妹" data-i18n-alt-vi="Lumei" />
+          <img id="cuddle-img-lumei" alt="Lumei" data-i18n-alt-zh="噜妹" data-i18n-alt-vi="Lumei" loading="lazy" decoding="async" />
         </div>
         <div
           class="cuddle-title-txt"

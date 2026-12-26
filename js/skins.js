@@ -105,6 +105,17 @@ export function ensureMapAssetsLoaded(mapKey) {
   }
 }
 
+export function preloadMapIfIdle(mapKey) {
+  const k = mapKey === "vn" ? "vn" : "cn";
+  if (mapImages[k] && tileAtlasImages[k]) return;
+  const run = () => ensureMapAssetsLoaded(k);
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(run, { timeout: 3000 });
+  } else {
+    setTimeout(run, 600);
+  }
+}
+
 export function getArcadeImg(key) {
   if (!arcadeImages[key] && ARCADE_IMAGE_FILES[key]) {
     arcadeImages[key] = loadImageWithRetry(ARCADE_IMAGE_FILES[key], 3);
@@ -147,33 +158,16 @@ export function initAllVisualAssets(onSkinUpdated) {
     if (SKIN_CATALOG[1].some((s) => s.id === saved.p1)) activeSkins[1] = saved.p1;
   }
 
-  // Priority 1 (immediate): Only active hero sprites + CN map & atlas (4 requests total!)
-  // Prevents iOS Safari / 5G connection starvation from queuing 40+ images + 24 audio streams at once.
+  // Priority 1 (first screen): ONLY active hero sprites (2 small WebPs, ~26 KB total!).
+  // Monopoly maps/atlases load lazily when Monopoly is entered (ensureMapAssetsLoaded),
+  // and extra skins load lazily when the skin picker opens — saving ~1.66 MB on Lobby boot!
   [0, 1].forEach((pid) => {
     const meta = getSkinMeta(pid, activeSkins[pid]);
     skinImages[pid][meta.id] = loadImageWithRetry(meta.file, 4);
   });
-  ensureMapAssetsLoaded("cn");
 
   refreshSkinDOM();
   if (onSkinUpdated) onSkinUpdated();
-
-  // Priority 2 (deferred): Remaining skins + VN map after core assets settle
-  const loadSecondary = () => {
-    [0, 1].forEach((pid) => {
-      SKIN_CATALOG[pid].forEach((item) => {
-        if (!skinImages[pid][item.id]) {
-          skinImages[pid][item.id] = loadImageWithRetry(item.file, 3);
-        }
-      });
-    });
-    ensureMapAssetsLoaded("vn");
-  };
-  if (document.readyState === "complete") {
-    setTimeout(loadSecondary, 900);
-  } else {
-    window.addEventListener("load", () => setTimeout(loadSecondary, 900), { once: true });
-  }
 }
 
 export function refreshSkinDOM() {
@@ -257,7 +251,7 @@ export function buildSkinModalContent({ focusPlayerId, mode, myRole, onPickSkin,
       card.setAttribute("aria-label", `${roleLabel(pid)} - ${itemName} (${itemSub})`);
       if (isPartnerLocked) card.disabled = true;
       card.innerHTML = `
-        <img src="${resolveImageAsset(item.file)}" alt="${itemName}" />
+        <img src="${resolveImageAsset(item.file)}" alt="${itemName}" loading="lazy" decoding="async" />
         <div class="skin-item-name">${itemName}</div>
         <div class="skin-item-sub">${itemSub}</div>
       `;
