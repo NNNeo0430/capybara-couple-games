@@ -1,6 +1,7 @@
 // Capybara Gomoku (水豚五子棋 • Cờ Caro Capybara v11)
 // Zen Luxury Kaya Wood Goban, Elastic Stone Drop-In Bounce, Wood Ripple Rings, Drifting Sakura Petals & Flowing Victory Beam
 import { t, tShort } from "../i18n.js?v=17";
+import { checkGomokuFive } from "../core/rules.js?v=17";
 import { sound } from "../audio.js?v=17";
 import { net } from "../network.js?v=17";
 import { getSkinSprite, getSkinSrc, getArcadeImg } from "../skins.js?v=17";
@@ -38,10 +39,28 @@ export function createGomokuEngine(ui) {
     stepPx: 22,
     rafId: null,
     aiTimer: null,
+    timers: [],
+    orientTimer: null,
   };
 
-  function clearTimers() {
+  function later(fn, ms) {
+    const id = setTimeout(() => {
+      state.timers = state.timers.filter((x) => x !== id);
+      if (state.active) fn();
+    }, ms);
+    state.timers.push(id);
+    return id;
+  }
+
+  function clearPendingTimers() {
     if (state.aiTimer) { clearTimeout(state.aiTimer); state.aiTimer = null; }
+    if (state.orientTimer) { clearTimeout(state.orientTimer); state.orientTimer = null; }
+    state.timers.forEach((id) => clearTimeout(id));
+    state.timers = [];
+  }
+
+  function clearTimers() {
+    clearPendingTimers();
     if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = null; }
   }
 
@@ -58,6 +77,7 @@ export function createGomokuEngine(ui) {
   }
 
   function resetBoard(keepScores = true) {
+    clearPendingTimers();
     state.board = Array.from({ length: GMK_N }, () => Array(GMK_N).fill(-1));
     state.history = [];
     state.turn = state.firstPlayer;
@@ -100,24 +120,7 @@ export function createGomokuEngine(ui) {
   }
 
   function checkFive(r, c, pid) {
-    const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
-    for (const [dr, dc] of dirs) {
-      const cells = [[r, c]];
-      for (const sign of [-1, 1]) {
-        let nr = r + dr * sign;
-        let nc = c + dc * sign;
-        while (nr >= 0 && nr < GMK_N && nc >= 0 && nc < GMK_N && state.board[nr][nc] === pid) {
-          cells.push([nr, nc]);
-          nr += dr * sign;
-          nc += dc * sign;
-        }
-      }
-      if (cells.length >= 5) {
-        cells.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
-        return cells;
-      }
-    }
-    return null;
+    return checkGomokuFive(state.board, r, c, pid);
   }
 
   function spawnVictoryConfetti(cells) {
@@ -169,7 +172,7 @@ export function createGomokuEngine(ui) {
       sound.playWin();
       updateUI();
       if (!fromRemote) net.send({ gameType: "gomoku", eventType: "GMK_MOVE", r, c, player: pid });
-      setTimeout(() => { if (state.active) showWinModal(pid); }, 900);
+      later(() => { if (state.winnerId === pid) showWinModal(pid); }, 900);
       return;
     }
 
@@ -324,7 +327,14 @@ export function createGomokuEngine(ui) {
     });
   }
 
+  function detachCanvasListeners() {
+    if (state.canvas) {
+      state.canvas.removeEventListener("pointerdown", onCanvasTap);
+    }
+  }
+
   function mountDOM() {
+    detachCanvasListeners();
     const stage = document.getElementById("arcade-stage");
     if (!stage) return;
     stage.innerHTML = `
@@ -753,6 +763,9 @@ export function createGomokuEngine(ui) {
 
   function exit() {
     clearTimers();
+    detachCanvasListeners();
+    state.canvas = null;
+    state.ctx = null;
     state.active = false;
   }
 
@@ -789,10 +802,23 @@ export function createGomokuEngine(ui) {
     }
   }
 
-  window.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
-  window.addEventListener("orientationchange", () => { if (state.active) setTimeout(resizeCanvas, 180); });
+  function handleWindowResize() {
+    if (state.active) resizeCanvas();
+  }
+
+  function handleOrientationChange() {
+    if (!state.active) return;
+    if (state.orientTimer) clearTimeout(state.orientTimer);
+    state.orientTimer = setTimeout(() => {
+      state.orientTimer = null;
+      if (state.active) resizeCanvas();
+    }, 180);
+  }
+
+  window.addEventListener("resize", handleWindowResize);
+  window.addEventListener("orientationchange", handleOrientationChange);
   if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
+    window.visualViewport.addEventListener("resize", handleWindowResize);
   }
 
   return {

@@ -1,5 +1,6 @@
 // Main Application Controller: Clean Dual-Game Lobby, Modal System, Audio Controls, Bilingual Chat, Online Coordinator
 import { t, tShort, cycleLangMode, QUICK_CHATS, QUICK_EMOTES } from "./i18n.js?v=17";
+import { createSafeStorage } from "./core/rules.js?v=17";
 import { sound } from "./audio.js?v=17";
 import { net } from "./network.js?v=17";
 import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, activeSkins, getSkinSrc } from "./skins.js?v=17";
@@ -13,12 +14,10 @@ import { createSuikaEngine } from "./games/suika.js?v=17";
 const ALL_LOBBY_GAMES = ["monopoly", "uno", "ludo", "memory", "gomoku", "suika"];
 const FIRST_TURN_MODES = ["dice", "random", "lulu", "lumei"];
 const FIRST_TURN_STORAGE_KEY = "capy_first_turn_mode_v1";
+const appStorage = createSafeStorage();
 
-let savedFirstTurn = "dice";
-try {
-  const s = localStorage.getItem(FIRST_TURN_STORAGE_KEY);
-  if (FIRST_TURN_MODES.includes(s)) savedFirstTurn = s;
-} catch (e) {}
+const storedFirstTurn = appStorage.readString(FIRST_TURN_STORAGE_KEY, "dice");
+let savedFirstTurn = FIRST_TURN_MODES.includes(storedFirstTurn) ? storedFirstTurn : "dice";
 
 const appState = {
   selectedGame: "monopoly", // monopoly | uno | ludo | memory | gomoku | suika
@@ -37,6 +36,37 @@ const appState = {
 let pendingOnlineDuel = null;
 let lastPlayedDuelId = "";
 let duelTimers = [];
+let connectedTimers = new Set();
+let toastTimer = null;
+const floatingBubbles = new Map();
+
+function clearConnectedTimers() {
+  connectedTimers.forEach((id) => clearTimeout(id));
+  connectedTimers.clear();
+}
+
+function addConnectedTimer(fn, ms) {
+  const id = setTimeout(() => {
+    connectedTimers.delete(id);
+    fn();
+  }, ms);
+  connectedTimers.add(id);
+  return id;
+}
+
+function clearTransientUI({ hideToast = false } = {}) {
+  if (hideToast && toastTimer) {
+    clearTimeout(toastTimer);
+    toastTimer = null;
+    const toastEl = document.getElementById("toast-banner");
+    if (toastEl) toastEl.classList.add("hidden");
+  }
+  floatingBubbles.forEach((tid, el) => {
+    clearTimeout(tid);
+    el.remove();
+  });
+  floatingBubbles.clear();
+}
 
 function clearDuelTimers() {
   duelTimers.forEach((id) => clearTimeout(id));
@@ -244,16 +274,25 @@ function showToast(msg) {
   el.classList.remove("hidden");
   const ticker = document.getElementById("log-ticker");
   if (ticker) ticker.textContent = msg;
-  clearTimeout(el._timer);
-  el._timer = setTimeout(() => el.classList.add("hidden"), 3400);
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastTimer = null;
+    el.classList.add("hidden");
+  }, 3400);
 }
 
 function showFloatingBubble(text, isEmoji = false) {
+  const host = document.getElementById("app");
+  if (!host) return;
   const div = document.createElement("div");
   div.className = isEmoji ? "emote-float" : "chat-bubble-float";
   div.textContent = text;
-  document.getElementById("app").appendChild(div);
-  setTimeout(() => div.remove(), isEmoji ? 1350 : 2500);
+  host.appendChild(div);
+  const tid = setTimeout(() => {
+    floatingBubbles.delete(div);
+    div.remove();
+  }, isEmoji ? 1350 : 2500);
+  floatingBubbles.set(div, tid);
 }
 
 function openModal({ ribbon, icon, title, desc, price, buttons = [], customHtmlReady = false }) {
@@ -344,6 +383,9 @@ function setGameShellMode(mode) {
 
   if (mode === "lobby") {
     appState.activeGame = null;
+    clearConnectedTimers();
+    clearDuelTimers();
+    clearTransientUI({ hideToast: true });
     exitAllGames(null);
     lobbyEl.classList.remove("hidden");
     unoEl.classList.add("hidden");
@@ -413,7 +455,7 @@ function selectLobbyGame(type) {
 
 function selectFirstTurnMode(mode) {
   appState.firstTurnMode = FIRST_TURN_MODES.includes(mode) ? mode : "dice";
-  try { localStorage.setItem(FIRST_TURN_STORAGE_KEY, appState.firstTurnMode); } catch (e) {}
+  appStorage.writeString(FIRST_TURN_STORAGE_KEY, appState.firstTurnMode);
   FIRST_TURN_MODES.forEach((m) => {
     const el = document.getElementById(`opt-first-${m}`);
     if (el) el.classList.toggle("selected", m === appState.firstTurnMode);
@@ -585,6 +627,8 @@ function enterSelectedGame({ asGuest = false, showFirstTurnModal = true } = {}) 
 
 function startLocalGame() {
   sound.unlock();
+  clearConnectedTimers();
+  clearTransientUI({ hideToast: true });
   net.setLocalMode();
   pendingOnlineDuel = null;
   const pick = enterSelectedGame({ asGuest: false, showFirstTurnModal: true });
@@ -597,6 +641,8 @@ function startLocalGame() {
 
 function createOnlineRoom() {
   sound.unlock();
+  clearConnectedTimers();
+  clearTransientUI({ hideToast: true });
   const code = net.createRoom();
   enterSelectedGame({ asGuest: false, showFirstTurnModal: false });
   updateRoomBadgeUI(net.status, net.statusDetail);
@@ -612,6 +658,8 @@ function joinOnlineRoom(overrideCode = null) {
     if (box) box.textContent = t("请先输入 4 位房间号！", "Hãy nhập mã phòng 4 số!");
     return;
   }
+  clearConnectedTimers();
+  clearTransientUI({ hideToast: true });
   const ok = net.joinRoom(code);
   if (!ok) return;
   enterSelectedGame({ asGuest: true });
@@ -818,19 +866,31 @@ net.on("status", (status, detail) => {
 });
 
 net.on("connected", (role) => {
+  clearConnectedTimers();
+  const sessionRoom = net.roomCode;
   showToast(t("🟢 对方已连线成功！开始对战吧～", "🟢 Đã kết nối thành công!"));
   if (document.getElementById("invite-live-status")) {
-    setTimeout(() => {
-      if (document.getElementById("invite-live-status")) closeModal();
+    addConnectedTimer(() => {
+      if (net.mode === "online" && net.roomCode === sessionRoom && document.getElementById("invite-live-status")) {
+        closeModal();
+      }
     }, pendingOnlineDuel ? 220 : 650);
   }
   if (role === 0) {
-    const activeEng = appState.activeGame ? gameEngines[appState.activeGame] : null;
-    if (activeEng && activeEng.syncFull) setTimeout(() => activeEng.syncFull(), 180);
-    if (pendingOnlineDuel && appState.activeGame && appState.activeGame !== "suika") {
+    const activeGameKey = appState.activeGame;
+    const activeEng = activeGameKey ? gameEngines[activeGameKey] : null;
+    if (activeEng && activeEng.syncFull) {
+      addConnectedTimer(() => {
+        if (net.mode === "online" && net.roomCode === sessionRoom && appState.activeGame === activeGameKey && activeEng.state.active) {
+          activeEng.syncFull();
+        }
+      }, 180);
+    }
+    if (pendingOnlineDuel && activeGameKey && activeGameKey !== "suika") {
       const duelToRun = pendingOnlineDuel;
       pendingOnlineDuel = null;
-      setTimeout(() => {
+      addConnectedTimer(() => {
+        if (net.mode !== "online" || net.roomCode !== sessionRoom || appState.activeGame !== activeGameKey) return;
         net.send({ gameType: "common", eventType: "FIRST_TURN_DUEL", duel: duelToRun });
         openFirstTurnDuelModal(duelToRun, { allowReroll: false, autoCloseMs: 2400 });
       }, 360);
@@ -841,6 +901,7 @@ net.on("connected", (role) => {
 });
 
 net.on("disconnected", () => {
+  clearConnectedTimers();
   showToast(t("🟡 对方暂时断线，等待自动重连…", "🟡 Mất kết nối tạm thời, đang nối lại..."));
 });
 

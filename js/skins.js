@@ -1,7 +1,9 @@
 // Character Figurine Skins Manager (Lulu & Lumei) — Priority Loading + Auto-Retry for iOS Safari
 import { t, getLangMode } from "./i18n.js?v=17";
+import { createSafeStorage } from "./core/rules.js?v=17";
 
 const SKIN_STORAGE_KEY = "capy_skins_v90";
+const skinStorage = createSafeStorage();
 const ASSET_VER = "17";
 
 export function resolveImageAsset(relPath) {
@@ -135,19 +137,15 @@ export function getSkinSprite(playerId) {
 }
 
 export function saveSkinsLocal() {
-  try {
-    localStorage.setItem(SKIN_STORAGE_KEY, JSON.stringify({ p0: activeSkins[0], p1: activeSkins[1] }));
-  } catch (e) {}
+  skinStorage.writeJson(SKIN_STORAGE_KEY, { p0: activeSkins[0], p1: activeSkins[1] });
 }
 
 export function initAllVisualAssets(onSkinUpdated) {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SKIN_STORAGE_KEY) || "null");
-    if (saved) {
-      if (SKIN_CATALOG[0].some((s) => s.id === saved.p0)) activeSkins[0] = saved.p0;
-      if (SKIN_CATALOG[1].some((s) => s.id === saved.p1)) activeSkins[1] = saved.p1;
-    }
-  } catch (e) {}
+  const saved = skinStorage.readJson(SKIN_STORAGE_KEY, null);
+  if (saved) {
+    if (SKIN_CATALOG[0].some((s) => s.id === saved.p0)) activeSkins[0] = saved.p0;
+    if (SKIN_CATALOG[1].some((s) => s.id === saved.p1)) activeSkins[1] = saved.p1;
+  }
 
   // Priority 1 (immediate): Only active hero sprites + CN map & atlas (4 requests total!)
   // Prevents iOS Safari / 5G connection starvation from queuing 40+ images + 24 audio streams at once.

@@ -1,6 +1,7 @@
 // CN-VN Gourmet Memory Match (中越美食翻翻乐 • Lật Thẻ Ẩm Thực Trung-Việt)
 // High-Craft 3D Flip Cards, Dealing Cascade, Combo Multiplier, Sparkle Explosions, Bento Collection & Online Sync
 import { t, tShort } from "../i18n.js?v=17";
+import { calcMemoryMatchPoints, evaluateMemoryWinner } from "../core/rules.js?v=17";
 import { sound } from "../audio.js?v=17";
 import { net } from "../network.js?v=17";
 import { getSkinSrc, getArcadeImgSrc } from "../skins.js?v=17";
@@ -50,9 +51,17 @@ export function createMemoryEngine(ui) {
     return id;
   }
 
+  function clearTransientEffects() {
+    const fx = document.getElementById("mem-fx-layer");
+    if (fx) fx.innerHTML = "";
+    const banner = document.getElementById("mem-banner");
+    if (banner) banner.classList.remove("show");
+  }
+
   function clearTimers() {
     state.timers.forEach((id) => clearTimeout(id));
     state.timers = [];
+    clearTransientEffects();
   }
 
   function playerLabel(pid) {
@@ -137,7 +146,7 @@ export function createMemoryEngine(ui) {
         ],
         { duration: 520 + Math.random() * 180, easing: "cubic-bezier(0.16, 0.9, 0.3, 1)", fill: "forwards" }
       );
-      setTimeout(() => sp.remove(), 750);
+      later(() => sp.remove(), 750);
     }
   }
 
@@ -178,7 +187,7 @@ export function createMemoryEngine(ui) {
 
   function finishGame() {
     const [s0, s1] = state.scores;
-    state.winnerId = s0 > s1 ? 0 : s1 > s0 ? 1 : -1;
+    state.winnerId = evaluateMemoryWinner(state.scores);
     sound.playWin();
     updateHud();
 
@@ -265,7 +274,7 @@ export function createMemoryEngine(ui) {
         c2.owner = actor;
         state.streaks[actor] += 1;
         state.pairs[actor] += 1;
-        const pts = 100 + (state.streaks[actor] - 1) * 50;
+        const pts = calcMemoryMatchPoints(state.streaks[actor]);
         state.scores[actor] += pts;
         state.collected[actor].push(c1.dishId);
         state.openIndices = [];

@@ -2,6 +2,7 @@
 // 10 Colab Blind-Box Spheres, 3D Crystal Showcase Jar, Squash-and-Stretch Physics,
 // Double-Ring Starburst Merge Shockwaves, Real Sprite Evolution Strip & Parachute Orange Attacks!
 import { t, tShort } from "../i18n.js?v=17";
+import { createSafeStorage } from "../core/rules.js?v=17";
 import { sound } from "../audio.js?v=17";
 import { net } from "../network.js?v=17";
 import { getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=17";
@@ -46,6 +47,9 @@ const SUIKA_TIERS = [
   { tier: 9, r: 79, pts: 240, img: "suika_9", col: "#ffb300", emoji: "👑", zh: "金冠豚王", vi: "Vua Capy" },
 ];
 
+const SUIKA_BEST_STORAGE_KEY = "capy_suika_best_v10";
+const suikaStorage = createSafeStorage();
+
 export function createSuikaEngine(ui) {
   const state = {
     active: false,
@@ -84,12 +88,12 @@ export function createSuikaEngine(ui) {
     ctx: null,
     rafId: null,
     syncTimer: null,
+    orientTimer: null,
+    activePointerId: null,
     lastTickNow: 0,
   };
 
-  try {
-    state.bestScore = Number(localStorage.getItem("capy_suika_best_v10") || 0) || 0;
-  } catch (e) {}
+  state.bestScore = Number(suikaStorage.readString(SUIKA_BEST_STORAGE_KEY, "0")) || 0;
 
   function initSunMotes() {
     state.sunMotes = Array.from({ length: 14 }, () => ({
@@ -116,6 +120,7 @@ export function createSuikaEngine(ui) {
   function clearLoops() {
     if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = null; }
     if (state.syncTimer) { clearInterval(state.syncTimer); state.syncTimer = null; }
+    if (state.orientTimer) { clearTimeout(state.orientTimer); state.orientTimer = null; }
   }
 
   function resetRun(mode = state.mode) {
@@ -127,6 +132,8 @@ export function createSuikaEngine(ui) {
     state.curTier = pickRandomSpawnTier();
     state.nextTier = pickRandomSpawnTier();
     state.aimX = SUIKA_W / 2;
+    state.dragging = false;
+    state.activePointerId = null;
     state.canDropAt = 0;
     state.comboCount = 0;
     state.lastMergeAt = 0;
@@ -236,7 +243,7 @@ export function createSuikaEngine(ui) {
     state.gameOver = true;
     if (state.score > state.bestScore) {
       state.bestScore = state.score;
-      try { localStorage.setItem("capy_suika_best_v10", String(state.bestScore)); } catch (e) {}
+      suikaStorage.writeString(SUIKA_BEST_STORAGE_KEY, String(state.bestScore));
     }
     sound.playWin();
     sendTelemetry();
@@ -757,11 +764,68 @@ export function createSuikaEngine(ui) {
   }
 
   function pointerToCanvasX(ev) {
+    if (!state.canvas) return state.aimX;
     const rect = state.canvas.getBoundingClientRect();
+    if (!rect.width) return state.aimX;
     return ((ev.clientX - rect.left) / rect.width) * SUIKA_W;
   }
 
+  function releaseCaptureSafe(pointerId) {
+    if (state.canvas && pointerId !== null && pointerId !== undefined) {
+      try {
+        if (state.canvas.hasPointerCapture?.(pointerId)) {
+          state.canvas.releasePointerCapture(pointerId);
+        }
+      } catch (e) {}
+    }
+  }
+
+  function onCanvasPointerDown(ev) {
+    if (!state.active || state.gameOver) return;
+    state.dragging = true;
+    state.activePointerId = ev.pointerId ?? null;
+    state.aimX = pointerToCanvasX(ev);
+    if (state.canvas && ev.pointerId !== undefined) {
+      try { state.canvas.setPointerCapture?.(ev.pointerId); } catch (e) {}
+    }
+  }
+
+  function onCanvasPointerMove(ev) {
+    if (!state.active || state.gameOver) return;
+    if (state.dragging || ev.pointerType === "mouse") state.aimX = pointerToCanvasX(ev);
+  }
+
+  function onWindowPointerUp(ev) {
+    if (!state.active || state.gameOver || !state.dragging) return;
+    if (state.activePointerId !== null && ev.pointerId !== undefined && ev.pointerId !== state.activePointerId) return;
+    const pid = state.activePointerId;
+    state.dragging = false;
+    state.activePointerId = null;
+    releaseCaptureSafe(pid);
+    state.aimX = pointerToCanvasX(ev);
+    dropCurrentBall();
+  }
+
+  function onWindowPointerCancel() {
+    if (!state.dragging) return;
+    const pid = state.activePointerId;
+    state.dragging = false;
+    state.activePointerId = null;
+    releaseCaptureSafe(pid);
+  }
+
+  function detachPointerListeners() {
+    if (state.canvas) {
+      state.canvas.removeEventListener("pointerdown", onCanvasPointerDown);
+      state.canvas.removeEventListener("pointermove", onCanvasPointerMove);
+    }
+    window.removeEventListener("pointerup", onWindowPointerUp);
+    window.removeEventListener("pointercancel", onWindowPointerCancel);
+    window.removeEventListener("blur", onWindowPointerCancel);
+  }
+
   function mountDOM() {
+    detachPointerListeners();
     const stage = document.getElementById("arcade-stage");
     if (!stage) return;
     stage.innerHTML = `
@@ -780,23 +844,11 @@ export function createSuikaEngine(ui) {
     state.canvas = document.getElementById("suika-canvas");
     state.ctx = state.canvas.getContext("2d");
 
-    state.canvas.addEventListener("pointerdown", (ev) => {
-      if (!state.active || state.gameOver) return;
-      state.dragging = true;
-      state.aimX = pointerToCanvasX(ev);
-    });
-    state.canvas.addEventListener("pointermove", (ev) => {
-      if (!state.active || state.gameOver) return;
-      if (state.dragging || ev.pointerType === "mouse") state.aimX = pointerToCanvasX(ev);
-    });
-    state.canvas.addEventListener("pointerup", (ev) => {
-      if (!state.active || state.gameOver) return;
-      if (state.dragging) {
-        state.dragging = false;
-        state.aimX = pointerToCanvasX(ev);
-        dropCurrentBall();
-      }
-    });
+    state.canvas.addEventListener("pointerdown", onCanvasPointerDown);
+    state.canvas.addEventListener("pointermove", onCanvasPointerMove);
+    window.addEventListener("pointerup", onWindowPointerUp);
+    window.addEventListener("pointercancel", onWindowPointerCancel);
+    window.addEventListener("blur", onWindowPointerCancel);
 
     document.getElementById("suika-drop").onclick = dropCurrentBall;
     document.getElementById("suika-restart").onclick = () => {
@@ -871,6 +923,11 @@ export function createSuikaEngine(ui) {
 
   function exit() {
     clearLoops();
+    detachPointerListeners();
+    state.dragging = false;
+    state.activePointerId = null;
+    state.canvas = null;
+    state.ctx = null;
     state.active = false;
   }
 
@@ -904,10 +961,23 @@ export function createSuikaEngine(ui) {
     }
   }
 
-  window.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
-  window.addEventListener("orientationchange", () => { if (state.active) setTimeout(resizeCanvas, 180); });
+  function handleWindowResize() {
+    if (state.active) resizeCanvas();
+  }
+
+  function handleOrientationChange() {
+    if (!state.active) return;
+    if (state.orientTimer) clearTimeout(state.orientTimer);
+    state.orientTimer = setTimeout(() => {
+      state.orientTimer = null;
+      if (state.active) resizeCanvas();
+    }, 180);
+  }
+
+  window.addEventListener("resize", handleWindowResize);
+  window.addEventListener("orientationchange", handleOrientationChange);
   if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
+    window.visualViewport.addEventListener("resize", handleWindowResize);
   }
 
   return {
