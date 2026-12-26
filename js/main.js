@@ -1,6 +1,7 @@
 // Main Application Controller: Clean Dual-Game Lobby, Modal System, Audio Controls, Bilingual Chat, Online Coordinator
 import { t, tShort, cycleLangMode, QUICK_CHATS, QUICK_EMOTES } from "./i18n.js?v=17";
 import { sound } from "./audio.js?v=17";
+import { celebrateVictory, attachButtonFeedback } from "./fx.js?v=17";
 import { net } from "./network.js?v=17";
 import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, activeSkins, getSkinSrc } from "./skins.js?v=17";
 import { createMonopolyEngine } from "./monopoly/engine.js?v=17";
@@ -256,7 +257,13 @@ function showFloatingBubble(text, isEmoji = false) {
   setTimeout(() => div.remove(), isEmoji ? 1350 : 2500);
 }
 
-function openModal({ ribbon, icon, title, desc, price, buttons = [], customHtmlReady = false }) {
+function isVictoryModal({ ribbon = "", icon = "", title = "", celebrate = false }) {
+  if (celebrate) return true;
+  const hay = `${ribbon} ${icon} ${title}`;
+  return /(🏆|👑|夺冠|获胜|大赢家|冠军|称王|vô địch|chiến thắng|thắng ván)/i.test(hay);
+}
+
+function openModal({ ribbon, icon, title, desc, price, buttons = [], customHtmlReady = false, celebrate = false }) {
   document.getElementById("modal-ribbon").textContent = ribbon || "";
   const iconEl = document.getElementById("modal-icon");
   iconEl.textContent = icon || "";
@@ -294,6 +301,9 @@ function openModal({ ribbon, icon, title, desc, price, buttons = [], customHtmlR
   });
 
   document.getElementById("modal-backdrop").classList.remove("hidden");
+  if (isVictoryModal({ ribbon, icon, title, celebrate })) {
+    celebrateVictory({ title: title || "" });
+  }
 }
 
 function closeModal() {
@@ -351,6 +361,7 @@ function setGameShellMode(mode) {
       arcadeEl.classList.add("hidden");
       arcadeEl.innerHTML = "";
     }
+    if (sound.unlocked) sound.playBgm("lobby");
     return;
   }
 
@@ -777,39 +788,134 @@ function sendEmote(emoji) {
 function updateAudioButtonUI() {
   const btn = document.getElementById("btn-audio");
   if (!btn) return;
-  btn.textContent = sound.bgmMuted ? "🔇 静音" : "🎵 音乐";
+  const muted = sound.bgmMuted || sound.bgmVolume <= 0;
+  btn.textContent = muted ? tShort("🔇 静音", "🔇 Tắt nhạc") : tShort("🎵 音乐", "🎵 Nhạc");
 }
 
 function openAudioModal() {
+  sound.unlock();
   const customEl = document.getElementById("modal-custom");
+  const bgmPct = Math.round(sound.bgmVolume * 100);
+  const sfxPct = Math.round(sound.sfxVolume * 100);
+
   customEl.innerHTML = `
-    <div class="audio-modal-row">
-      <button id="toggle-bgm-btn" class="m-btn ${sound.bgmMuted ? "m-btn-gray" : "m-btn-green"}">
-        ${sound.bgmMuted ? t("🔇 背景音乐：关", "🔇 Nhạc nền: Tắt") : t("🎵 背景音乐：开", "🎵 Nhạc nền: Bật")}
-      </button>
-      <button id="toggle-sfx-btn" class="m-btn ${sound.sfxMuted ? "m-btn-gray" : "m-btn-gold"}">
-        ${sound.sfxMuted ? t("🔕 真实音效：关", "🔕 Hiệu ứng: Tắt") : t("🔊 真实音效：开", "🔊 Hiệu ứng: Bật")}
-      </button>
+    <div class="audio-panel">
+      <div class="audio-control-box">
+        <div class="audio-control-head">
+          <span class="audio-control-label">🎵 ${t("背景音乐音量", "Âm lượng nhạc nền")}</span>
+          <span id="bgm-vol-val" class="audio-val-badge">${sound.bgmMuted ? tShort("静音", "Tắt") : `${bgmPct}%`}</span>
+        </div>
+        <div class="audio-slider-row">
+          <button id="toggle-bgm-btn" type="button" class="audio-mute-btn ${sound.bgmMuted ? "off" : "on"}">
+            ${sound.bgmMuted ? tShort("🔇 已关", "🔇 Tắt") : tShort("🔊 已开", "🔊 Bật")}
+          </button>
+          <input id="bgm-vol-slider" class="audio-range" type="range" min="0" max="100" step="1" value="${bgmPct}" ${sound.bgmMuted ? "disabled" : ""} />
+        </div>
+      </div>
+
+      <div class="audio-control-box">
+        <div class="audio-control-head">
+          <span class="audio-control-label">🔊 ${t("真实音效音量", "Âm lượng hiệu ứng")}</span>
+          <span id="sfx-vol-val" class="audio-val-badge">${sound.sfxMuted ? tShort("静音", "Tắt") : `${sfxPct}%`}</span>
+        </div>
+        <div class="audio-slider-row">
+          <button id="toggle-sfx-btn" type="button" class="audio-mute-btn ${sound.sfxMuted ? "off" : "on"}">
+            ${sound.sfxMuted ? tShort("🔕 已关", "🔕 Tắt") : tShort("🔔 已开", "🔔 Bật")}
+          </button>
+          <input id="sfx-vol-slider" class="audio-range" type="range" min="0" max="100" step="1" value="${sfxPct}" ${sound.sfxMuted ? "disabled" : ""} />
+        </div>
+      </div>
+
+      <div class="audio-test-row">
+        <button id="btn-test-sfx" type="button" class="m-btn m-btn-teal" data-silent-click>
+          ✨ ${t("试听音效", "Thử âm thanh")}
+        </button>
+      </div>
     </div>
   `;
+
   openModal({
     ribbon: t("🎵 音效与 BGM 控制", "🎵 Cài Đặt Âm Thanh"),
     icon: "🎧",
-    title: t("Colab GPU 定制原声音乐", "Nhạc nền & Hiệu ứng âm thanh"),
-    desc: t("支持分别开关各场景专属 BGM 与骰子/建楼/甩牌音效。", "Bật/tắt riêng nhạc nền và hiệu ứng âm thanh."),
+    title: t("游乐园专属原声与音量调节", "Chỉnh nhạc nền & hiệu ứng âm thanh"),
+    desc: t("支持独立滑动调节 BGM 与真实音效音量，并自动记忆偏好。", "Tự do kéo thanh chỉnh âm lượng nhạc nền và hiệu ứng riêng biệt."),
     customHtmlReady: true,
-    buttons: [{ text: t("确定", "OK"), cls: "m-btn-pink", onClick: closeModal }],
+    buttons: [{ text: t("完成", "Xong"), cls: "m-btn-pink", onClick: closeModal }],
   });
 
-  document.getElementById("toggle-bgm-btn").onclick = () => {
-    sound.toggleBgm();
+  const bgmBtn = document.getElementById("toggle-bgm-btn");
+  const bgmSlider = document.getElementById("bgm-vol-slider");
+  const bgmVal = document.getElementById("bgm-vol-val");
+  const sfxBtn = document.getElementById("toggle-sfx-btn");
+  const sfxSlider = document.getElementById("sfx-vol-slider");
+  const sfxVal = document.getElementById("sfx-vol-val");
+  const testBtn = document.getElementById("btn-test-sfx");
+
+  const syncAudioControlsUI = () => {
+    const bp = Math.round(sound.bgmVolume * 100);
+    const sp = Math.round(sound.sfxVolume * 100);
+    if (bgmBtn) {
+      bgmBtn.className = `audio-mute-btn ${sound.bgmMuted ? "off" : "on"}`;
+      bgmBtn.textContent = sound.bgmMuted ? tShort("🔇 已关", "🔇 Tắt") : tShort("🔊 已开", "🔊 Bật");
+    }
+    if (bgmSlider) {
+      bgmSlider.value = String(bp);
+      bgmSlider.disabled = sound.bgmMuted;
+    }
+    if (bgmVal) bgmVal.textContent = sound.bgmMuted ? tShort("静音", "Tắt") : `${bp}%`;
+
+    if (sfxBtn) {
+      sfxBtn.className = `audio-mute-btn ${sound.sfxMuted ? "off" : "on"}`;
+      sfxBtn.textContent = sound.sfxMuted ? tShort("🔕 已关", "🔕 Tắt") : tShort("🔔 已开", "🔔 Bật");
+    }
+    if (sfxSlider) {
+      sfxSlider.value = String(sp);
+      sfxSlider.disabled = sound.sfxMuted;
+    }
+    if (sfxVal) sfxVal.textContent = sound.sfxMuted ? tShort("静音", "Tắt") : `${sp}%`;
     updateAudioButtonUI();
-    openAudioModal();
   };
-  document.getElementById("toggle-sfx-btn").onclick = () => {
-    sound.toggleSfx();
-    openAudioModal();
-  };
+
+  if (bgmBtn) {
+    bgmBtn.onclick = () => {
+      sound.toggleBgm();
+      syncAudioControlsUI();
+    };
+  }
+  if (bgmSlider) {
+    bgmSlider.oninput = (ev) => {
+      sound.unlock();
+      sound.setBgmVolume(Number(ev.target.value) / 100);
+      syncAudioControlsUI();
+    };
+  }
+  if (sfxBtn) {
+    sfxBtn.onclick = () => {
+      sound.toggleSfx();
+      syncAudioControlsUI();
+    };
+  }
+  if (sfxSlider) {
+    sfxSlider.oninput = (ev) => {
+      sound.unlock();
+      sound.setSfxVolume(Number(ev.target.value) / 100);
+      syncAudioControlsUI();
+    };
+    sfxSlider.onchange = () => {
+      if (!sound.sfxMuted && sound.sfxVolume > 0) sound.playScore();
+    };
+  }
+  if (testBtn) {
+    testBtn.onclick = () => {
+      sound.unlock();
+      if (sound.sfxMuted || sound.sfxVolume <= 0) {
+        showToast(t("🔕 当前音效已静音，请先开启音效再试听～", "🔕 Hiệu ứng đang tắt, hãy bật lên để nghe thử!"));
+        return;
+      }
+      sound.playAchievement();
+      showToast(t("✨ 音效试听正常！", "✨ Âm thanh hoạt động tốt!"));
+    };
+  }
 }
 
 // ============== Network Event Wiring ==============
@@ -905,6 +1011,7 @@ window.app = {
   cycleLang: () => {
     const { label } = cycleLangMode();
     document.getElementById("btn-lang").textContent = label;
+    updateAudioButtonUI();
     refreshSkinDOM();
     refreshActiveGameUI();
   },
@@ -1008,6 +1115,7 @@ if (
 }
 
 // ============== Bootstrap ==============
+attachButtonFeedback();
 selectFirstTurnMode(appState.firstTurnMode);
 initAllVisualAssets(() => {
   monopoly.initRenderer(document.getElementById("board-canvas"));

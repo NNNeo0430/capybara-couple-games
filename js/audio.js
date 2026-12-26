@@ -1,7 +1,33 @@
-// Hybrid Audio Engine: Colab GPU custom MP3 BGM & SFX with seamless WebAudio fallback
+// Hybrid Audio Engine: Dual .ogg/.mp3 preference, persistent volume controls, strict autoplay compliance & WebAudio fallback
 const STORAGE_KEY = "capy_audio_prefs_v2";
-
 const AUDIO_VER = "17";
+
+// Detect browser Ogg Vorbis support once
+const SUPPORTS_OGG = (() => {
+  try {
+    const a = document.createElement("audio");
+    return !!(a && a.canPlayType && a.canPlayType('audio/ogg; codecs="vorbis"').replace(/^no$/i, ""));
+  } catch (e) {
+    return false;
+  }
+})();
+
+// Populate with MP3 paths that have matching .ogg files imported via colab/import_assets.py.
+// Kept empty while the repo ships .mp3-only assets so zero 404s ever occur.
+export const OGG_AVAILABLE = new Set([]);
+
+function clamp01(v, fallback) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(1, n));
+}
+
+function preferOggRel(mp3Rel) {
+  if (SUPPORTS_OGG && OGG_AVAILABLE.has(mp3Rel) && mp3Rel.endsWith(".mp3")) {
+    return mp3Rel.slice(0, -4) + ".ogg";
+  }
+  return mp3Rel;
+}
 
 function resolveAsset(relPath) {
   if (window.__INLINE_ASSETS__ && window.__INLINE_ASSETS__[relPath]) {
@@ -20,10 +46,17 @@ function dataUrlToArrayBuffer(dataUrl) {
 }
 
 const BGM_PATHS = {
-  cn:     "assets/audio/bgm_cn.mp3",
-  vn:     "assets/audio/bgm_vn.mp3",
-  uno:    "assets/audio/bgm_uno.mp3",
-  arcade: "assets/audio/bgm_arcade.mp3",
+  lobby:    "assets/audio/bgm_arcade.mp3", // Maps to bgm_lobby once Colab tracks are imported
+  cn:       "assets/audio/bgm_cn.mp3",
+  vn:       "assets/audio/bgm_vn.mp3",
+  uno:      "assets/audio/bgm_uno.mp3",
+  arcade:   "assets/audio/bgm_arcade.mp3",
+  ludo:     "assets/audio/bgm_arcade.mp3",
+  memory:   "assets/audio/bgm_arcade.mp3",
+  gomoku:   "assets/audio/bgm_arcade.mp3",
+  suika:    "assets/audio/bgm_arcade.mp3",
+  reaction: "assets/audio/bgm_arcade.mp3", // Maps to bgm_reaction once Colab tracks are imported
+  rhythm:   "assets/audio/bgm_arcade.mp3", // Maps to bgm_rhythm_chill / bgm_rhythm_party once imported
 };
 
 const SFX_PATHS = {
@@ -62,6 +95,8 @@ class SoundManager {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
       if (typeof saved.bgmMuted === "boolean") this.bgmMuted = saved.bgmMuted;
       if (typeof saved.sfxMuted === "boolean") this.sfxMuted = saved.sfxMuted;
+      if (saved.bgmVolume !== undefined) this.bgmVolume = clamp01(saved.bgmVolume, 0.28);
+      if (saved.sfxVolume !== undefined) this.sfxVolume = clamp01(saved.sfxVolume, 0.65);
     } catch (e) {}
   }
 
@@ -69,12 +104,18 @@ class SoundManager {
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ bgmMuted: this.bgmMuted, sfxMuted: this.sfxMuted })
+        JSON.stringify({
+          bgmMuted: this.bgmMuted,
+          sfxMuted: this.sfxMuted,
+          bgmVolume: Number(this.bgmVolume.toFixed(3)),
+          sfxVolume: Number(this.sfxVolume.toFixed(3)),
+        })
       );
     } catch (e) {}
   }
 
   _ensureCtx() {
+    if (!this.unlocked) return null;
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) this.ctx = new AC();
@@ -85,21 +126,27 @@ class SoundManager {
     return this.ctx;
   }
 
+  _sfxScale() {
+    return clamp01(this.sfxVolume / 0.65, 1.0) * (this.sfxVolume > 0 ? 1 : 0);
+  }
+
   _preloadSfx() {
-    if (this.sfxPreloaded) return;
+    if (this.sfxPreloaded || !this.unlocked) return;
     this.sfxPreloaded = true;
     const entries = Object.entries(SFX_PATHS);
-    entries.forEach(([key, rel], idx) => {
+    entries.forEach(([key, mp3Rel], idx) => {
       // Stagger SFX fetches slightly so iOS Safari never starves priority image downloads
       setTimeout(() => {
-        const src = resolveAsset(rel);
-        this._fetchRawSfx(key, src);
+        this._fetchRawSfx(key, mp3Rel);
       }, idx * 80);
     });
   }
 
-  _fetchRawSfx(key, src) {
+  _fetchRawSfx(key, mp3Rel) {
     if (this.sfxRawBuffers[key] || this.sfxLoading[key]) return;
+    const preferredRel = preferOggRel(mp3Rel);
+    const src = resolveAsset(preferredRel);
+
     if (typeof src === "string" && src.startsWith("data:")) {
       try {
         const ab = dataUrlToArrayBuffer(src);
@@ -107,9 +154,16 @@ class SoundManager {
       } catch (e) {}
       return;
     }
+
     this.sfxLoading[key] = true;
     fetch(src)
-      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((res) => {
+        if (res.ok) return res.arrayBuffer();
+        if (preferredRel !== mp3Rel) {
+          return fetch(resolveAsset(mp3Rel)).then((r2) => (r2.ok ? r2.arrayBuffer() : null));
+        }
+        return null;
+      })
       .then((ab) => {
         if (ab) {
           this.sfxRawBuffers[key] = ab;
@@ -130,7 +184,9 @@ class SoundManager {
       const copy = raw.slice(0);
       this.ctx.decodeAudioData(
         copy,
-        (decoded) => { this.sfxBuffers[key] = decoded; },
+        (decoded) => {
+          this.sfxBuffers[key] = decoded;
+        },
         () => {}
       );
     } catch (e) {}
@@ -143,7 +199,7 @@ class SoundManager {
         if (this.sfxRawBuffers[key]) {
           this._decodeSfxKey(key);
         } else {
-          this._fetchRawSfx(key, resolveAsset(SFX_PATHS[key]));
+          this._fetchRawSfx(key, SFX_PATHS[key]);
         }
       }
     });
@@ -154,29 +210,53 @@ class SoundManager {
     this._ensureCtx();
     this._preloadSfx();
     this._decodeAllSfx();
-    if (this.currentBgmKey && !this.bgmMuted) {
+    if (this.currentBgmKey && !this.bgmMuted && this.bgmVolume > 0) {
       this.playBgm(this.currentBgmKey);
     }
   }
 
+  _createBgmAudio(mp3Rel) {
+    const preferredRel = preferOggRel(mp3Rel);
+    const audio = new Audio(resolveAsset(preferredRel));
+    audio.loop = true;
+    audio.volume = this.bgmVolume;
+    if (preferredRel !== mp3Rel) {
+      audio.addEventListener(
+        "error",
+        () => {
+          if (audio._fellBackMp3) return;
+          audio._fellBackMp3 = true;
+          audio.src = resolveAsset(mp3Rel);
+          if (!this.bgmMuted && this.unlocked && this.bgmVolume > 0) {
+            audio.play().catch(() => {});
+          }
+        },
+        { once: true }
+      );
+    }
+    return audio;
+  }
+
   playBgm(key) {
-    if (!BGM_PATHS[key]) return;
-    if (this.currentBgmKey && this.currentBgmKey !== key) {
-      const prev = this.bgmAudios[this.currentBgmKey];
+    const mp3Rel = BGM_PATHS[key] || BGM_PATHS.arcade;
+    if (!mp3Rel) return;
+
+    const prevKey = this.currentBgmKey;
+    const prevRel = prevKey ? BGM_PATHS[prevKey] : null;
+    if (prevKey && prevRel && prevRel !== mp3Rel) {
+      const prev = this.bgmAudios[prevRel];
       if (prev) {
         prev.pause();
         prev.currentTime = 0;
       }
     }
     this.currentBgmKey = key;
-    if (this.bgmMuted || !this.unlocked) return;
+    if (this.bgmMuted || !this.unlocked || this.bgmVolume <= 0) return;
 
-    let audio = this.bgmAudios[key];
+    let audio = this.bgmAudios[mp3Rel];
     if (!audio) {
-      audio = new Audio(resolveAsset(BGM_PATHS[key]));
-      audio.loop = true;
-      audio.volume = this.bgmVolume;
-      this.bgmAudios[key] = audio;
+      audio = this._createBgmAudio(mp3Rel);
+      this.bgmAudios[mp3Rel] = audio;
     }
     audio.volume = this.bgmVolume;
     if (audio.paused) {
@@ -192,6 +272,29 @@ class SoundManager {
     });
   }
 
+  setBgmVolume(v) {
+    const next = clamp01(v, this.bgmVolume);
+    this.bgmVolume = next;
+    this._savePrefs();
+    Object.values(this.bgmAudios).forEach((a) => {
+      try {
+        a.volume = next;
+      } catch (e) {}
+    });
+    if (next <= 0) {
+      this.stopBgm();
+    } else if (!this.bgmMuted && this.unlocked && this.currentBgmKey) {
+      this.playBgm(this.currentBgmKey);
+    }
+    return this.bgmVolume;
+  }
+
+  setSfxVolume(v) {
+    this.sfxVolume = clamp01(v, this.sfxVolume);
+    this._savePrefs();
+    return this.sfxVolume;
+  }
+
   toggleBgm() {
     this.bgmMuted = !this.bgmMuted;
     this._savePrefs();
@@ -199,6 +302,7 @@ class SoundManager {
       this.stopBgm();
     } else {
       this.unlock();
+      if (this.bgmVolume <= 0) this.setBgmVolume(0.28);
       if (this.currentBgmKey) this.playBgm(this.currentBgmKey);
     }
     return !this.bgmMuted;
@@ -207,11 +311,15 @@ class SoundManager {
   toggleSfx() {
     this.sfxMuted = !this.sfxMuted;
     this._savePrefs();
+    if (!this.sfxMuted && this.sfxVolume <= 0) {
+      this.setSfxVolume(0.65);
+    }
     return !this.sfxMuted;
   }
 
   playTone(freq, type = "sine", duration = 0.12, delay = 0, vol = 0.12) {
-    if (this.sfxMuted) return;
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    const effVol = Math.min(0.6, Math.max(0.002, vol * this._sfxScale()));
     try {
       const ctx = this._ensureCtx();
       if (!ctx) return;
@@ -220,7 +328,7 @@ class SoundManager {
       const gain = ctx.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(freq, t0);
-      gain.gain.setValueAtTime(vol, t0);
+      gain.gain.setValueAtTime(effVol, t0);
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -230,7 +338,7 @@ class SoundManager {
   }
 
   _playSample(key, volumeMul = 1.0, { rateJitter = 0 } = {}) {
-    if (this.sfxMuted) return false;
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return false;
     const ctx = this._ensureCtx();
     const buf = this.sfxBuffers[key];
     if (ctx && buf) {
@@ -251,10 +359,10 @@ class SoundManager {
     if (ctx && !buf) this._decodeSfxKey(key);
 
     const base = this.sfxPools[key];
-    const rel = SFX_PATHS[key];
-    if (!base && !rel) return false;
+    const mp3Rel = SFX_PATHS[key];
+    if (!base && !mp3Rel) return false;
     try {
-      const node = base && this.sfxReady[key] ? base.cloneNode(true) : new Audio(resolveAsset(rel));
+      const node = base && this.sfxReady[key] ? base.cloneNode(true) : new Audio(resolveAsset(preferOggRel(mp3Rel)));
       node.volume = Math.min(1, this.sfxVolume * volumeMul);
       const p = node.play();
       if (p && p.catch) p.catch(() => {});
@@ -265,6 +373,8 @@ class SoundManager {
   }
 
   _playWoodClick(delay = 0, freq = 1650, vol = 0.22) {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    const effVol = Math.min(0.65, Math.max(0.002, vol * this._sfxScale()));
     try {
       const ctx = this._ensureCtx();
       if (!ctx) return;
@@ -284,7 +394,7 @@ class SoundManager {
       bp.frequency.setValueAtTime(freq, t0);
       bp.Q.setValueAtTime(3.2, t0);
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(vol, t0);
+      gain.gain.setValueAtTime(effVol, t0);
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
       noise.connect(bp);
       bp.connect(gain);
@@ -293,19 +403,67 @@ class SoundManager {
     } catch (e) {}
   }
 
+  // ============== New Unified UI & Mini-Game SFX Methods ==============
+  playClick() {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.click && this._playSample("click", 0.72, { rateJitter: 0.04 })) return;
+    this._playWoodClick(0, 1520, 0.13);
+    this.playTone(760, "triangle", 0.032, 0, 0.042);
+  }
+
+  playLose() {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.lose && this._playSample("lose", 0.9)) return;
+    [440, 392, 349.23, 293.66].forEach((f, i) => {
+      this.playTone(f, "triangle", 0.2, i * 0.095, 0.11);
+    });
+  }
+
+  playScore() {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.score && this._playSample("score", 0.88)) return;
+    this.playTone(783.99, "sine", 0.1, 0, 0.11);
+    this.playTone(1174.66, "sine", 0.18, 0.055, 0.12);
+  }
+
+  playCountdown(isGo = false) {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    const key = isGo ? "countdown_go" : "countdown_tick";
+    if (SFX_PATHS[key] && this._playSample(key, 0.92)) return;
+    if (isGo) {
+      this._playWoodClick(0, 1950, 0.14);
+      [880, 1108.73, 1318.51].forEach((f, i) => {
+        this.playTone(f, "triangle", 0.22, i * 0.025, 0.11);
+      });
+    } else {
+      this._playWoodClick(0, 1350, 0.18);
+      this.playTone(660, "triangle", 0.065, 0, 0.09);
+    }
+  }
+
+  playAchievement() {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.achievement && this._playSample("achievement", 0.95)) return;
+    [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51].forEach((f, i) => {
+      this.playTone(f, i % 2 === 0 ? "sine" : "triangle", 0.24, i * 0.065, 0.115);
+    });
+  }
+
+  // ============== Core Game SFX Methods ==============
   playHop() {
-    if (this.sfxMuted) return;
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
     try {
       const ctx = this._ensureCtx();
       if (!ctx) return;
       const t0 = ctx.currentTime;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
+      const peak = Math.min(0.4, 0.068 * this._sfxScale());
       osc.type = "sine";
       osc.frequency.setValueAtTime(420, t0);
       osc.frequency.exponentialRampToValueAtTime(590, t0 + 0.055);
       gain.gain.setValueAtTime(0.001, t0);
-      gain.gain.linearRampToValueAtTime(0.068, t0 + 0.008);
+      gain.gain.linearRampToValueAtTime(peak, t0 + 0.008);
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.072);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -315,13 +473,11 @@ class SoundManager {
   }
 
   playDiceDone() {
-    if (this.sfxMuted) return;
     this.playTone(880, "sine", 0.11, 0, 0.055);
   }
 
   playDice() {
     if (!this._playSample("dice", 1.0, { rateJitter: 0.05 })) {
-      // Realistic woody tabletop dice bounce fallback (never cartoon tones)
       [
         [0.00, 2100, 0.14],
         [0.06, 1850, 0.16],
@@ -430,5 +586,5 @@ class SoundManager {
 
 export const sound = new SoundManager();
 
-window.addEventListener("pointerdown", () => sound.unlock(), { once: true });
-window.addEventListener("keydown", () => sound.unlock(), { once: true });
+window.addEventListener("pointerdown", () => sound.unlock(), { once: true, passive: true });
+window.addEventListener("keydown", () => sound.unlock(), { once: true, passive: true });
