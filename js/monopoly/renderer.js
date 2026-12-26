@@ -1369,8 +1369,8 @@ export class BoardRenderer {
     if (tile.type === "city") {
       const priceLabel = own
         ? own.mortgaged
-          ? "押"
-          : `租${formatCompactPrice(this.helpers.getTileRent(tileIdx, own))}`
+          ? (langMode === "vi" ? "Cầm" : "押")
+          : `${langMode === "vi" ? "T." : "租"}${formatCompactPrice(this.helpers.getTileRent(tileIdx, own))}`
         : `$${formatCompactPrice(this.helpers.getBuyPrice(tile))}`;
       const pFs = Math.max(4.4, Math.min(7.0 * scale, safeW * 0.23, safeH * 0.18));
       const pyBadge = safeH * 0.38;

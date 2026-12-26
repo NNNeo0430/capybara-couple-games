@@ -1,6 +1,6 @@
 // CN-VN Gourmet Memory Match (中越美食翻翻乐 • Lật Thẻ Ẩm Thực Trung-Việt)
 // High-Craft 3D Flip Cards, Dealing Cascade, Combo Multiplier, Sparkle Explosions, Bento Collection & Online Sync
-import { t, tShort } from "../i18n.js?v=17";
+import { t, tShort, prefersReducedMotion } from "../i18n.js?v=17";
 import { sound } from "../audio.js?v=17";
 import { net } from "../network.js?v=17";
 import { getSkinSrc, getArcadeImgSrc } from "../skins.js?v=17";
@@ -116,6 +116,7 @@ export function createMemoryEngine(ui) {
   }
 
   function spawnCardSparkles(cardEl, color = "#ffca28") {
+    if (prefersReducedMotion()) return;
     const stage = document.getElementById("mem-fx-layer");
     if (!stage || !cardEl) return;
     const rect = cardEl.getBoundingClientRect();
@@ -144,10 +145,10 @@ export function createMemoryEngine(ui) {
   function showGourmetBanner(dish, pts, streak) {
     const el = document.getElementById("mem-banner");
     if (!el || !dish) return;
-    const streakTag = streak >= 2 ? `<span class="mem-streak-tag">🔥 连击 ×${streak}</span>` : "";
+    const streakTag = streak >= 2 ? `<span class="mem-streak-tag">${tShort(`🔥 连击 ×${streak}`, `🔥 Combo ×${streak}`)}</span>` : "";
     el.innerHTML = `
-      <div class="mem-banner-main">${dish.origin} ${dish.emoji} ${dish.zh} • ${dish.vi}</div>
-      <div class="mem-banner-sub">${streakTag} <b>+${pts} 分</b> • ${tShort("奖励连翻!", "Lật tiếp!")}</div>
+      <div class="mem-banner-main">${dish.origin} ${dish.emoji} ${t(dish.zh, dish.vi)}</div>
+      <div class="mem-banner-sub">${streakTag} <b>+${pts} ${tShort("分", "điểm")}</b> • ${tShort("奖励连翻!", "Lật tiếp!")}</div>
     `;
     el.classList.remove("show");
     void el.offsetWidth;
@@ -412,18 +413,18 @@ export function createMemoryEngine(ui) {
     const stage = document.getElementById("arcade-stage");
     if (!stage) return;
     stage.innerHTML = `
-      <div id="mem-fx-layer" class="mem-fx-layer"></div>
+      <div id="mem-fx-layer" class="mem-fx-layer" aria-hidden="true"></div>
       <div id="mem-header" class="arc-header"></div>
-      <div id="mem-status" class="arc-status-pill"></div>
+      <div id="mem-status" class="arc-status-pill" role="status" aria-live="polite"></div>
       <div id="mem-table-wrap" class="mem-table-wrap">
-        <div id="mem-banner" class="mem-banner"></div>
+        <div id="mem-banner" class="mem-banner" role="status" aria-live="polite"></div>
         <div id="mem-grid" class="mem-grid"></div>
       </div>
       <div class="arc-footer">
-        <button id="mem-hint-btn" class="arc-btn m-btn-gold">✨ 偷看一对 (1)</button>
-        <button id="mem-mode-btn" class="arc-btn m-btn-teal">🍽️ 切换 4×6</button>
-        <button id="mem-restart-btn" class="arc-btn arc-btn-sm m-btn-gray">🔄</button>
-        <button id="mem-chat-btn" class="arc-btn arc-btn-sm m-btn-pink">💬</button>
+        <button type="button" id="mem-hint-btn" class="arc-btn m-btn-gold">${tShort("✨ 偷看(1)", "✨ Gợi ý(1)")}</button>
+        <button type="button" id="mem-mode-btn" class="arc-btn m-btn-teal">${tShort("🍽️ 切 4×6", "🍽️ Bàn 4×6")}</button>
+        <button type="button" id="mem-restart-btn" class="arc-btn arc-btn-sm m-btn-gray" aria-label="${t("重新洗牌开始", "Xáo bài chơi lại")}">🔄</button>
+        <button type="button" id="mem-chat-btn" class="arc-btn arc-btn-sm m-btn-pink" aria-label="${t("双语快捷喊话", "Tin nhắn nhanh song ngữ")}">💬</button>
       </div>
     `;
 
@@ -469,16 +470,18 @@ export function createMemoryEngine(ui) {
           `mem-card${c.flipped || c.matched ? " flipped" : ""}` +
           `${c.matched ? ` matched ${c.owner === 0 ? "own-p0" : "own-p1"}` : ""}` +
           `${doDeal ? " deal-in" : ""}`;
+        const dishLabel = tShort(dish.zh, dish.vi);
+        const cardAria = c.flipped || c.matched ? dishLabel : tShort(`翻开第 ${idx + 1} 张美食卡`, `Lật thẻ số ${idx + 1}`);
         return `
-          <button type="button" class="${cls}" data-idx="${idx}" style="--deal-delay:${idx * 32}ms">
+          <button type="button" class="${cls}" data-idx="${idx}" aria-label="${cardAria}" style="--deal-delay:${idx * 32}ms">
             <div class="mem-card-inner">
               <div class="mem-face mem-back">
-                <img src="${backSrc}" alt="Card Back" draggable="false" />
+                <img src="${backSrc}" alt="${tShort("美食卡背面", "Mặt sau thẻ")}" draggable="false" />
                 <span class="mem-back-shine"></span>
               </div>
               <div class="mem-face mem-front">
-                <img src="${foodSrc}" alt="${dish.zh}" draggable="false" />
-                <div class="mem-dish-label">${dish.origin} ${tShort(dish.zh, dish.vi)}</div>
+                <img src="${foodSrc}" alt="${dishLabel}" draggable="false" />
+                <div class="mem-dish-label">${dish.origin} ${dishLabel}</div>
               </div>
             </div>
           </button>
@@ -497,6 +500,30 @@ export function createMemoryEngine(ui) {
     const statusEl = document.getElementById("mem-status");
     const hintBtn = document.getElementById("mem-hint-btn");
     const modeBtn = document.getElementById("mem-mode-btn");
+    const restartBtn = document.getElementById("mem-restart-btn");
+    const chatBtn = document.getElementById("mem-chat-btn");
+
+    if (restartBtn) restartBtn.setAttribute("aria-label", t("重新洗牌开始", "Xáo bài chơi lại"));
+    if (chatBtn) chatBtn.setAttribute("aria-label", t("双语快捷喊话", "Tin nhắn nhanh song ngữ"));
+
+    // Keep card labels & accessible names synchronized when language switches live
+    const gridEl = document.getElementById("mem-grid");
+    if (gridEl) {
+      gridEl.querySelectorAll(".mem-card").forEach((btn) => {
+        const idx = Number(btn.dataset.idx);
+        const card = state.cards[idx];
+        if (!card) return;
+        const dish = MEM_DISHES[card.dishId] || MEM_DISHES[0];
+        const dishLabel = tShort(dish.zh, dish.vi);
+        btn.setAttribute("aria-label", card.flipped || card.matched ? dishLabel : tShort(`翻开第 ${idx + 1} 张美食卡`, `Lật thẻ số ${idx + 1}`));
+        const lblEl = btn.querySelector(".mem-dish-label");
+        if (lblEl) lblEl.textContent = `${dish.origin} ${dishLabel}`;
+        const frontImg = btn.querySelector(".mem-front img");
+        if (frontImg) frontImg.alt = dishLabel;
+        const backImg = btn.querySelector(".mem-back img");
+        if (backImg) backImg.alt = tShort("美食卡背面", "Mặt sau thẻ");
+      });
+    }
 
     if (header) {
       const renderBento = (pid) => {
@@ -506,14 +533,14 @@ export function createMemoryEngine(ui) {
       };
       header.innerHTML = `
         <div class="arc-seat mem-seat${state.turn === 0 && state.winnerId === null ? " active" : ""}">
-          <img src="${getSkinSrc(0)}" alt="Lulu" />
+          <img src="${getSkinSrc(0)}" alt="${tShort("噜噜", "Lulu")}" />
           <div class="arc-seat-info">
             <div class="arc-seat-name">🧡 ${tShort("噜噜", "Lulu")} · <b>${state.scores[0]}</b></div>
             <div class="mem-bento-row">${renderBento(0)}</div>
           </div>
         </div>
         <div class="arc-seat mem-seat${state.turn === 1 && state.winnerId === null ? " active" : ""}">
-          <img src="${getSkinSrc(1)}" alt="Lumei" />
+          <img src="${getSkinSrc(1)}" alt="${playerLabel(1)}" />
           <div class="arc-seat-info">
             <div class="arc-seat-name">💖 ${playerLabel(1)} · <b>${state.scores[1]}</b></div>
             <div class="mem-bento-row">${renderBento(1)}</div>

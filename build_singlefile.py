@@ -33,7 +33,7 @@ def main():
     html = read_text("index.html")
 
     # Inline CSS
-    css_bundle = "\n".join(read_text(p) for p in ["css/base.css", "css/monopoly.css", "css/uno.css", "css/arcade.css"])
+    css_bundle = "\n".join(read_text(p) for p in ["css/base.css", "css/monopoly.css", "css/uno.css", "css/arcade.css", "css/a11y.css"])
     html = re.sub(r'\s*<link\s+rel="(manifest|icon|apple-touch-icon)"[^>]*>\s*', "\n", html)
     html = re.sub(r'\s*<link\s+rel="stylesheet"[^>]*>\s*', "\n", html)
     html = html.replace("</head>", f"  <style>\n{css_bundle}\n  </style>\n</head>")
