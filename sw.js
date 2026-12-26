@@ -18,6 +18,7 @@ const CORE_ASSETS = [
   "./js/audio.js?v=17",
   "./js/skins.js?v=17",
   "./js/network.js?v=17",
+  "./js/core/rules.js?v=17",
   "./js/data/maps.js?v=17",
   "./js/data/events.js?v=17",
   "./js/monopoly/renderer.js?v=17",

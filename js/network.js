@@ -322,6 +322,7 @@ class NetworkManager {
     this.seenMids = new Set();
     this.outbox = [];
 
+    this.initialKickTimer = null;
     this.helloTimer = null;
     this.heartbeatTimer = null;
     this.noRelayTimer = null;
@@ -383,6 +384,7 @@ class NetworkManager {
   }
 
   _clearTimers() {
+    if (this.initialKickTimer) { clearTimeout(this.initialKickTimer); this.initialKickTimer = null; }
     if (this.helloTimer) { clearInterval(this.helloTimer); this.helloTimer = null; }
     if (this.heartbeatTimer) { clearInterval(this.heartbeatTimer); this.heartbeatTimer = null; }
     if (this.noRelayTimer) { clearTimeout(this.noRelayTimer); this.noRelayTimer = null; }
@@ -467,11 +469,12 @@ class NetworkManager {
     this.relays.forEach((r) => r.start());
 
     // Local BroadcastChannel kick (works immediately for same-device dual tabs even offline)
-    if (role === 1) {
-      setTimeout(() => { if (this.mode === "online" && !this.peerConnected) this._publishRaw({ _sys: "HELLO" }); }, 150);
-    } else {
-      setTimeout(() => { if (this.mode === "online" && !this.peerConnected) this._publishRaw({ _sys: "HOST_HERE" }); }, 150);
-    }
+    this.initialKickTimer = setTimeout(() => {
+      this.initialKickTimer = null;
+      if (this.mode === "online" && !this.peerConnected) {
+        this._publishRaw({ _sys: role === 1 ? "HELLO" : "HOST_HERE" });
+      }
+    }, 150);
 
     // Periodic presence beacon until peer connects
     this.helloTimer = setInterval(() => {

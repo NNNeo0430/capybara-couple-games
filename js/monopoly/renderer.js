@@ -125,6 +125,8 @@ export class BoardRenderer {
     this.running = false;
     this.rafId = null;
     this._dpr = 1;
+    this._orientTimer = null;
+    this._boundHandlers = null;
 
     this.gesture = {
       mode: null, startX: 0, startY: 0, lastX: 0, lastY: 0,
@@ -156,6 +158,36 @@ export class BoardRenderer {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    if (this._orientTimer) {
+      clearTimeout(this._orientTimer);
+      this._orientTimer = null;
+    }
+    this.gesture.mode = null;
+    this.hoveredTile = -1;
+    if (this.flightAnim) {
+      const done = this.flightAnim.onDone;
+      this.flightAnim = null;
+      if (done) done();
+    }
+  }
+
+  destroy() {
+    this.stop();
+    const h = this._boundHandlers;
+    if (!h) return;
+    window.removeEventListener("resize", h.onResize);
+    window.removeEventListener("orientationchange", h.onOrientationChange);
+    if (window.visualViewport) {
+      window.visualViewport.removeEventListener("resize", h.onResize);
+    }
+    this.canvas.removeEventListener("touchstart", h.onTouchStart);
+    this.canvas.removeEventListener("touchmove", h.onTouchMove);
+    this.canvas.removeEventListener("touchend", h.onTouchEnd);
+    this.canvas.removeEventListener("wheel", h.onWheel);
+    this.canvas.removeEventListener("mousedown", h.onMouseDown);
+    window.removeEventListener("mousemove", h.onMouseMove);
+    window.removeEventListener("mouseup", h.onMouseUp);
+    this._boundHandlers = null;
   }
 
   _syncCanvasSize() {
@@ -372,16 +404,25 @@ export class BoardRenderer {
   }
 
   _bindEvents() {
-    window.addEventListener("resize", () => this.resize());
-    window.addEventListener("orientationchange", () => setTimeout(() => this.resize(), 180));
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener("resize", () => this.resize());
-    }
     const c = this.canvas;
     const g = this.gesture;
 
-    c.addEventListener("touchstart", (e) => {
-      if (this.state.isAnimating) return;
+    const onResize = () => {
+      if (!this.state.active) return;
+      this.resize();
+    };
+
+    const onOrientationChange = () => {
+      if (!this.state.active) return;
+      if (this._orientTimer) clearTimeout(this._orientTimer);
+      this._orientTimer = setTimeout(() => {
+        this._orientTimer = null;
+        if (this.state.active) this.resize();
+      }, 180);
+    };
+
+    const onTouchStart = (e) => {
+      if (!this.state.active || this.state.isAnimating) return;
       const rect = c.getBoundingClientRect();
       if (e.touches.length === 1) {
         const tx = e.touches[0].clientX - rect.left;
@@ -392,10 +433,10 @@ export class BoardRenderer {
         g.mode = "pinch"; g.pinchDist = Math.max(10, info.dist);
         g.pinchMidX = info.midX; g.pinchMidY = info.midY; g.movedDist = 999;
       }
-    }, { passive: false });
+    };
 
-    c.addEventListener("touchmove", (e) => {
-      if (this.state.isAnimating || !g.mode) return;
+    const onTouchMove = (e) => {
+      if (!this.state.active || this.state.isAnimating || !g.mode) return;
       e.preventDefault();
       const rect = c.getBoundingClientRect();
       if (g.mode === "pan" && e.touches.length === 1) {
@@ -422,9 +463,10 @@ export class BoardRenderer {
         g.pinchDist = Math.max(10, info.dist);
         g.pinchMidX = info.midX; g.pinchMidY = info.midY;
       }
-    }, { passive: false });
+    };
 
-    c.addEventListener("touchend", (e) => {
+    const onTouchEnd = (e) => {
+      if (!this.state.active) { g.mode = null; return; }
       const rect = c.getBoundingClientRect();
       if (e.touches.length === 0) {
         if (g.mode === "pan" && g.movedDist < 12) {
@@ -438,26 +480,27 @@ export class BoardRenderer {
         g.lastY = e.touches[0].clientY - rect.top;
         g.movedDist = 999;
       }
-    });
+    };
 
-    c.addEventListener("wheel", (e) => {
-      if (this.state.isAnimating) return;
+    const onWheel = (e) => {
+      if (!this.state.active || this.state.isAnimating) return;
       e.preventDefault();
       const rect = c.getBoundingClientRect();
       const factor = e.deltaY < 0 ? 1.12 : 0.89;
       this.applyManualZoomAndPan(this.state.camera.zoom * factor, e.clientX - rect.left, e.clientY - rect.top, 0, 0);
-    }, { passive: false });
+    };
 
-    c.addEventListener("mousedown", (e) => {
-      if (this.state.isAnimating) return;
+    const onMouseDown = (e) => {
+      if (!this.state.active || this.state.isAnimating) return;
       const rect = c.getBoundingClientRect();
       g.mode = "mousepan";
       g.startX = g.lastX = e.clientX - rect.left;
       g.startY = g.lastY = e.clientY - rect.top;
       g.movedDist = 0;
-    });
+    };
 
-    window.addEventListener("mousemove", (e) => {
+    const onMouseMove = (e) => {
+      if (!this.state.active) return;
       const rect = c.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
@@ -472,9 +515,10 @@ export class BoardRenderer {
       } else {
         this.hoveredTile = -1;
       }
-    });
+    };
 
-    window.addEventListener("mouseup", (e) => {
+    const onMouseUp = (e) => {
+      if (!this.state.active) { g.mode = null; return; }
       if (g.mode === "mousepan") {
         if (g.movedDist < 10) {
           const rect = c.getBoundingClientRect();
@@ -483,7 +527,32 @@ export class BoardRenderer {
         }
         g.mode = null;
       }
-    });
+    };
+
+    this._boundHandlers = {
+      onResize,
+      onOrientationChange,
+      onTouchStart,
+      onTouchMove,
+      onTouchEnd,
+      onWheel,
+      onMouseDown,
+      onMouseMove,
+      onMouseUp,
+    };
+
+    window.addEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onOrientationChange);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", onResize);
+    }
+    c.addEventListener("touchstart", onTouchStart, { passive: false });
+    c.addEventListener("touchmove", onTouchMove, { passive: false });
+    c.addEventListener("touchend", onTouchEnd);
+    c.addEventListener("wheel", onWheel, { passive: false });
+    c.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
   }
 
   // ============== Refined Die-Cut Capybara Figurine Heads on 2.5D Blind-Box Pedestal ==============

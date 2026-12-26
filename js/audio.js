@@ -1,5 +1,8 @@
 // Hybrid Audio Engine: Colab GPU custom MP3 BGM & SFX with seamless WebAudio fallback
+import { createSafeStorage } from "./core/rules.js?v=17";
+
 const STORAGE_KEY = "capy_audio_prefs_v2";
+const audioStorage = createSafeStorage();
 
 const AUDIO_VER = "17";
 
@@ -53,25 +56,18 @@ class SoundManager {
     this.sfxBuffers = {};
     this.sfxRawBuffers = {};
     this.sfxLoading = {};
-    this.sfxPools = {};
-    this.sfxReady = {};
+    this.sfxFallbackNodes = {};
+    this._preloadTimers = new Set();
     this.sfxPreloaded = false;
     this.unlocked = false;
 
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-      if (typeof saved.bgmMuted === "boolean") this.bgmMuted = saved.bgmMuted;
-      if (typeof saved.sfxMuted === "boolean") this.sfxMuted = saved.sfxMuted;
-    } catch (e) {}
+    const saved = audioStorage.readJson(STORAGE_KEY, {});
+    if (saved && typeof saved.bgmMuted === "boolean") this.bgmMuted = saved.bgmMuted;
+    if (saved && typeof saved.sfxMuted === "boolean") this.sfxMuted = saved.sfxMuted;
   }
 
   _savePrefs() {
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ bgmMuted: this.bgmMuted, sfxMuted: this.sfxMuted })
-      );
-    } catch (e) {}
+    audioStorage.writeJson(STORAGE_KEY, { bgmMuted: this.bgmMuted, sfxMuted: this.sfxMuted });
   }
 
   _ensureCtx() {
@@ -85,16 +81,23 @@ class SoundManager {
     return this.ctx;
   }
 
+  clearPreloadTimers() {
+    this._preloadTimers.forEach((id) => clearTimeout(id));
+    this._preloadTimers.clear();
+  }
+
   _preloadSfx() {
     if (this.sfxPreloaded) return;
     this.sfxPreloaded = true;
     const entries = Object.entries(SFX_PATHS);
     entries.forEach(([key, rel], idx) => {
       // Stagger SFX fetches slightly so iOS Safari never starves priority image downloads
-      setTimeout(() => {
+      const tid = setTimeout(() => {
+        this._preloadTimers.delete(tid);
         const src = resolveAsset(rel);
         this._fetchRawSfx(key, src);
       }, idx * 80);
+      this._preloadTimers.add(tid);
     });
   }
 
@@ -250,11 +253,17 @@ class SoundManager {
     }
     if (ctx && !buf) this._decodeSfxKey(key);
 
-    const base = this.sfxPools[key];
     const rel = SFX_PATHS[key];
-    if (!base && !rel) return false;
+    if (!rel) return false;
     try {
-      const node = base && this.sfxReady[key] ? base.cloneNode(true) : new Audio(resolveAsset(rel));
+      let base = this.sfxFallbackNodes[key];
+      if (!base) {
+        base = new Audio(resolveAsset(rel));
+        base.preload = "auto";
+        this.sfxFallbackNodes[key] = base;
+      }
+      const node = base.paused || base.ended ? base : base.readyState >= 2 ? base.cloneNode(false) : base;
+      try { node.currentTime = 0; } catch (e) {}
       node.volume = Math.min(1, this.sfxVolume * volumeMul);
       const p = node.play();
       if (p && p.catch) p.catch(() => {});
