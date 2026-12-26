@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="水豚游乐园" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#ff8f00" />
-  <title>水豚情侣游乐园 • Capybara 6-in-1 Arcade</title>
+  <title>水豚情侣游乐园 • Capybara 8-in-1 Arcade</title>
   <link rel="icon" type="image/x-icon" href="./favicon.ico" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
@@ -17,13 +17,14 @@
   <link rel="stylesheet" href="./css/monopoly.css?v=17" />
   <link rel="stylesheet" href="./css/uno.css?v=17" />
   <link rel="stylesheet" href="./css/arcade.css?v=17" />
+  <link rel="stylesheet" href="./css/new_games.css?v=17" />
 </head>
 <body>
   <div id="app" class="game-shell">
-    <!-- ==================== 联机与六合一游戏大厅 ==================== -->
+    <!-- ==================== 联机与八合一游戏大厅 ==================== -->
     <section id="lobby-screen" class="lobby-screen">
-      <div class="lobby-title-badge">中越双语六合一游乐园 • Capybara Arcade v17</div>
-      <h1 class="lobby-main-title">水豚情侣游乐园<br/><small>Capybara 6-in-1 • 大富翁 • UNO • 飞行棋 • 美食翻翻乐</small></h1>
+      <div class="lobby-title-badge" data-i18n-zh="中越双语八合一游乐园 • Capybara Arcade v17" data-i18n-vi="Công Viên Capybara 8-in-1 • Song Ngữ Trung-Việt">中越双语八合一游乐园 • Capybara Arcade v17</div>
+      <h1 class="lobby-main-title">水豚情侣游乐园<br/><small data-i18n-zh="Capybara 8-in-1 • 大富翁 • UNO • 反应对决 • 节拍战" data-i18n-vi="Capybara 8-in-1 • Cờ Tỷ Phú • UNO • Phản Xạ • Đập Nhịp">Capybara 8-in-1 • 大富翁 • UNO • 反应对决 • 节拍战</small></h1>
 
       <div class="lobby-heroes">
         <div class="hero-preview" onclick="app.openSkinModal(0)">
@@ -39,7 +40,7 @@
       </div>
 
       <div class="lobby-card">
-        <div class="lobby-label">1. 选择游戏 • Chọn trò chơi (6 合 1):</div>
+        <div class="lobby-label" data-i18n-zh="1. 选择游戏 (8 合 1):" data-i18n-vi="1. Chọn trò chơi (8-in-1):">1. 选择游戏 • Chọn trò chơi (8 合 1):</div>
         <div class="arcade-grid">
           <button id="opt-game-monopoly" class="game-switch-btn active" onclick="app.selectLobbyGame('monopoly')">
             🎲 水豚大富翁<br/><small>Cờ Tỷ Phú • 双地图</small>
@@ -58,6 +59,12 @@
           </button>
           <button id="opt-game-suika" class="game-switch-btn" onclick="app.selectLobbyGame('suika')">
             🍉 合成大水豚<br/><small>Ghép Capy • 丢橘子</small>
+          </button>
+          <button id="opt-game-reaction" class="game-switch-btn" onclick="app.selectLobbyGame('reaction')">
+            <span data-i18n-zh="⚡ 闪电反应对决" data-i18n-vi="⚡ Đấu Phản Xạ">⚡ 闪电反应对决</span><br/><small data-i18n-zh="Đấu Phản Xạ • 毫秒PK" data-i18n-vi="Đấu Phản Xạ • PK ms">Đấu Phản Xạ • 毫秒PK</small>
+          </button>
+          <button id="opt-game-rhythm" class="game-switch-btn" onclick="app.selectLobbyGame('rhythm')">
+            <span data-i18n-zh="🥁 橘子节拍战" data-i18n-vi="🥁 Đập Nhịp Quýt">🥁 橘子节拍战</span><br/><small data-i18n-zh="Đập Nhịp Quýt • 双人音游" data-i18n-vi="Đập Nhịp Quýt • Âm nhạc">Đập Nhịp Quýt • 双人音游</small>
           </button>
         </div>
 
@@ -103,6 +110,46 @@
           <div class="map-select-row">
             <button id="opt-suika-race" class="map-opt selected" onclick="app.selectSuikaMode('race')">⏱️ 3分钟竞速赛<br/><small>连击丢捣蛋橘子!</small></button>
             <button id="opt-suika-endless" class="map-opt" onclick="app.selectSuikaMode('endless')">♾️ 无限冲分<br/><small>合成金冠大豚王</small></button>
+          </div>
+        </div>
+
+        <div id="reaction-lobby-config" class="lobby-sub-config" style="display:none;">
+          <div class="lobby-label" data-i18n-zh="2. 闪电反应赛制 (BO5/BO7):" data-i18n-vi="2. Thể thức Đấu Phản Xạ (BO5/BO7):">2. 闪电反应赛制 • Thể thức Đấu Phản Xạ:</div>
+          <div class="map-select-row">
+            <button id="opt-rx-bo5" class="map-opt selected" onclick="app.selectReactionTarget(3)">
+              <span data-i18n-zh="⚡ 五局三胜 BO5" data-i18n-vi="⚡ Thắng 3/5 (BO5)">⚡ 五局三胜 BO5</span><br/><small data-i18n-zh="先赢 3 局称王" data-i18n-vi="Chạm 3 thắng">先赢 3 局称王</small>
+            </button>
+            <button id="opt-rx-bo7" class="map-opt" onclick="app.selectReactionTarget(4)">
+              <span data-i18n-zh="🔥 七局四胜 BO7" data-i18n-vi="🔥 Thắng 4/7 (BO7)">🔥 七局四胜 BO7</span><br/><small data-i18n-zh="先赢 4 局加冕" data-i18n-vi="Chạm 4 thắng">先赢 4 局加冕</small>
+            </button>
+          </div>
+          <div class="map-select-row">
+            <button id="opt-rx-pvp" class="map-opt selected" onclick="app.selectReactionAi(false)">
+              <span data-i18n-zh="👥 情侣同屏/联机" data-i18n-vi="👥 Đấu Đôi / Online">👥 情侣同屏/联机</span><br/><small data-i18n-zh="双区抢橘子 PK" data-i18n-vi="Thi phản xạ 2 vùng">双区抢橘子 PK</small>
+            </button>
+            <button id="opt-rx-ai" class="map-opt" onclick="app.selectReactionAi(true)">
+              <span data-i18n-zh="🤖 挑战水豚 AI" data-i18n-vi="🤖 Đấu với Capy AI">🤖 挑战水豚 AI</span><br/><small data-i18n-zh="单人练手速" data-i18n-vi="Luyện tốc độ tay">单人练手速</small>
+            </button>
+          </div>
+        </div>
+
+        <div id="rhythm-lobby-config" class="lobby-sub-config" style="display:none;">
+          <div class="lobby-label" data-i18n-zh="2. 选择节拍曲目:" data-i18n-vi="2. Chọn bản nhạc Đập Nhịp Quýt:">2. 选择节拍曲目 • Chọn bản nhạc:</div>
+          <div class="map-select-row">
+            <button id="opt-rhy-chill" class="map-opt selected" onclick="app.selectRhythmTrack('chill')">
+              <span data-i18n-zh="♨️ 温泉慢摇" data-i18n-vi="♨️ Onsen Chill">♨️ 温泉慢摇</span><br/><small data-i18n-zh="105 BPM · 约 35 秒" data-i18n-vi="105 BPM · ~35 giây">105 BPM · 约 35 秒</small>
+            </button>
+            <button id="opt-rhy-party" class="map-opt" onclick="app.selectRhythmTrack('party')">
+              <span data-i18n-zh="🏮 夜市狂欢" data-i18n-vi="🏮 Chợ Đêm Sôi Động">🏮 夜市狂欢</span><br/><small data-i18n-zh="132 BPM · 约 40 秒" data-i18n-vi="132 BPM · ~40 giây">132 BPM · 约 40 秒</small>
+            </button>
+          </div>
+          <div class="map-select-row">
+            <button id="opt-rhy-pvp" class="map-opt selected" onclick="app.selectRhythmAi(false)">
+              <span data-i18n-zh="👥 双人节拍对决" data-i18n-vi="👥 Đấu Nhịp 2 Người">👥 双人节拍对决</span><br/><small data-i18n-zh="同屏 4 轨 / 联机竞速" data-i18n-vi="4 làn / Đua Online">同屏 4 轨 / 联机竞速</small>
+            </button>
+            <button id="opt-rhy-ai" class="map-opt" onclick="app.selectRhythmAi(true)">
+              <span data-i18n-zh="🤖 伴奏战 AI" data-i18n-vi="🤖 Đấu cùng AI">🤖 伴奏战 AI</span><br/><small data-i18n-zh="噜噜双轨 vs AI" data-i18n-vi="Lulu 2 làn vs AI">噜噜双轨 vs AI</small>
+            </button>
           </div>
         </div>
 
@@ -165,8 +212,8 @@
           </button>
         </div>
 
-        <div id="room-status-box" class="room-status-box">
-          ✨ 六合一情侣游乐园：大富翁 + UNO + 飞行棋 + 中越美食翻翻乐 + 五子棋 + 合成大水豚！全套 3D 动效与零外链跨网联机！
+        <div id="room-status-box" class="room-status-box" data-i18n-zh="✨ 八合一情侣游乐园：大富翁 + UNO + 飞行棋 + 美食翻翻乐 + 五子棋 + 合成大水豚 + 闪电反应对决 + 橘子节拍战！全套动效与零外链跨网联机！" data-i18n-vi="✨ Công viên 8 trò chơi Capybara: Cờ Tỷ Phú, UNO, Cá Ngựa, Lật Thẻ, Cờ Caro, Ghép Capy, Đấu Phản Xạ & Đập Nhịp Quýt!">
+          ✨ 八合一情侣游乐园：大富翁 + UNO + 飞行棋 + 美食翻翻乐 + 五子棋 + 合成大水豚 + 闪电反应对决 + 橘子节拍战！全套动效与零外链跨网联机！
         </div>
         <button id="btn-pwa-install" class="pwa-install-btn hidden" onclick="app.promptPwaInstall()">
           📲 添加到手机桌面 (当 App 全屏玩 • Thêm vào màn hình chính)
