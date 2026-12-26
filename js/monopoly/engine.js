@@ -46,6 +46,7 @@ export function createMonopolyEngine(ui) {
     extraTurnPending: false,
     isAnimating: false,
     placingRoadblock: false,
+    resultRecorded: false,
     players: [
       { id: 0, nameZh: "噜噜", nameVi: "Lulu", color: "#ff8f00", money: 18000, pos: 0, visualPos: 0, hopHeight: 0, skipTurn: 0, items: [], doubleBuff: false, nextDiceForced: null },
       { id: 1, nameZh: "噜妹", nameVi: "Lumei", color: "#ec407a", money: 18000, pos: 0, visualPos: 0, hopHeight: 0, skipTurn: 0, items: [], doubleBuff: false, nextDiceForced: null },
@@ -345,6 +346,7 @@ export function createMonopolyEngine(ui) {
     state.extraTurnPending = false;
     state.isAnimating = false;
     state.placingRoadblock = false;
+    state.resultRecorded = false;
     state.weatherIdx = 0;
     state.weatherTurnsLeft = 4;
     state.stats = { cuddles: 0, wheels: 0, itemsUsed: 0, duelsWon: 0 };
@@ -1468,6 +1470,27 @@ export function createMonopolyEngine(ui) {
   function openWinnerVoucherModal(winner, loser, reasonZh, reasonVi) {
     sound.playWin();
     const p0 = state.players[0], p1 = state.players[1];
+    const a0 = getTotalAssets(0), a1 = getTotalAssets(1);
+    if (!state.resultRecorded && winner) {
+      state.resultRecorded = true;
+      const winAssets = getTotalAssets(winner.id);
+      const mapObj = getMapObj();
+      ui.recordResult?.({
+        game: "monopoly",
+        winner: winner.id,
+        scores: [a0, a1],
+        isAi: false,
+        meta: {
+          assets: winAssets,
+          mapKey: state.mapKey,
+          winMode: state.winMode,
+          rounds: state.round,
+          perfect: winAssets >= 40000,
+          summaryZh: `${mapObj.nameZh} · 总资产 ${a0.toLocaleString()} : ${a1.toLocaleString()}`,
+          summaryVi: `${mapObj.nameVi} · TS ${a0.toLocaleString()} : ${a1.toLocaleString()}`,
+        },
+      });
+    }
     const p0Props = Object.values(state.ownership).filter((o) => o.owner === 0).length;
     const p1Props = Object.values(state.ownership).filter((o) => o.owner === 1).length;
     const langMode = getLangMode();

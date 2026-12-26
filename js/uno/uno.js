@@ -113,6 +113,7 @@ export function createUnoEngine(ui) {
     animBusy: false,
     justDrawnCardId: null,
     dealAnimPending: false,
+    resultRecorded: false,
   };
 
   let aiTimer = null;
@@ -460,6 +461,24 @@ export function createUnoEngine(ui) {
   function openWinModal(winner) {
     sound.playWin();
     triggerShockAndParticles("#ffca28", 24);
+    if (!state.resultRecorded && winner) {
+      state.resultRecorded = true;
+      const winnerIdx = state.players.findIndex((p) => p.id === winner.id);
+      const isAiWinner = !!winner.isAI || winnerIdx >= 2;
+      ui.recordResult?.({
+        game: "uno",
+        winner: isAiWinner ? 1 : winnerIdx,
+        scores: state.players.slice(0, 2).map((p) => (Array.isArray(p.hand) ? p.hand.length : 0)),
+        isAi: isAiWinner,
+        meta: {
+          playerCount: state.playerCount,
+          winnerNameZh: winner.nameZh,
+          winnerNameVi: winner.nameVi,
+          summaryZh: `${state.playerCount}人局 · ${winner.nameZh} 率先出完手牌`,
+          summaryVi: `${state.playerCount} người · ${winner.nameVi} hết bài trước`,
+        },
+      });
+    }
     ui.openModal({
       ribbon: t("🏆 水豚 UNO 决出胜负", "🏆 Kết thúc UNO"),
       icon: "👑",
@@ -1045,6 +1064,7 @@ export function createUnoEngine(ui) {
     state.prevTopCard = null;
     state.justDrawnCardId = null;
     state.dealAnimPending = true;
+    state.resultRecorded = false;
     state.players = unoCreatePlayers(n);
 
     const deck = unoBuildDeck();
@@ -1176,7 +1196,10 @@ export function createUnoEngine(ui) {
     state.winnerIdx = typeof u.winnerIdx === "number" ? u.winnerIdx : -1;
     state.drewThisTurn = !!u.drewThisTurn;
     state.deck = new Array(u.deckCount || 0).fill(null);
-    if (eventType === "UNO_INIT") state.dealAnimPending = true;
+    if (eventType === "UNO_INIT") {
+      state.dealAnimPending = true;
+      state.resultRecorded = false;
+    }
 
     if (Array.isArray(u.players)) {
       state.players = u.players.map((rp, idx) => ({

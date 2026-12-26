@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="./css/uno.css?v=17" />
   <link rel="stylesheet" href="./css/arcade.css?v=17" />
   <link rel="stylesheet" href="./css/a11y.css?v=17" />
+  <link rel="stylesheet" href="./css/stats.css?v=17" />
 </head>
 <body>
   <div id="app" class="game-shell">
@@ -77,6 +78,18 @@
           <div id="lobby-skin-lumei" class="hero-skin-tag">👗 经典手办</div>
         </div>
       </div>
+
+      <button
+        id="btn-lobby-stats"
+        type="button"
+        class="lobby-stats-btn"
+        data-i18n-zh="🏆 战绩成就"
+        data-i18n-vi="🏆 Thành Tích"
+        onclick="app.openStatsPage()"
+      >
+        <span class="lobby-stats-label">🏆 战绩成就 • Thành Tích</span>
+        <span class="lobby-stats-count">🏅 0/12 · 0局</span>
+      </button>
 
       <div class="lobby-card">
         <div
@@ -337,6 +350,18 @@
         </div>
 
         <div class="control-group">
+          <button
+            type="button"
+            id="btn-stats-hud"
+            class="glossy-chip chip-amber"
+            onclick="app.openStatsPage()"
+            data-i18n-mode="short"
+            data-i18n-zh="🏆 战绩"
+            data-i18n-vi="🏆 Kỷ lục"
+            data-i18n-aria-zh="打开战绩与成就徽章页面"
+            data-i18n-aria-vi="Mở trang thành tích và huy hiệu"
+            aria-label="打开战绩与成就徽章页面 • Mở trang thành tích và huy hiệu"
+          >🏆 战绩</button>
           <button
             type="button"
             id="btn-audio"
@@ -774,6 +799,10 @@
       <div id="cuddle-arena" class="cuddle-arena"></div>
       <div id="cuddle-score-pill" class="cuddle-score-pill" role="status" aria-live="polite">⏱️ 5s • 💰 +300</div>
     </div>
+
+    <!-- ==================== 战绩与成就全屏层 ==================== -->
+    <section id="stats-screen" class="stats-screen hidden" aria-hidden="true"></section>
+    <div id="achievement-toast-layer" class="ach-toast-layer" aria-live="polite"></div>
   </div>
 
   <script type="module" src="./js/main.js?v=17"></script>

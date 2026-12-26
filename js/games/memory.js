@@ -32,11 +32,13 @@ export function createMemoryEngine(ui) {
     scores: [0, 0],
     pairs: [0, 0],
     streaks: [0, 0],
+    maxStreaks: [0, 0],
     collected: [[], []], // dishIds collected by each player
     hintsLeft: [1, 1],
     hintedIndices: [],
     busy: false,
     winnerId: null,
+    resultRecorded: false,
     dealAnim: false,
     aiMemory: new Map(), // dishId -> Set(cardIdx)
     timers: [],
@@ -108,11 +110,13 @@ export function createMemoryEngine(ui) {
     state.scores = [0, 0];
     state.pairs = [0, 0];
     state.streaks = [0, 0];
+    state.maxStreaks = [0, 0];
     state.collected = [[], []];
     state.hintsLeft = [1, 1];
     state.hintedIndices = [];
     state.busy = false;
     state.winnerId = null;
+    state.resultRecorded = false;
     state.dealAnim = true;
     state.aiMemory = new Map();
   }
@@ -191,6 +195,26 @@ export function createMemoryEngine(ui) {
     state.winnerId = evaluateMemoryWinner(state.scores);
     sound.playWin();
     updateHud();
+
+    if (!state.resultRecorded) {
+      state.resultRecorded = true;
+      const humanMaxStreak = state.vsAi
+        ? state.maxStreaks[0]
+        : Math.max(state.maxStreaks[0], state.maxStreaks[1]);
+      ui.recordResult?.({
+        game: "memory",
+        winner: state.winnerId,
+        scores: [s0, s1],
+        isAi: state.vsAi && state.winnerId === 1,
+        meta: {
+          gridMode: state.gridMode,
+          pairs: [...state.pairs],
+          maxStreak: humanMaxStreak,
+          summaryZh: `${state.gridMode} 美食翻翻乐 · ${s0}:${s1}${humanMaxStreak >= 2 ? ` (最高${humanMaxStreak}连击)` : ""}`,
+          summaryVi: `Lật Thẻ ${state.gridMode} · ${s0}:${s1}${humanMaxStreak >= 2 ? ` (Combo ×${humanMaxStreak})` : ""}`,
+        },
+      });
+    }
 
     const p1Name = playerLabel(1);
     const title =
@@ -274,6 +298,9 @@ export function createMemoryEngine(ui) {
         c1.owner = actor;
         c2.owner = actor;
         state.streaks[actor] += 1;
+        if (state.streaks[actor] > state.maxStreaks[actor]) {
+          state.maxStreaks[actor] = state.streaks[actor];
+        }
         state.pairs[actor] += 1;
         const pts = calcMemoryMatchPoints(state.streaks[actor]);
         state.scores[actor] += pts;
