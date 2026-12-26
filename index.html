@@ -8,15 +8,30 @@
   <meta name="apple-mobile-web-app-title" content="水豚游乐园" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#ff8f00" />
+  <meta name="description" content="中越双语八合一情侣联机游乐园（支持离线畅玩）：大富翁、UNO、飞行棋、中越美食翻翻乐、五子棋、合成大水豚等 8 款情侣派对游戏 • 8 Trò Chơi Đôi Trung - Việt." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="水豚情侣游乐园 • Capybara 8-in-1 Couple Arcade" />
+  <meta property="og:description" content="中越双语八合一情侣联机游乐园，支持 PWA 安装与离线畅玩！8 Trò Chơi Đôi Trung - Việt, chơi offline & online." />
+  <meta property="og:image" content="./assets/icons/og-share.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="水豚情侣游乐园 • Capybara 8-in-1 Couple Arcade" />
+  <meta name="twitter:description" content="中越双语八合一情侣联机游乐园，支持 PWA 离线畅玩 • 8 Trò Chơi Đôi Trung - Việt." />
+  <meta name="twitter:image" content="./assets/icons/og-share.png" />
   <title>水豚情侣游乐园 • Capybara 6-in-1 Arcade</title>
   <link rel="icon" type="image/x-icon" href="./favicon.ico" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.json" />
+  <link rel="preload" as="style" href="./css/base.css?v=17" />
+  <link rel="preload" as="image" href="./assets/images/lulu_classic.webp?v=17" type="image/webp" />
+  <link rel="preload" as="image" href="./assets/images/lumei_classic.webp?v=17" type="image/webp" />
   <link rel="stylesheet" href="./css/base.css?v=17" />
   <link rel="stylesheet" href="./css/monopoly.css?v=17" />
   <link rel="stylesheet" href="./css/uno.css?v=17" />
   <link rel="stylesheet" href="./css/arcade.css?v=17" />
+  <link rel="stylesheet" href="./css/pwa.css?v=17" />
 </head>
 <body>
   <div id="app" class="game-shell">
@@ -27,12 +42,12 @@
 
       <div class="lobby-heroes">
         <div class="hero-preview" onclick="app.openSkinModal(0)">
-          <img id="lobby-img-lulu" alt="噜噜 Lulu" />
+          <img id="lobby-img-lulu" alt="噜噜 Lulu" decoding="async" fetchpriority="high" />
           <span>🇨🇳 噜噜 Lulu</span>
           <div id="lobby-skin-lulu" class="hero-skin-tag">👗 经典手办</div>
         </div>
         <div class="hero-preview" onclick="app.openSkinModal(1)">
-          <img id="lobby-img-lumei" alt="噜妹 Lumei" />
+          <img id="lobby-img-lumei" alt="噜妹 Lumei" decoding="async" fetchpriority="high" />
           <span>🇻🇳 噜妹 Lumei</span>
           <div id="lobby-skin-lumei" class="hero-skin-tag">👗 经典手办</div>
         </div>
@@ -198,7 +213,7 @@
       <div class="players-bar">
         <div id="card-p1" class="player-card p1-card active-turn">
           <div class="avatar-ring p1-ring" onclick="app.openSkinModal(0)" title="点击换装">
-            <img id="avatar-p1" alt="Lulu" />
+            <img id="avatar-p1" alt="Lulu" loading="lazy" decoding="async" />
           </div>
           <div class="player-info">
             <div class="player-name-row">
@@ -218,7 +233,7 @@
 
         <div id="card-p2" class="player-card p2-card">
           <div class="avatar-ring p2-ring" onclick="app.openSkinModal(1)" title="点击换装">
-            <img id="avatar-p2" alt="Lumei" />
+            <img id="avatar-p2" alt="Lumei" loading="lazy" decoding="async" />
           </div>
           <div class="player-info">
             <div class="player-name-row">
@@ -384,9 +399,9 @@
     <div id="cuddle-overlay" class="cuddle-overlay hidden">
       <div class="cuddle-header">
         <div class="cuddle-heroes">
-          <img id="cuddle-img-lulu" alt="Lulu" />
+          <img id="cuddle-img-lulu" alt="Lulu" loading="lazy" decoding="async" />
           <span style="font-size:28px;">💖</span>
-          <img id="cuddle-img-lumei" alt="Lumei" />
+          <img id="cuddle-img-lumei" alt="Lumei" loading="lazy" decoding="async" />
         </div>
         <div class="cuddle-title-txt" id="cuddle-title">💖 水豚同格红包雨触发！</div>
         <div class="cuddle-sub-txt" id="cuddle-sub">5 秒内狂点掉落的橘子和红包，双方共享收益！</div>

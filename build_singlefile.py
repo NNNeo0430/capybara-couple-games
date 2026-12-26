@@ -33,8 +33,8 @@ def main():
     html = read_text("index.html")
 
     # Inline CSS
-    css_bundle = "\n".join(read_text(p) for p in ["css/base.css", "css/monopoly.css", "css/uno.css", "css/arcade.css"])
-    html = re.sub(r'\s*<link\s+rel="(manifest|icon|apple-touch-icon)"[^>]*>\s*', "\n", html)
+    css_bundle = "\n".join(read_text(p) for p in ["css/base.css", "css/monopoly.css", "css/uno.css", "css/arcade.css", "css/pwa.css"])
+    html = re.sub(r'\s*<link\s+rel="(manifest|icon|apple-touch-icon|preload)"[^>]*>\s*', "\n", html)
     html = re.sub(r'\s*<link\s+rel="stylesheet"[^>]*>\s*', "\n", html)
     html = html.replace("</head>", f"  <style>\n{css_bundle}\n  </style>\n</head>")
 
@@ -67,6 +67,7 @@ def main():
         "js/games/memory.js",
         "js/games/gomoku.js",
         "js/games/suika.js",
+        "js/pwa.js",
         "js/main.js",
     ]
     js_bundle = "\n\n".join(f"// ===== {p} =====\n" + strip_es_module(read_text(p)) for p in js_order)
