@@ -18,7 +18,7 @@ import {
   hasRegionMonopoly,
   evaluateMonopolyWinner,
 } from "../core/rules.js?v=17";
-import { t, tShort, getLangMode } from "../i18n.js?v=17";
+import { t, tShort, getLangMode, prefersReducedMotion } from "../i18n.js?v=17";
 import { sound } from "../audio.js?v=17";
 import { net } from "../network.js?v=17";
 import { activeSkins, setSkin } from "../skins.js?v=17";
@@ -151,6 +151,8 @@ export function createMonopolyEngine(ui) {
   function getMapObj() { return MAPS[state.mapKey]; }
   function getCoords() { return MAPS[state.mapKey].coords; }
   function getWeather() { return WEATHER_EVENTS[state.weatherIdx] || WEATHER_EVENTS[0]; }
+  function pName(p) { return p ? (getLangMode() === "vi" ? p.nameVi : p.nameZh) : ""; }
+  function tileShort(tile) { return tile ? (getLangMode() === "vi" ? tile.vi : tile.zh) : ""; }
 
   function getRegionTiles(regionKey) {
     const out = [];
@@ -295,7 +297,7 @@ export function createMonopolyEngine(ui) {
     const subEl = document.getElementById("lbl-roll-sub");
     if (mainEl && subEl) {
       if (cur.nextDiceForced && isMyTurn) {
-        mainEl.textContent = `🎯 遥控 ${cur.nextDiceForced} 点`;
+        mainEl.textContent = tShort(`🎯 遥控 ${cur.nextDiceForced} 点`, `🎯 Khóa ${cur.nextDiceForced} nút`);
         subEl.textContent = t(`${cur.nameZh} 出发`, `${cur.nameVi} đi ngay`);
       } else if (langMode === "bilingual") {
         mainEl.textContent = isMyTurn ? `${cur.nameZh} 掷骰子` : `等待 ${cur.nameZh}`;
@@ -315,7 +317,17 @@ export function createMonopolyEngine(ui) {
     if (btnBag) btnBag.disabled = state.isAnimating;
 
     const btnMap = document.getElementById("btn-map");
-    if (btnMap) btnMap.textContent = state.mapKey === "cn" ? tShort("🇨🇳 中国图", "🇨🇳 Trung Quốc") : tShort("🇻🇳 越南图", "🇻🇳 Việt Nam");
+    if (btnMap) btnMap.textContent = state.mapKey === "cn" ? tShort("🇨🇳 中国图", "🇨🇳 TQ") : tShort("🇻🇳 越南图", "🇻🇳 VN");
+
+    if (!state.hasMovedOnce && net.mode === "local") {
+      const ticker = document.getElementById("log-ticker");
+      if (ticker && cur) {
+        ticker.textContent = t(
+          `请${cur.nameZh}掷骰子 • 轻点城市查地契/抵押，双指自由缩放或点「🔍 全图」看全局！`,
+          `Mời ${cur.nameVi} tung xúc xắc • Chạm ô xem đất, kéo 2 ngón phóng to!`
+        );
+      }
+    }
     if (ui.onHudRefresh) ui.onHudRefresh();
   }
 
@@ -722,16 +734,20 @@ export function createMonopolyEngine(ui) {
     let salary = wObj.startSalary;
     if (player.doubleBuff) { salary *= 2; player.doubleBuff = false; }
     player.money += salary;
-    let bonusTxt = "";
+    let bonusZh = "";
+    let bonusVi = "";
     if (wObj.id === "spring" || Math.random() < 0.5) {
       const gained = grantRandomItem(player);
-      if (gained) bonusTxt = ` + 🎁${gained.zh}`;
+      if (gained) {
+        bonusZh = ` + 🎁${gained.zh}`;
+        bonusVi = ` + 🎁${gained.vi}`;
+      }
     }
     sound.playCoin();
     const c = getCoords()[0];
     if (renderer) renderer.spawnParticles(c.x, c.y, "💰", 18);
     floatDelta(0, salary);
-    ui.showToast(t(`${player.nameZh} 经过起点 +${salary.toLocaleString()}${bonusTxt}！`, `${player.nameVi} qua Bắt đầu +${salary.toLocaleString()}!`));
+    ui.showToast(t(`${player.nameZh} 经过起点 +${salary.toLocaleString()}${bonusZh}！`, `${player.nameVi} qua Bắt đầu +${salary.toLocaleString()}${bonusVi}!`));
     refreshHUD();
   }
 
@@ -786,9 +802,9 @@ export function createMonopolyEngine(ui) {
     const customEl = document.getElementById("modal-custom");
     customEl.innerHTML = `
       <div class="duel-arena">
-        <div class="duel-box"><div class="duel-name">${player.nameZh}</div><div class="duel-die ${won ? "win" : ""}">🎲 ${pRoll}</div></div>
+        <div class="duel-box"><div class="duel-name">${pName(player)}</div><div class="duel-die ${won ? "win" : ""}">🎲 ${pRoll}</div></div>
         <div class="duel-vs">VS</div>
-        <div class="duel-box"><div class="duel-name">${ownerPlayer.nameZh}</div><div class="duel-die ${!won ? "win" : ""}">🎲 ${oRoll}</div></div>
+        <div class="duel-box"><div class="duel-name">${pName(ownerPlayer)}</div><div class="duel-die ${!won ? "win" : ""}">🎲 ${oRoll}</div></div>
       </div>
     `;
     sound.playDice();
@@ -833,9 +849,9 @@ export function createMonopolyEngine(ui) {
         if (player.money >= buyCost) {
           const discountTag = wObj.buyMul < 1 ? ` (${wObj.icon}${Math.round(wObj.buyMul * 100)}%)` : "";
           ui.openModal({
-            ribbon: t(`发现新地标 • ${regInfo ? regInfo.zh : ""}`, "Khám phá địa danh mới"),
+            ribbon: t(`发现新地标${regInfo ? ` • ${regInfo.zh}` : ""}`, `Khám phá địa danh${regInfo ? ` • ${regInfo.vi}` : ""}`),
             icon: tile.icon,
-            title: `${tile.zh} • ${tile.vi}`,
+            title: t(tile.zh, tile.vi),
             desc: t(`属于【${regInfo ? regInfo.zh : ""}】区域！买下立刻插上你的水豚头像标记，集齐连片租金 ×1.5！`, `Thuộc khu ${regInfo ? regInfo.vi : ""}! Mua để gắn huy hiệu Capybara, đủ bộ khu tăng thuê ×1.5!`),
             price: `💰 ${buyCost.toLocaleString()}${discountTag}`,
             buttons: [
@@ -871,7 +887,7 @@ export function createMonopolyEngine(ui) {
           if (player.money >= redeemCost) {
             ui.openModal({
               ribbon: t("🏦 赎回抵押地产", "🏦 Chuộc lại đất thế chấp"),
-              icon: "🏦", title: `${tile.zh} • ${tile.vi}`,
+              icon: "🏦", title: t(tile.zh, tile.vi),
               desc: t("是否赎回这座城市恢复收租能力？", "Chuộc lại thành phố này để thu tiền thuê trở lại?"),
               price: `💰 ${redeemCost.toLocaleString()}`,
               buttons: [
@@ -898,7 +914,7 @@ export function createMonopolyEngine(ui) {
           const discountTag = wObj.buyMul < 1 ? ` (${wObj.icon}${Math.round(wObj.buyMul * 100)}%)` : "";
           ui.openModal({
             ribbon: t(`升级加头 ★${own.level} → ★${own.level + 1}`, `Nâng cấp ★${own.level + 1}`),
-            icon: own.level === 1 ? "✨" : "👑", title: `${tile.zh} • ${tile.vi}`,
+            icon: own.level === 1 ? "✨" : "👑", title: t(tile.zh, tile.vi),
             desc: t(`回到自己的城市啦！升级为【${nextName}】，地图上多叠一个水豚头，过路费大幅飙升！`, `Nâng cấp thành ${nextName} để tăng mạnh tiền thuê!`),
             price: `🔨 ${upCost.toLocaleString()}${discountTag}`,
             buttons: [
@@ -969,8 +985,8 @@ export function createMonopolyEngine(ui) {
           ui.openModal({
             ribbon: t("💸 踩中对方地标", "💸 Nộp tiền thuê"),
             icon: tile.icon,
-            title: `${ownerPlayer.nameZh} 的 ${tile.zh} (★${own.level})`,
-            desc: t(`需支付过路费 ${rent.toLocaleString()} 金币${ownerDoubled ? "（含对方双倍卡）" : ""}。可以直接付款、用护盾，或发起【骰子砍价对决】！`, `Tiền thuê: ${rent.toLocaleString()} xu. Trả ngay, dùng khiên hoặc đấu xúc xắc giảm 50%!`),
+            title: t(`${ownerPlayer.nameZh} 的 ${tile.zh} (★${own.level})`, `${tile.vi} của ${ownerPlayer.nameVi} (★${own.level})`),
+            desc: t(`需支付过路费 ${rent.toLocaleString()} 金币${ownerDoubled ? "（含对方双倍卡）" : ""}。可以直接付款、用护盾，或发起【骰子砍价对决】！`, `Tiền thuê: ${rent.toLocaleString()} xu${ownerDoubled ? " (kèm Thẻ ×2)" : ""}. Trả ngay, dùng khiên hoặc đấu xúc xắc giảm 50%!`),
             price: `💸 ${rent.toLocaleString()}`,
             buttons,
           });
@@ -1030,7 +1046,7 @@ export function createMonopolyEngine(ui) {
     const buttons = [];
     if (canBuySale) {
       buttons.push({
-        text: t(`5折抢购 ${saleItem.icon}${saleItem.zh} (${halfPrice})`, `Mua nửa giá (${halfPrice})`),
+        text: t(`5折抢购 ${saleItem.icon}${saleItem.zh} (${halfPrice})`, `Mua nửa giá ${saleItem.icon}${saleItem.vi} (${halfPrice})`),
         cls: "m-btn-gold",
         onClick: () => {
           player.money -= halfPrice; player.items.push(saleKey);
@@ -1046,26 +1062,29 @@ export function createMonopolyEngine(ui) {
     ui.openModal({
       ribbon: t("🛍️ 水豚道具铺", "🛍️ Tiệm Đạo Cụ"),
       icon: "🛍️", title: t("欢迎光临道具铺！", "Chào mừng đến Tiệm Thẻ!"),
-      desc: freeText + (canBuySale ? `\n\n🔥 ${t(`今日 5 折特惠：${saleItem.icon}${saleItem.zh}（${saleItem.descZh}）`, `Giảm 50%: ${saleItem.icon}${saleItem.vi}`)}` : ""),
-      price: canBuySale ? `🔥 5折特惠 💰 ${halfPrice}` : "🎁 免费福利",
+      desc: freeText + (canBuySale ? `\n\n🔥 ${t(`今日 5 折特惠：${saleItem.icon}${saleItem.zh}（${saleItem.descZh}）`, `Giảm 50%: ${saleItem.icon}${saleItem.vi} (${saleItem.descVi})`)}` : ""),
+      price: canBuySale ? tShort(`🔥 5折特惠 💰 ${halfPrice}`, `🔥 Giảm 50% 💰 ${halfPrice}`) : tShort("🎁 免费福利", "🎁 Quà miễn phí"),
       buttons,
     });
   }
 
   function openEventCardModal(player, card) {
     const coord = getCoords()[player.pos];
-    let badgeText = "✨ 惊喜事件";
+    let badgeText = tShort("✨ 惊喜事件", "✨ Sự kiện bất ngờ");
     if (card.moneyDelta) badgeText = `${card.moneyDelta > 0 ? "+" : ""}${card.moneyDelta.toLocaleString()} 💰`;
     else if (card.transferFromOther) badgeText = `+${card.transferFromOther.toLocaleString()} 🧧`;
-    else if (card.bothMoneyDelta) badgeText = `双方 +${card.bothMoneyDelta.toLocaleString()} 🎊`;
-    else if (card.extraTurn) badgeText = "⚡ 额外连动";
-    else if (card.moveForward) badgeText = `🚄 前冲 +${card.moveForward} 格`;
-    else if (card.moveBackward) badgeText = `🦀 后退 ${card.moveBackward} 格`;
+    else if (card.bothMoneyDelta) badgeText = tShort(`双方 +${card.bothMoneyDelta.toLocaleString()} 🎊`, `Cả hai +${card.bothMoneyDelta.toLocaleString()} 🎊`);
+    else if (card.extraTurn) badgeText = tShort("⚡ 额外连动", "⚡ Thêm 1 lượt");
+    else if (card.moveForward) badgeText = tShort(`🚄 前冲 +${card.moveForward} 格`, `🚄 Tiến +${card.moveForward} ô`);
+    else if (card.moveBackward) badgeText = tShort(`🦀 后退 ${card.moveBackward} 格`, `🦀 Lùi ${card.moveBackward} ô`);
+
+    const langMode = getLangMode();
+    const descText = langMode === "zh" ? card.descZh : langMode === "vi" ? card.descVi : `${card.descZh}\n\n🇻🇳 ${card.descVi}`;
 
     ui.openModal({
       ribbon: t("💌 奇遇事件卡", "💌 Thẻ Cơ Hội"),
-      icon: card.icon, title: `${card.titleZh} • ${card.titleVi}`,
-      desc: `${card.descZh}\n\n🇻🇳 ${card.descVi}`,
+      icon: card.icon, title: t(card.titleZh, card.titleVi),
+      desc: descText,
       price: badgeText,
       buttons: [{ text: t("执行效果", "Nhận ngay"), cls: "m-btn-pink", onClick: () => { ui.closeModal(); resolveEventCard(player, card, coord); } }],
     });
@@ -1073,7 +1092,7 @@ export function createMonopolyEngine(ui) {
 
   function resolveEventCard(player, card, coord) {
     const other = state.players[1 - player.id];
-    let msg = `${card.icon} ${card.titleZh}`;
+    let msg = `${card.icon} ${tShort(card.titleZh, card.titleVi)}`;
 
     if (card.moneyDelta) {
       let delta = card.moneyDelta;
@@ -1226,8 +1245,8 @@ export function createMonopolyEngine(ui) {
       </div>`;
     ui.openModal({
       ribbon: t("🎡 命运幸运大转盘", "🎡 Vòng Quay May Mắn"),
-      icon: "", title: `${player.nameZh} 的好运时刻`, desc: "", customHtmlReady: true,
-      buttons: readOnly ? [] : [{ text: t("🎰 开始转动！", "🎰 Quay ngay!"), cls: "m-btn-pink", onClick: () => spinLuckyWheel(player) }],
+      icon: "", title: t(`${player.nameZh} 的好运时刻`, `Khoảnh khắc may mắn của ${player.nameVi}`), desc: "", customHtmlReady: true,
+      buttons: readOnly ? [] : [{ text: t("🎰 开始转动！", "🎰 Quay ngay!"), cls: "m-btn-pink", preventEscape: true, onClick: () => spinLuckyWheel(player) }],
     });
     drawLuckyWheel(wheelAngle);
     if (readOnly && typeof forcedSliceIdx === "number") spinLuckyWheel(player, { readOnly: true, forcedSliceIdx });
@@ -1269,7 +1288,7 @@ export function createMonopolyEngine(ui) {
         if (readOnly) {
           const sl = WHEEL_SLICES[targetSliceIdx];
           const stEl = document.getElementById("wheel-status");
-          if (stEl) stEl.textContent = `${sl.icon} ${player.nameZh} 抽中【${sl.labelZh}】！`;
+          if (stEl) stEl.textContent = t(`${sl.icon} ${player.nameZh} 抽中【${sl.labelZh}】！`, `${sl.icon} ${player.nameVi} quay trúng [${sl.labelVi}]!`);
           sound.playSweet();
           scheduleTimer(() => ui.closeModal(), 1200);
         } else resolveLuckyWheelSlice(player, WHEEL_SLICES[targetSliceIdx]);
@@ -1288,8 +1307,10 @@ export function createMonopolyEngine(ui) {
       player.money += amt; floatDelta(player.pos, amt);
       msg = t(`🎉 抽中暴富大奖 +${amt.toLocaleString()} 金币！`, `🎉 Trúng lớn +${amt.toLocaleString()} xu!`);
     } else if (sl.id === "item2") {
-      const names = [grantRandomItem(player), grantRandomItem(player)].filter(Boolean).map((x) => x.icon + x.zh).join(" + ");
-      if (names) msg = t(`🎁 抽中道具大礼包：${names}！`, `🎁 Nhận đạo cụ: ${names}!`);
+      const gained = [grantRandomItem(player), grantRandomItem(player)].filter(Boolean);
+      const namesZh = gained.map((x) => x.icon + x.zh).join(" + ");
+      const namesVi = gained.map((x) => x.icon + x.vi).join(" + ");
+      if (gained.length > 0) msg = t(`🎁 抽中道具大礼包：${namesZh}！`, `🎁 Nhận đạo cụ: ${namesVi}!`);
       else { player.money += 1000; floatDelta(player.pos, 1000); msg = t("🎁 背包已满，折现 +1,000 金币！", "🎁 Túi đầy, +1,000 xu!"); }
     } else if (sl.id === "tea") {
       let amt = 1200; if (player.doubleBuff) { amt *= 2; player.doubleBuff = false; }
@@ -1317,6 +1338,7 @@ export function createMonopolyEngine(ui) {
     const actionsEl = document.getElementById("modal-actions");
     actionsEl.innerHTML = "";
     const okBtn = document.createElement("button");
+    okBtn.type = "button";
     okBtn.className = "m-btn m-btn-green";
     okBtn.textContent = triggerFly ? t("✈️ 立刻起飞！", "✈️ Bay ngay!") : t("开心收下", "Nhận ngay");
     okBtn.onclick = () => {
@@ -1418,8 +1440,8 @@ export function createMonopolyEngine(ui) {
     const list = document.createElement("div"); list.className = "asset-list";
     mortgageable.forEach((m) => {
       const row = document.createElement("div"); row.className = "asset-item";
-      row.innerHTML = `<span>${m.tile.icon} ${m.tile.zh} ★${m.own.level}</span>`;
-      const btn = document.createElement("button"); btn.className = "item-use-btn";
+      row.innerHTML = `<span>${m.tile.icon} ${tileShort(m.tile)} ★${m.own.level}</span>`;
+      const btn = document.createElement("button"); btn.type = "button"; btn.className = "item-use-btn";
       btn.textContent = `🏦 +${m.val.toLocaleString()}`;
       btn.onclick = () => {
         m.own.mortgaged = true; debtor.money += m.val; floatDelta(m.idx, m.val);
@@ -1448,28 +1470,31 @@ export function createMonopolyEngine(ui) {
     const p0 = state.players[0], p1 = state.players[1];
     const p0Props = Object.values(state.ownership).filter((o) => o.owner === 0).length;
     const p1Props = Object.values(state.ownership).filter((o) => o.owner === 1).length;
+    const langMode = getLangMode();
+    const p0Label = langMode === "vi" ? "🧡 Lulu" : langMode === "zh" ? "🧡 噜噜" : "🧡 噜噜 Lulu";
+    const p1Label = langMode === "vi" ? "💖 Lumei" : langMode === "zh" ? "💖 噜妹" : "💖 噜妹 Lumei";
     document.getElementById("modal-custom").innerHTML = `
       <div class="voucher-box">
-        <div class="voucher-title">🏆 水豚冠军荣誉奖状 • Cúp Vô Địch Capybara</div>
+        <div class="voucher-title">${t("🏆 水豚冠军荣誉奖状", "🏆 Cúp Vô Địch Capybara")}</div>
         <div style="font-size:12px;font-weight:800;color:#5c2f14;line-height:1.45;">
           ${t(
             `恭喜 <b>${winner.nameZh}</b> 在本场中越大富翁对决中荣获大赢家！`,
             `Chúc mừng <b>${winner.nameVi}</b> đã giành chiến thắng chung cuộc!`
           )}
         </div>
-        <div style="font-size:10.5px;font-weight:700;color:#8d6e63;margin-top:4px;">
+        <div style="font-size:10.5px;font-weight:700;color:#5e3a20;margin-top:4px;">
           💖 ${tShort("红包雨", "Lì xì")} ${state.stats.cuddles} • 🎡 ${tShort("转盘", "Quay")} ${state.stats.wheels} • 🎲 ${tShort("砍价胜", "Đấu thắng")} ${state.stats.duelsWon} • 🎒 ${tShort("用卡", "Thẻ")} ${state.stats.itemsUsed}
         </div>
       </div>
       <div class="voucher-stats">
         <div class="voucher-stat-card">
-          <div style="color:#d84315;">🧡 噜噜 Lulu</div>
+          <div style="color:#b83800;">${p0Label}</div>
           <div>${tShort("现金", "Tiền mặt")}: ${p0.money.toLocaleString()}</div>
           <div>${tShort("地产", "Đất")}: ${p0Props}${tShort("处", " ô")} (${countMonopolies(0)}✨)</div>
           <div>${tShort("总资产", "Tổng TS")}: <b>${getTotalAssets(0).toLocaleString()}</b></div>
         </div>
         <div class="voucher-stat-card">
-          <div style="color:#c2185b;">💖 噜妹 Lumei</div>
+          <div style="color:#a8104a;">${p1Label}</div>
           <div>${tShort("现金", "Tiền mặt")}: ${p1.money.toLocaleString()}</div>
           <div>${tShort("地产", "Đất")}: ${p1Props}${tShort("处", " ô")} (${countMonopolies(1)}✨)</div>
           <div>${tShort("总资产", "Tổng TS")}: <b>${getTotalAssets(1).toLocaleString()}</b></div>
@@ -1505,7 +1530,7 @@ export function createMonopolyEngine(ui) {
       if (nextIdx === state.weatherIdx) nextIdx = (nextIdx + 1) % WEATHER_EVENTS.length;
       state.weatherIdx = nextIdx; state.weatherTurnsLeft = 4;
       const wObj = getWeather();
-      ui.showToast(`${wObj.icon} 节气更替【${wObj.zh}】：${wObj.effectZh}`);
+      ui.showToast(t(`${wObj.icon} 节气更替【${wObj.zh}】：${wObj.effectZh}`, `${wObj.icon} Đổi tiết khí [${wObj.vi}]: ${wObj.effectVi}`));
     }
   }
 
@@ -1610,15 +1635,17 @@ export function createMonopolyEngine(ui) {
     const player = state.players[ownerIdx];
     const customEl = document.getElementById("modal-custom");
     customEl.innerHTML = "";
+    const langMode = getLangMode();
     if (player.items.length === 0) {
-      customEl.innerHTML = `<div style="text-align:center;font-size:12.5px;font-weight:800;color:#8d6e63;padding:10px 0;">${t("背包空空如也～经过起点、道具铺或转盘都可以获得道具！", "Túi đang trống! Qua Tiệm Thẻ hoặc Vòng Quay để nhận đạo cụ!")}</div>`;
+      customEl.innerHTML = `<div style="text-align:center;font-size:12.5px;font-weight:800;color:#5e3a20;padding:10px 0;">${t("背包空空如也～经过起点、道具铺或转盘都可以获得道具！", "Túi đang trống! Qua Tiệm Thẻ hoặc Vòng Quay để nhận đạo cụ!")}</div>`;
     } else {
       const list = document.createElement("div"); list.className = "item-list";
       player.items.forEach((key, idx) => {
         const def = ITEM_DEFS[key];
         const card = document.createElement("div"); card.className = "item-card";
-        card.innerHTML = `<div class="item-card-left"><div class="item-card-ico">${def.icon}</div><div><div class="item-card-name">${def.zh} <small style="opacity:0.7;">${def.vi}</small></div><div class="item-card-desc">${getLangMode() === "vi" ? def.descVi : def.descZh}</div></div></div>`;
-        const btn = document.createElement("button"); btn.className = "item-use-btn";
+        const itemTitle = langMode === "zh" ? def.zh : langMode === "vi" ? def.vi : `${def.zh} <small style="opacity:0.85;">${def.vi}</small>`;
+        card.innerHTML = `<div class="item-card-left"><div class="item-card-ico" aria-hidden="true">${def.icon}</div><div><div class="item-card-name">${itemTitle}</div><div class="item-card-desc">${langMode === "vi" ? def.descVi : def.descZh}</div></div></div>`;
+        const btn = document.createElement("button"); btn.type = "button"; btn.className = "item-use-btn";
         if (key === "freerent") { btn.textContent = t("被动", "Tự động"); btn.disabled = true; }
         else { btn.textContent = t("使用", "Dùng"); btn.disabled = !isMyTurn || ownerIdx !== state.turn; btn.onclick = () => useItemFromBag(player, idx, key); }
         card.appendChild(btn); list.appendChild(card);
@@ -1626,7 +1653,7 @@ export function createMonopolyEngine(ui) {
       customEl.appendChild(list);
     }
     ui.openModal({
-      ribbon: t(`🎒 ${player.nameZh} 的道具背包 (${player.items.length}/4)`, `🎒 Túi đạo cụ (${player.items.length}/4)`),
+      ribbon: t(`🎒 ${player.nameZh} 的道具背包 (${player.items.length}/4)`, `🎒 Túi đạo cụ ${player.nameVi} (${player.items.length}/4)`),
       icon: "🎒", title: t("战术道具卡", "Thẻ Đạo Cụ Chiến Thuật"),
       desc: !isMyTurn ? t("当前是对方回合，等轮到你时再使用哦～", "Chờ đến lượt bạn nhé!") : "",
       customHtmlReady: true,
@@ -1639,7 +1666,7 @@ export function createMonopolyEngine(ui) {
       const customEl = document.getElementById("modal-custom"); customEl.innerHTML = "";
       const grid = document.createElement("div"); grid.className = "dice-pick-grid";
       [1, 2, 3, 4, 5, 6].forEach((n) => {
-        const b = document.createElement("button"); b.className = "dice-pick-btn"; b.textContent = `🎲 ${n}`;
+        const b = document.createElement("button"); b.type = "button"; b.className = "dice-pick-btn"; b.textContent = `🎲 ${n}`;
         b.onclick = () => {
           consumeItem(player, idx); player.nextDiceForced = n; sound.playSweet();
           const m = t(`🎯 ${player.nameZh} 锁定下一次掷骰点数为 ${n}！`, `🎯 Khóa xúc xắc thành ${n} điểm!`);
@@ -1670,8 +1697,8 @@ export function createMonopolyEngine(ui) {
       const list = document.createElement("div"); list.className = "asset-list";
       targets.forEach(([tIdx, o]) => {
         const ti = Number(tIdx); const row = document.createElement("div"); row.className = "asset-item";
-        row.innerHTML = `<span>${tiles[ti].icon} ${tiles[ti].zh} (★${o.level})</span>`;
-        const btn = document.createElement("button"); btn.className = "item-use-btn"; btn.textContent = "🔨 降级";
+        row.innerHTML = `<span>${tiles[ti].icon} ${tileShort(tiles[ti])} (★${o.level})</span>`;
+        const btn = document.createElement("button"); btn.type = "button"; btn.className = "item-use-btn"; btn.textContent = tShort("🔨 降级", "🔨 Hạ cấp");
         btn.onclick = () => {
           consumeItem(player, idx);
           if (o.level > 1) { o.level -= 1; if (renderer) renderer.triggerBuildPop(ti); } else delete state.ownership[ti];
@@ -1700,8 +1727,8 @@ export function createMonopolyEngine(ui) {
     const list = document.createElement("div"); list.className = "asset-list";
     myOwned.forEach(([tIdx, o]) => {
       const ti = Number(tIdx); const row = document.createElement("div"); row.className = "asset-item";
-      row.innerHTML = `<span>${tiles[ti].icon} ${tiles[ti].zh} ★${o.level}</span>`;
-      const btn = document.createElement("button"); btn.className = "item-use-btn"; btn.textContent = t("选这处", "Chọn");
+      row.innerHTML = `<span>${tiles[ti].icon} ${tileShort(tiles[ti])} ★${o.level}</span>`;
+      const btn = document.createElement("button"); btn.type = "button"; btn.className = "item-use-btn"; btn.textContent = t("选这处", "Chọn");
       btn.onclick = () => openSwapPickStep2(player, itemIdx, ti, oppOwned);
       row.appendChild(btn); list.appendChild(row);
     });
@@ -1714,8 +1741,8 @@ export function createMonopolyEngine(ui) {
     const list = document.createElement("div"); list.className = "asset-list";
     oppOwned.forEach(([tIdx, o]) => {
       const ti = Number(tIdx); const row = document.createElement("div"); row.className = "asset-item";
-      row.innerHTML = `<span>${tiles[ti].icon} ${tiles[ti].zh} ★${o.level}</span>`;
-      const btn = document.createElement("button"); btn.className = "item-use-btn"; btn.textContent = t("互换！", "Đổi!");
+      row.innerHTML = `<span>${tiles[ti].icon} ${tileShort(tiles[ti])} ★${o.level}</span>`;
+      const btn = document.createElement("button"); btn.type = "button"; btn.className = "item-use-btn"; btn.textContent = t("互换！", "Đổi!");
       btn.onclick = () => {
         consumeItem(player, itemIdx);
         const myO = state.ownership[myTileIdx], oppO = state.ownership[ti];
@@ -1735,7 +1762,7 @@ export function createMonopolyEngine(ui) {
     const tile = getMapObj().tiles[tileIdx]; if (!tile) return;
     const own = state.ownership[tileIdx];
     if (tile.type !== "city") {
-      ui.openModal({ ribbon: t("特殊功能格", "Ô Đặc Biệt"), icon: tile.icon, title: `${tile.zh} • ${tile.vi}`, desc: t("踩到此格会触发专属特色事件，双指缩放可查看整张棋盘！", "Bước vào ô này sẽ kích hoạt sự kiện đặc biệt!"), buttons: [{ text: t("知道了", "Đã hiểu"), cls: "m-btn-gold", onClick: ui.closeModal }] });
+      ui.openModal({ ribbon: t("特殊功能格", "Ô Đặc Biệt"), icon: tile.icon, title: t(tile.zh, tile.vi), desc: t("踩到此格会触发专属特色事件，双指缩放可查看整张棋盘！", "Bước vào ô này sẽ kích hoạt sự kiện đặc biệt!"), buttons: [{ text: t("知道了", "Đã hiểu"), cls: "m-btn-gold", onClick: ui.closeModal }] });
       return;
     }
     const reg = REGIONS[state.mapKey][tile.region];
@@ -1760,7 +1787,7 @@ export function createMonopolyEngine(ui) {
     buttons.push({ text: t("关闭", "Đóng"), cls: "m-btn-gray", onClick: ui.closeModal });
     const regName = reg ? t(reg.zh, reg.vi) : "";
     ui.openModal({
-      ribbon: `${t("地契详情", "Chi tiết đất")}${regName ? ` • ${regName}` : ""}`, icon: tile.icon, title: `${tile.zh} • ${tile.vi}`,
+      ribbon: `${t("地契详情", "Chi tiết đất")}${regName ? ` • ${regName}` : ""}`, icon: tile.icon, title: t(tile.zh, tile.vi),
       desc: [
         `${t("归属", "Chủ sở hữu")}：${ownerName}`,
         `${t("买地", "Giá mua")}：${buyP.toLocaleString()} | ${t("升级", "Nâng cấp")}：${upP.toLocaleString()}`,
@@ -1772,21 +1799,27 @@ export function createMonopolyEngine(ui) {
 
   function openAssetsModal() {
     const tiles = getMapObj().tiles, customEl = document.getElementById("modal-custom"); customEl.innerHTML = "";
+    const langMode = getLangMode();
     const wrap = document.createElement("div"); wrap.className = "asset-list";
     state.players.forEach((p) => {
       const owned = Object.entries(state.ownership).filter(([, o]) => o.owner === p.id);
       const secTitle = document.createElement("div");
-      secTitle.style.cssText = `font-weight:900;font-size:12px;color:${p.color};margin:4px 0 2px;`;
-      secTitle.textContent = `${p.id === 0 ? "🧡" : "💖"} ${p.nameZh} ${p.nameVi} (${owned.length}${tShort("处", " ô")} • ${tShort("资产", "TS")} ${getTotalAssets(p.id).toLocaleString()})`;
+      const pDisp = langMode === "vi" ? p.nameVi : langMode === "zh" ? p.nameZh : `${p.nameZh} ${p.nameVi}`;
+      secTitle.style.cssText = `font-weight:900;font-size:12px;color:${p.id === 0 ? "#b83800" : "#a8104a"};margin:4px 0 2px;`;
+      secTitle.textContent = `${p.id === 0 ? "🧡" : "💖"} ${pDisp} (${owned.length}${tShort("处", " ô")} • ${tShort("资产", "TS")} ${getTotalAssets(p.id).toLocaleString()})`;
       wrap.appendChild(secTitle);
       if (owned.length === 0) {
-        const empty = document.createElement("div"); empty.style.cssText = "font-size:11px;color:#8d6e63;padding-left:6px;";
+        const empty = document.createElement("div"); empty.style.cssText = "font-size:11px;color:#5e3a20;padding-left:6px;";
         empty.textContent = t("暂无房产", "Chưa có đất"); wrap.appendChild(empty);
       } else {
         owned.forEach(([idx, o]) => {
           const ti = Number(idx); const row = document.createElement("div"); row.className = "asset-item";
-          const cityLbl = getLangMode() === "vi" ? tiles[ti].vi : (getLangMode() === "zh" ? tiles[ti].zh : `${tiles[ti].zh} ${tiles[ti].vi}`);
-          row.innerHTML = `<span>${tiles[ti].icon} ${cityLbl} ★${o.level}${o.mortgaged ? " 🏦" : ""}</span><span style="color:#d84315;">${tShort("租", "Thuê")} ${getTileRent(ti, o)}</span>`;
+          const cityLbl = langMode === "vi" ? tiles[ti].vi : (langMode === "zh" ? tiles[ti].zh : `${tiles[ti].zh} ${tiles[ti].vi}`);
+          const rentVal = getTileRent(ti, o);
+          row.setAttribute("role", "button");
+          row.setAttribute("tabindex", "0");
+          row.setAttribute("aria-label", `${cityLbl} ★${o.level} ${tShort("租金", "Thuê")} ${rentVal}`);
+          row.innerHTML = `<span>${tiles[ti].icon} ${cityLbl} ★${o.level}${o.mortgaged ? " 🏦" : ""}</span><span style="color:#b83800;">${tShort("租", "Thuê")} ${rentVal}</span>`;
           row.style.cursor = "pointer"; row.onclick = () => { ui.closeModal(); openTileDeedModal(ti); };
           wrap.appendChild(row);
         });
@@ -1803,7 +1836,7 @@ export function createMonopolyEngine(ui) {
     if (langMode !== "vi") lines.push(`🇨🇳 ${wObj.effectZh}`);
     if (langMode !== "zh") lines.push(`🇻🇳 ${wObj.effectVi}`);
     lines.push(t(`⏳ 距离下次节气更替还剩 ${state.weatherTurnsLeft} 轮`, `⏳ Còn ${state.weatherTurnsLeft} lượt nữa sẽ đổi tiết khí`));
-    ui.openModal({ ribbon: t("当前节气与天气", "Sự kiện thời tiết"), icon: wObj.icon, title: `${wObj.zh} • ${wObj.vi}`, desc: lines.join("\n\n"), buttons: [{ text: t("知道了", "Đã hiểu"), cls: "m-btn-gold", onClick: ui.closeModal }] });
+    ui.openModal({ ribbon: t("当前节气与天气", "Sự kiện thời tiết"), icon: wObj.icon, title: t(wObj.zh, wObj.vi), desc: lines.join("\n\n"), buttons: [{ text: t("知道了", "Đã hiểu"), cls: "m-btn-gold", onClick: ui.closeModal }] });
   }
 
   function openRulesModal() {
@@ -1832,7 +1865,7 @@ export function createMonopolyEngine(ui) {
       {
         icon: "💬",
         zh: "底部快捷气泡自带中越双语互译，点右上角「中/Việt」随时切换语言，异地联机断线自动重连！",
-        vi: "Bong bóng chat nhanh tự dịch song ngữ Trung-Việt, bấm nút 「中/Việt」 góc trên để đổi ngôn ngữ, tự kết nối lại khi rớt mạng!",
+        vi: "Bong bóng chat nhanh tự dịch song ngữ Trung-Việt, bấm nút đổi ngôn ngữ góc trên để chuyển chế độ, tự kết nối lại khi rớt mạng!",
       },
     ];
     const customEl = document.getElementById("modal-custom");

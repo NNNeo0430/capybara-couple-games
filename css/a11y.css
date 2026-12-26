@@ -1,0 +1,311 @@
+/* Accessibility (WCAG AA Contrast, High-Visibility Focus Rings, Reduced Motion & Bilingual Layout Hygiene) */
+
+/* Screen-reader only utility */
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* High-visibility dual-ring focus indicator visible on both dark felt & cream storybook surfaces */
+:focus-visible,
+button:focus-visible,
+[role="button"]:focus-visible,
+input:focus-visible,
+a:focus-visible,
+.modal-card:focus-visible {
+  outline: 3px solid #ffeb3b !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 2px #2b1307, 0 0 0 6px rgba(34, 15, 5, 0.88) !important;
+  position: relative;
+  z-index: 3;
+}
+
+.room-input:focus-visible {
+  outline: 3px solid #ffeb3b !important;
+  outline-offset: 1px !important;
+  border-color: #3a1806;
+  box-shadow: 0 0 0 5px rgba(58, 24, 6, 0.72) !important;
+}
+
+/* Lobby top bar holding badge + language toggle */
+.lobby-top-bar {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.lobby-top-bar .lobby-title-badge {
+  flex: 1 1 auto;
+  text-align: center;
+  min-width: 0;
+}
+
+.lobby-lang-btn {
+  flex-shrink: 0;
+  padding: 5px 11px;
+  font-size: 11px;
+}
+
+/* ================= WCAG AA Contrast Upgrades (>= 4.5:1) ================= */
+
+/* Deepen muted brown text on warm cream surfaces (#5e3a20 achieves > 7.9:1 on #f6e1be) */
+.lobby-main-title small,
+.lobby-label,
+.modal-desc,
+.player-props,
+.skin-item-sub,
+.quick-chat-btn small,
+.item-card-desc,
+.rule-vi,
+.arc-seat-sub,
+.mem-bento-empty,
+.room-status-box,
+.lobby-mini-note,
+.uno-seat-count,
+.cuddle-sub-txt,
+.suika-evo-arr {
+  color: #5e3a20;
+}
+
+.relay-wait {
+  color: #5e3a20;
+}
+
+/* Deep espresso text on bright golden badges/tabs (> 7.5:1 contrast) */
+.lobby-title-badge,
+.game-switch-btn.active,
+.modal-ribbon {
+  background: linear-gradient(180deg, #ffdf6b 0%, #f5a623 100%);
+  color: #3a1806;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.game-switch-btn.active small {
+  color: #4a1f08;
+  opacity: 1;
+}
+
+/* Deepen gold/orange/green/pink/teal/gray white-text buttons so top AND bottom stops pass >= 4.5:1 */
+.chip-gold,
+.m-btn-gold,
+.btn-orange,
+.btn-bag,
+.cuddle-score-pill {
+  background: linear-gradient(180deg, #c24900 0%, #8f2d00 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, #c63f00 0%, #8e2400 100%);
+  color: #ffffff;
+  text-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.45);
+}
+
+.chip-green,
+.m-btn-green,
+.map-opt.selected,
+.item-use-btn {
+  background: linear-gradient(180deg, #2b7d39 0%, #185322 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.map-opt.selected small {
+  color: #f4fff4;
+  opacity: 0.96;
+}
+
+.chip-pink,
+.m-btn-pink,
+.btn-pink,
+.hero-skin-tag {
+  background: linear-gradient(180deg, #c62463 0%, #921043 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.chip-teal,
+.m-btn-teal,
+.btn-teal {
+  background: linear-gradient(180deg, #007769 0%, #004c41 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.m-btn-gray {
+  background: linear-gradient(180deg, #6d5248 0%, #4b332c 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.turn-badge {
+  background: #b73200;
+  color: #ffffff;
+}
+
+.buff-pill {
+  background: #7b1fa2;
+  color: #ffffff;
+}
+
+.suika-timer-pill {
+  background: linear-gradient(180deg, #c63b0f 0%, #8e2000 100%);
+  color: #ffffff;
+}
+
+.modal-price-tag {
+  background: #fff3cd;
+  color: #7a3100;
+  border-color: #b86c00;
+}
+
+.pwa-install-btn {
+  color: #5c2800;
+  border-color: #a6520e;
+}
+
+/* Interactive role="button" affordances */
+.asset-item[role="button"] {
+  transition: background-color 0.12s ease, transform 0.1s ease;
+}
+.asset-item[role="button"]:hover {
+  background: #fff5db;
+}
+
+/* ================= Bilingual / Vietnamese Layout Safety ================= */
+.game-switch-btn,
+.map-opt,
+.lobby-btn-big {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+.first-turn-row .map-opt {
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.hud-row-top {
+  min-width: 0;
+}
+.brand-group {
+  min-width: 0;
+  flex-shrink: 1;
+}
+.brand-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 410px) {
+  .brand-text {
+    max-width: 76px;
+  }
+  .lobby-title-badge {
+    font-size: 10.5px;
+    padding: 4px 10px;
+  }
+  .arcade-grid .game-switch-btn {
+    padding: 6px 3px;
+    font-size: 11px;
+  }
+  .arcade-grid .game-switch-btn small {
+    font-size: 8.8px;
+  }
+  .first-turn-row .map-opt {
+    font-size: 10.2px;
+    padding: 5px 2px;
+  }
+  .first-turn-row .map-opt small {
+    font-size: 8.5px;
+  }
+  .uno-action-bar .m-btn {
+    min-width: 68px;
+    padding: 6px 7px;
+    font-size: 11px;
+  }
+}
+
+/* ================= Prefers Reduced Motion ================= */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .modal-card,
+  .player-card.active-turn .turn-badge,
+  .cube.rolling,
+  .ludo-cube.rolling,
+  .ludo-dice-badge.rolling,
+  .duel-die.rolling,
+  .uno-seat-chip.active::after,
+  .uno-seat-chip.hit-shake,
+  .uno-table-felt.table-shake,
+  .uno-color-wave.ripple,
+  .uno-dir-ring,
+  .uno-dir-ring.ccw,
+  .uno-dir-ring.spin-boost,
+  .uno-table-burst.show,
+  .uno-discard-shock.pulse,
+  .uno-card-ui.pop-in,
+  .uno-card-back.deck-bounce,
+  .uno-card-back.draw-hint,
+  .uno-hand-card.deal-in,
+  .uno-hand-card.just-drawn,
+  .uno-hand-card.nope-shake,
+  .uno-tag-safe,
+  .uno-tag-warn,
+  .arc-btn.pulse-cta,
+  .mem-banner.show,
+  .mem-card.deal-in,
+  .mem-card.mismatch .mem-card-inner,
+  .mem-card.matched .mem-card-inner,
+  .mem-card.hint-glow .mem-back,
+  .emote-float,
+  .chat-bubble-float {
+    animation: none !important;
+  }
+
+  .uno-dir-ring {
+    transform: translate(-50%, -50%) !important;
+  }
+
+  .uno-hand-card.playable:hover,
+  .uno-hand-card.playable:active,
+  .uno-seat-chip.active,
+  .arc-seat.active,
+  .hero-preview:active,
+  .lobby-btn-big:active,
+  .dock-btn:active,
+  .m-btn:active,
+  .arc-btn:active {
+    transform: none !important;
+  }
+
+  /* Keep 3D memory card flip functional without motion transition */
+  .mem-card.flipped .mem-card-inner,
+  .mem-card.matched .mem-card-inner {
+    transform: rotateY(180deg) !important;
+  }
+}

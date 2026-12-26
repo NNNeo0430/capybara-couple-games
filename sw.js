@@ -14,6 +14,7 @@ const CORE_ASSETS = [
   "./css/monopoly.css?v=17",
   "./css/uno.css?v=17",
   "./css/arcade.css?v=17",
+  "./css/a11y.css?v=17",
   "./js/i18n.js?v=17",
   "./js/audio.js?v=17",
   "./js/skins.js?v=17",

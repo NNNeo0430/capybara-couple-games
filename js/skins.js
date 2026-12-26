@@ -1,5 +1,5 @@
 // Character Figurine Skins Manager (Lulu & Lumei) — Priority Loading + Auto-Retry for iOS Safari
-import { t, getLangMode } from "./i18n.js?v=17";
+import { t, tShort, getLangMode } from "./i18n.js?v=17";
 import { createSafeStorage } from "./core/rules.js?v=17";
 
 const SKIN_STORAGE_KEY = "capy_skins_v90";
@@ -181,13 +181,17 @@ export function refreshSkinDOM() {
   [0, 1].forEach((pid) => {
     const meta = getSkinMeta(pid, activeSkins[pid]);
     const src = resolveImageAsset(meta.file);
+    const altLabel = pid === 0 ? tShort("噜噜", "Lulu") : tShort("噜妹", "Lumei");
     const ids =
       pid === 0
         ? ["lobby-img-lulu", "avatar-p1", "cuddle-img-lulu"]
         : ["lobby-img-lumei", "avatar-p2", "cuddle-img-lumei"];
     ids.forEach((elId) => {
       const el = document.getElementById(elId);
-      if (el) el.src = src;
+      if (el) {
+        el.src = src;
+        el.alt = altLabel;
+      }
     });
     const tagEl = document.getElementById(pid === 0 ? "lobby-skin-lulu" : "lobby-skin-lumei");
     if (tagEl) tagEl.textContent = `👗 ${mode === "vi" ? meta.vi : meta.zh}`;
@@ -210,11 +214,12 @@ export function buildSkinModalContent({ focusPlayerId, mode, myRole, onPickSkin,
   const presetRow = document.createElement("div");
   presetRow.className = "skin-preset-row";
   [
-    { key: "classic", label: t("✨ 经典情侣套", "Cổ điển") },
-    { key: "bag",     label: t("🛍️ 黑袋蒙面CP", "Túi đen CP") },
-    { key: "zoo",     label: t("🦊 动物城警官CP", "Zootopia CP") },
+    { key: "classic", label: t("✨ 经典情侣套", "✨ Cổ điển CP") },
+    { key: "bag",     label: t("🛍️ 黑袋蒙面CP", "🛍️ Túi đen CP") },
+    { key: "zoo",     label: t("🦊 动物城警官CP", "🦊 Zootopia CP") },
   ].forEach((ps) => {
     const btn = document.createElement("button");
+    btn.type = "button";
     btn.className = "skin-preset-btn";
     btn.textContent = ps.label;
     btn.onclick = () => onPickCoupleSet(ps.key);
@@ -224,6 +229,10 @@ export function buildSkinModalContent({ focusPlayerId, mode, myRole, onPickSkin,
 
   const roles = focusPlayerId === 1 ? [1, 0] : [0, 1];
   const langMode = getLangMode();
+  const roleLabel = (pid) =>
+    pid === 0
+      ? (langMode === "vi" ? "🧡 Lulu" : langMode === "zh" ? "🧡 噜噜" : "🧡 噜噜 Lulu")
+      : (langMode === "vi" ? "💖 Lumei" : langMode === "zh" ? "💖 噜妹" : "💖 噜妹 Lumei");
 
   roles.forEach((pid) => {
     const sec = document.createElement("div");
@@ -232,23 +241,25 @@ export function buildSkinModalContent({ focusPlayerId, mode, myRole, onPickSkin,
 
     const head = document.createElement("div");
     head.className = "skin-section-head";
-    head.innerHTML =
-      pid === 0
-        ? `<span>🧡 噜噜 Lulu</span><small>${isPartnerLocked ? t("对方形象", "Nhân vật đối phương") : t("点击切换", "Chạm để đổi")}</small>`
-        : `<span>💖 噜妹 Lumei</span><small>${isPartnerLocked ? t("对方形象", "Nhân vật đối phương") : t("点击切换", "Chạm để đổi")}</small>`;
+    head.innerHTML = `<span>${roleLabel(pid)}</span><small>${isPartnerLocked ? t("对方形象", "Nhân vật đối phương") : t("点击切换", "Chạm để đổi")}</small>`;
     sec.appendChild(head);
 
     const grid = document.createElement("div");
     grid.className = "skin-grid";
     SKIN_CATALOG[pid].forEach((item) => {
+      const isSelected = activeSkins[pid] === item.id;
+      const itemName = langMode === "vi" ? item.vi : item.zh;
+      const itemSub = langMode === "vi" ? item.tagVi : item.tagZh;
       const card = document.createElement("button");
       card.type = "button";
-      card.className = `skin-item-card${activeSkins[pid] === item.id ? " active" : ""}`;
+      card.className = `skin-item-card${isSelected ? " active" : ""}`;
+      card.setAttribute("aria-pressed", String(isSelected));
+      card.setAttribute("aria-label", `${roleLabel(pid)} - ${itemName} (${itemSub})`);
       if (isPartnerLocked) card.disabled = true;
       card.innerHTML = `
-        <img src="${resolveImageAsset(item.file)}" alt="${item.zh}" />
-        <div class="skin-item-name">${langMode === "vi" ? item.vi : item.zh}</div>
-        <div class="skin-item-sub">${langMode === "vi" ? item.tagVi : item.tagZh}</div>
+        <img src="${resolveImageAsset(item.file)}" alt="${itemName}" />
+        <div class="skin-item-name">${itemName}</div>
+        <div class="skin-item-sub">${itemSub}</div>
       `;
       card.onclick = () => onPickSkin(pid, item.id);
       grid.appendChild(card);

@@ -1,5 +1,16 @@
 // Main Application Controller: Clean Dual-Game Lobby, Modal System, Audio Controls, Bilingual Chat, Online Coordinator
-import { t, tShort, cycleLangMode, QUICK_CHATS, QUICK_EMOTES } from "./i18n.js?v=17";
+import {
+  t,
+  tShort,
+  getLangMode,
+  getLangLabel,
+  setLangMode,
+  cycleLangMode,
+  applyDomTranslations,
+  prefersReducedMotion,
+  QUICK_CHATS,
+  QUICK_EMOTES,
+} from "./i18n.js?v=17";
 import { createSafeStorage } from "./core/rules.js?v=17";
 import { sound } from "./audio.js?v=17";
 import { net } from "./network.js?v=17";
@@ -12,9 +23,18 @@ import { createGomokuEngine } from "./games/gomoku.js?v=17";
 import { createSuikaEngine } from "./games/suika.js?v=17";
 
 const ALL_LOBBY_GAMES = ["monopoly", "uno", "ludo", "memory", "gomoku", "suika"];
+const GAME_NAMES = {
+  monopoly: { zh: "水豚大富翁", vi: "Cờ Tỷ Phú Capybara" },
+  uno:      { zh: "水豚 UNO",   vi: "UNO Capybara" },
+  ludo:     { zh: "水豚飞行棋", vi: "Cờ Cá Ngựa Capybara" },
+  memory:   { zh: "美食翻翻乐", vi: "Lật Thẻ Ẩm Thực" },
+  gomoku:   { zh: "水豚五子棋", vi: "Cờ Caro Capybara" },
+  suika:    { zh: "合成大水豚", vi: "Ghép Capybara" },
+};
 const FIRST_TURN_MODES = ["dice", "random", "lulu", "lumei"];
 const FIRST_TURN_STORAGE_KEY = "capy_first_turn_mode_v1";
 const appStorage = createSafeStorage();
+let inviteUrlRoomCode = "";
 
 const storedFirstTurn = appStorage.readString(FIRST_TURN_STORAGE_KEY, "dice");
 let savedFirstTurn = FIRST_TURN_MODES.includes(storedFirstTurn) ? storedFirstTurn : "dice";
@@ -129,18 +149,19 @@ function openFirstTurnDuelModal(duel, { isAiSecond = false, allowReroll = false,
   };
 
   const customEl = document.getElementById("modal-custom");
+  const reduced = prefersReducedMotion();
   customEl.innerHTML = `
     <div class="duel-arena">
       <div class="duel-box">
-        <img id="ft-av-0" class="duel-avatar p0" src="${getSkinSrc(0)}" alt="Lulu" />
+        <img id="ft-av-0" class="duel-avatar p0" src="${getSkinSrc(0)}" alt="${p0Name}" />
         <div class="duel-name">🧡 ${p0Name}</div>
-        <div id="ft-die-0" class="duel-die rolling">🎲 ?</div>
+        <div id="ft-die-0" class="duel-die${reduced ? "" : " rolling"}">🎲 ?</div>
       </div>
       <div class="duel-vs">VS</div>
       <div class="duel-box">
-        <img id="ft-av-1" class="duel-avatar p1" src="${getSkinSrc(1)}" alt="Lumei" />
+        <img id="ft-av-1" class="duel-avatar p1" src="${getSkinSrc(1)}" alt="${p1Name}" />
         <div class="duel-name">${isAiSecond ? "🤖" : "💖"} ${p1Name}</div>
-        <div id="ft-die-1" class="duel-die rolling">🎲 ?</div>
+        <div id="ft-die-1" class="duel-die${reduced ? "" : " rolling"}">🎲 ?</div>
       </div>
     </div>
     <div id="ft-banner" class="duel-result-banner">${t("🎲 双方正在掷骰子比大小…", "🎲 Đang tung xúc xắc chọn người đi trước...")}</div>
@@ -153,7 +174,7 @@ function openFirstTurnDuelModal(duel, { isAiSecond = false, allowReroll = false,
     desc: "",
     customHtmlReady: true,
     buttons: [
-      { text: t("🎲 投掷中…", "🎲 Đang tung..."), cls: "m-btn-gray", onClick: () => {} },
+      { text: t("🎲 投掷中…", "🎲 Đang tung..."), cls: "m-btn-gray", preventEscape: true, onClick: () => {} },
     ],
   });
   const initBtn = document.querySelector("#modal-actions button");
@@ -161,8 +182,8 @@ function openFirstTurnDuelModal(duel, { isAiSecond = false, allowReroll = false,
 
   sound.playDice();
 
-  // Rapidly shuffle faces while tumbling for 640ms
-  const rollTicks = 8;
+  // Rapidly shuffle faces while tumbling (shortened when reduced motion is enabled)
+  const rollTicks = reduced ? 1 : 8;
   for (let k = 0; k < rollTicks; k++) {
     addDuelTimer(() => {
       const d0 = document.getElementById("ft-die-0");
@@ -203,13 +224,16 @@ function openFirstTurnDuelModal(duel, { isAiSecond = false, allowReroll = false,
     if (actionsEl) {
       actionsEl.innerHTML = "";
       const goBtn = document.createElement("button");
+      goBtn.type = "button";
       goBtn.className = "m-btn m-btn-green";
       goBtn.textContent = t(`🚀 ${winName}先手，开玩！`, `🚀 ${winName} đi trước!`);
       goBtn.onclick = finishConfirm;
       actionsEl.appendChild(goBtn);
+      activeModalEscapeBtn = goBtn;
 
       if (allowReroll) {
         const reBtn = document.createElement("button");
+        reBtn.type = "button";
         reBtn.className = "m-btn m-btn-gold";
         reBtn.textContent = t("🎲 不服重掷", "🎲 Tung lại");
         reBtn.onclick = () => {
@@ -219,12 +243,13 @@ function openFirstTurnDuelModal(duel, { isAiSecond = false, allowReroll = false,
         };
         actionsEl.appendChild(reBtn);
       }
+      goBtn.focus();
     }
 
     if (autoCloseMs > 0) {
       addDuelTimer(finishConfirm, autoCloseMs);
     }
-  }, 640);
+  }, reduced ? 120 : 640);
 }
 
 function announceFirstTurn(pick, { isAiSecond = false, onApplyWinner = null, onConfirm = null, showModalNow = true } = {}) {
@@ -295,7 +320,27 @@ function showFloatingBubble(text, isEmoji = false) {
   floatingBubbles.set(div, tid);
 }
 
+let lastFocusedBeforeModal = null;
+let activeModalEscapeBtn = null;
+
+function getModalFocusableElements() {
+  const card = document.getElementById("modal-card");
+  if (!card) return [];
+  const sel = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  return Array.from(card.querySelectorAll(sel)).filter((el) => {
+    const st = window.getComputedStyle(el);
+    return st.display !== "none" && st.visibility !== "hidden" && !el.closest(".hidden");
+  });
+}
+
 function openModal({ ribbon, icon, title, desc, price, buttons = [], customHtmlReady = false }) {
+  const backdrop = document.getElementById("modal-backdrop");
+  const card = document.getElementById("modal-card");
+  const wasHidden = backdrop && backdrop.classList.contains("hidden");
+  if (wasHidden && document.activeElement instanceof HTMLElement) {
+    lastFocusedBeforeModal = document.activeElement;
+  }
+
   document.getElementById("modal-ribbon").textContent = ribbon || "";
   const iconEl = document.getElementById("modal-icon");
   iconEl.textContent = icon || "";
@@ -324,21 +369,110 @@ function openModal({ ribbon, icon, title, desc, price, buttons = [], customHtmlR
 
   const actionsEl = document.getElementById("modal-actions");
   actionsEl.innerHTML = "";
+  activeModalEscapeBtn = null;
+  let fallbackSingleBtn = null;
   buttons.forEach((b) => {
     const btn = document.createElement("button");
+    btn.type = "button";
     btn.className = `m-btn ${b.cls || "m-btn-gold"}`;
     btn.textContent = b.text;
     btn.onclick = b.onClick;
     actionsEl.appendChild(btn);
+    if (!b.preventEscape) {
+      if (!activeModalEscapeBtn && (b.isCancel || b.onClick === closeModal || b.cls === "m-btn-gray")) {
+        activeModalEscapeBtn = btn;
+      }
+      if (buttons.length === 1) fallbackSingleBtn = btn;
+    }
   });
+  if (!activeModalEscapeBtn && fallbackSingleBtn) {
+    activeModalEscapeBtn = fallbackSingleBtn;
+  }
 
-  document.getElementById("modal-backdrop").classList.remove("hidden");
+  if (backdrop) {
+    backdrop.classList.remove("hidden");
+    backdrop.setAttribute("aria-hidden", "false");
+  }
+
+  requestAnimationFrame(() => {
+    if (!backdrop || backdrop.classList.contains("hidden")) return;
+    const focusables = getModalFocusableElements();
+    if (focusables.length > 0) {
+      focusables[0].focus();
+    } else if (card) {
+      card.focus();
+    }
+  });
 }
 
 function closeModal() {
   clearDuelTimers();
-  document.getElementById("modal-backdrop").classList.add("hidden");
+  activeModalEscapeBtn = null;
+  const backdrop = document.getElementById("modal-backdrop");
+  if (backdrop) {
+    backdrop.classList.add("hidden");
+    backdrop.setAttribute("aria-hidden", "true");
+  }
+  const restoreEl = lastFocusedBeforeModal;
+  lastFocusedBeforeModal = null;
+  if (restoreEl && restoreEl.isConnected && typeof restoreEl.focus === "function") {
+    try { restoreEl.focus(); } catch (e) {}
+  }
 }
+
+// Global keyboard accessibility: Modal Escape + Tab focus trap, and Enter/Space on role="button" elements
+document.addEventListener("keydown", (ev) => {
+  const backdrop = document.getElementById("modal-backdrop");
+  const isModalOpen = backdrop && !backdrop.classList.contains("hidden");
+
+  if (isModalOpen) {
+    if (ev.key === "Escape") {
+      if (activeModalEscapeBtn && !activeModalEscapeBtn.disabled) {
+        ev.preventDefault();
+        activeModalEscapeBtn.click();
+      }
+      return;
+    }
+    if (ev.key === "Tab") {
+      const card = document.getElementById("modal-card");
+      const focusables = getModalFocusableElements();
+      if (focusables.length === 0) {
+        ev.preventDefault();
+        if (card) card.focus();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (ev.shiftKey) {
+        if (!card?.contains(active) || active === first || active === card) {
+          ev.preventDefault();
+          last.focus();
+        }
+      } else {
+        if (!card?.contains(active) || active === last) {
+          ev.preventDefault();
+          first.focus();
+        }
+      }
+    }
+    return;
+  }
+
+  if (ev.key === "Enter" || ev.key === " ") {
+    const target = ev.target;
+    if (
+      target instanceof HTMLElement &&
+      target.getAttribute("role") === "button" &&
+      target.tagName !== "BUTTON" &&
+      target.tagName !== "A" &&
+      target.tagName !== "INPUT"
+    ) {
+      ev.preventDefault();
+      target.click();
+    }
+  }
+});
 
 const uiCallbacks = {
   openModal,
@@ -362,6 +496,18 @@ function exitAllGames(exceptKey = null) {
   Object.entries(gameEngines).forEach(([k, eng]) => {
     if (k !== exceptKey) eng.exit();
   });
+}
+
+function updateMapButtonUI() {
+  const btnMap = document.getElementById("btn-map");
+  if (!btnMap) return;
+  if (appState.activeGame === "monopoly") {
+    btnMap.style.display = "inline-flex";
+    btnMap.textContent = monopoly.state.mapKey === "cn" ? tShort("🇨🇳 中国图", "🇨🇳 TQ") : tShort("🇻🇳 越南图", "🇻🇳 VN");
+  } else if (appState.activeGame) {
+    btnMap.style.display = "inline-flex";
+    btnMap.textContent = tShort("🎮 换游戏", "🎮 Đổi");
+  }
 }
 
 function setGameShellMode(mode) {
@@ -393,6 +539,7 @@ function setGameShellMode(mode) {
       arcadeEl.classList.add("hidden");
       arcadeEl.innerHTML = "";
     }
+    updateRoomBadgeUI(net.status, net.statusDetail);
     return;
   }
 
@@ -409,18 +556,12 @@ function setGameShellMode(mode) {
     unoEl.classList.remove("hidden");
     if (arcadeEl) { arcadeEl.classList.add("hidden"); arcadeEl.innerHTML = ""; }
     appEl.classList.add("uno-active");
-    if (btnMap) {
-      btnMap.style.display = "inline-flex";
-      btnMap.textContent = "🎮 换游戏";
-    }
+    updateMapButtonUI();
   } else {
     unoEl.classList.add("hidden");
     if (arcadeEl) arcadeEl.classList.remove("hidden");
     appEl.classList.add("minigame-active", `${mode}-active`);
-    if (btnMap) {
-      btnMap.style.display = "inline-flex";
-      btnMap.textContent = "🎮 换游戏";
-    }
+    updateMapButtonUI();
   }
 }
 
@@ -444,10 +585,14 @@ function backToLobby() {
 function selectLobbyGame(type) {
   appState.selectedGame = ALL_LOBBY_GAMES.includes(type) ? type : "monopoly";
   ALL_LOBBY_GAMES.forEach((g) => {
+    const isSel = g === appState.selectedGame;
     const btn = document.getElementById(`opt-game-${g}`);
-    if (btn) btn.classList.toggle("active", g === appState.selectedGame);
+    if (btn) {
+      btn.classList.toggle("active", isSel);
+      btn.setAttribute("aria-pressed", String(isSel));
+    }
     const cfg = document.getElementById(`${g}-lobby-config`);
-    if (cfg) cfg.style.display = g === appState.selectedGame ? "flex" : "none";
+    if (cfg) cfg.style.display = isSel ? "flex" : "none";
   });
   const ftCfg = document.getElementById("first-turn-config");
   if (ftCfg) ftCfg.style.display = appState.selectedGame === "suika" ? "none" : "flex";
@@ -457,38 +602,62 @@ function selectFirstTurnMode(mode) {
   appState.firstTurnMode = FIRST_TURN_MODES.includes(mode) ? mode : "dice";
   appStorage.writeString(FIRST_TURN_STORAGE_KEY, appState.firstTurnMode);
   FIRST_TURN_MODES.forEach((m) => {
+    const isSel = m === appState.firstTurnMode;
     const el = document.getElementById(`opt-first-${m}`);
-    if (el) el.classList.toggle("selected", m === appState.firstTurnMode);
+    if (el) {
+      el.classList.toggle("selected", isSel);
+      el.setAttribute("aria-pressed", String(isSel));
+    }
   });
 }
 
 function selectLobbyMap(key) {
   appState.selectedMap = key === "vn" ? "vn" : "cn";
-  document.getElementById("opt-map-cn").classList.toggle("selected", appState.selectedMap === "cn");
-  document.getElementById("opt-map-vn").classList.toggle("selected", appState.selectedMap === "vn");
+  const cn = document.getElementById("opt-map-cn");
+  const vn = document.getElementById("opt-map-vn");
+  if (cn) {
+    cn.classList.toggle("selected", appState.selectedMap === "cn");
+    cn.setAttribute("aria-pressed", String(appState.selectedMap === "cn"));
+  }
+  if (vn) {
+    vn.classList.toggle("selected", appState.selectedMap === "vn");
+    vn.setAttribute("aria-pressed", String(appState.selectedMap === "vn"));
+  }
 }
 
 function selectLobbyWinMode(mode) {
   appState.selectedWinMode = mode;
   ["bankrupt", "rounds25", "target40k"].forEach((k) => {
+    const isSel = k === mode;
     const el = document.getElementById(`opt-win-${k}`);
-    if (el) el.classList.toggle("selected", k === mode);
+    if (el) {
+      el.classList.toggle("selected", isSel);
+      el.setAttribute("aria-pressed", String(isSel));
+    }
   });
 }
 
 function selectUnoCount(cnt) {
   appState.selectedUnoCount = Math.max(2, Math.min(4, Number(cnt) || 2));
   [2, 3, 4].forEach((n) => {
+    const isSel = n === appState.selectedUnoCount;
     const el = document.getElementById(`opt-uno-p${n}`);
-    if (el) el.classList.toggle("selected", n === appState.selectedUnoCount);
+    if (el) {
+      el.classList.toggle("selected", isSel);
+      el.setAttribute("aria-pressed", String(isSel));
+    }
   });
 }
 
 function selectLudoCount(cnt) {
   appState.selectedLudoCount = Number(cnt) === 4 ? 4 : 2;
   [2, 4].forEach((n) => {
+    const isSel = n === appState.selectedLudoCount;
     const el = document.getElementById(`opt-ludo-p${n}`);
-    if (el) el.classList.toggle("selected", n === appState.selectedLudoCount);
+    if (el) {
+      el.classList.toggle("selected", isSel);
+      el.setAttribute("aria-pressed", String(isSel));
+    }
   });
 }
 
@@ -496,32 +665,56 @@ function selectMemoryGrid(grid) {
   appState.selectedMemoryGrid = grid === "4x6" ? "4x6" : "4x4";
   const g4 = document.getElementById("opt-mem-4x4");
   const g6 = document.getElementById("opt-mem-4x6");
-  if (g4) g4.classList.toggle("selected", appState.selectedMemoryGrid === "4x4");
-  if (g6) g6.classList.toggle("selected", appState.selectedMemoryGrid === "4x6");
+  if (g4) {
+    g4.classList.toggle("selected", appState.selectedMemoryGrid === "4x4");
+    g4.setAttribute("aria-pressed", String(appState.selectedMemoryGrid === "4x4"));
+  }
+  if (g6) {
+    g6.classList.toggle("selected", appState.selectedMemoryGrid === "4x6");
+    g6.setAttribute("aria-pressed", String(appState.selectedMemoryGrid === "4x6"));
+  }
 }
 
 function selectMemoryAi(useAi) {
   appState.selectedMemoryAi = !!useAi;
   const pvp = document.getElementById("opt-mem-pvp");
   const ai = document.getElementById("opt-mem-ai");
-  if (pvp) pvp.classList.toggle("selected", !appState.selectedMemoryAi);
-  if (ai) ai.classList.toggle("selected", appState.selectedMemoryAi);
+  if (pvp) {
+    pvp.classList.toggle("selected", !appState.selectedMemoryAi);
+    pvp.setAttribute("aria-pressed", String(!appState.selectedMemoryAi));
+  }
+  if (ai) {
+    ai.classList.toggle("selected", appState.selectedMemoryAi);
+    ai.setAttribute("aria-pressed", String(appState.selectedMemoryAi));
+  }
 }
 
 function selectGomokuAi(useAi) {
   appState.selectedGomokuAi = !!useAi;
   const pvp = document.getElementById("opt-gomoku-pvp");
   const ai = document.getElementById("opt-gomoku-ai");
-  if (pvp) pvp.classList.toggle("selected", !appState.selectedGomokuAi);
-  if (ai) ai.classList.toggle("selected", appState.selectedGomokuAi);
+  if (pvp) {
+    pvp.classList.toggle("selected", !appState.selectedGomokuAi);
+    pvp.setAttribute("aria-pressed", String(!appState.selectedGomokuAi));
+  }
+  if (ai) {
+    ai.classList.toggle("selected", appState.selectedGomokuAi);
+    ai.setAttribute("aria-pressed", String(appState.selectedGomokuAi));
+  }
 }
 
 function selectSuikaMode(mode) {
   appState.selectedSuikaMode = mode === "endless" ? "endless" : "race";
   const r = document.getElementById("opt-suika-race");
   const e = document.getElementById("opt-suika-endless");
-  if (r) r.classList.toggle("selected", appState.selectedSuikaMode === "race");
-  if (e) e.classList.toggle("selected", appState.selectedSuikaMode === "endless");
+  if (r) {
+    r.classList.toggle("selected", appState.selectedSuikaMode === "race");
+    r.setAttribute("aria-pressed", String(appState.selectedSuikaMode === "race"));
+  }
+  if (e) {
+    e.classList.toggle("selected", appState.selectedSuikaMode === "endless");
+    e.setAttribute("aria-pressed", String(appState.selectedSuikaMode === "endless"));
+  }
 }
 
 function updateRoomBadgeUI(status, detail) {
@@ -531,8 +724,17 @@ function updateRoomBadgeUI(status, detail) {
   const ticker = document.getElementById("log-ticker");
   const liveModalBox = document.getElementById("invite-live-status");
 
-  if (dot) dot.className = `net-dot dot-${status}`;
-  if (lobbyStatus && detail) lobbyStatus.textContent = detail;
+  if (dot) dot.className = `net-dot dot-${status || "offline"}`;
+  if (lobbyStatus) {
+    if (detail) {
+      lobbyStatus.textContent = detail;
+    } else if (inviteUrlRoomCode && net.mode === "local") {
+      lobbyStatus.textContent = t(
+        `检测到邀请房号 ${inviteUrlRoomCode}，点击「加入噜妹 P2」立刻连线！`,
+        `Phát hiện mã phòng ${inviteUrlRoomCode}, bấm vào phòng P2 ngay!`
+      );
+    }
+  }
   if (ticker && detail && net.mode === "online" && status !== "connected") {
     ticker.textContent = detail;
   }
@@ -544,16 +746,16 @@ function updateRoomBadgeUI(status, detail) {
   if (net.mode === "local") {
     const labels = {
       monopoly: tShort("同屏 • 大富翁", "Cờ Tỷ Phú"),
-      uno: `UNO • ${appState.selectedUnoCount}人`,
+      uno: tShort(`UNO • ${appState.selectedUnoCount}人`, `UNO • ${appState.selectedUnoCount}P`),
       ludo: tShort("飞行棋", "Cá Ngựa"),
       memory: tShort("美食翻翻乐", "Ẩm Thực"),
       gomoku: tShort("五子棋", "Cờ Caro"),
       suika: tShort("合成大水豚", "Ghép Capy"),
     };
-    badge.textContent = labels[appState.activeGame] || tShort("同屏 • 大厅", "Chung");
+    badge.textContent = labels[appState.activeGame] || tShort("同屏 • 大厅", "Sảnh");
   } else {
     const roleTag = net.role === 0 ? "P1" : "P2";
-    badge.textContent = `房:${net.roomCode} ${roleTag}`;
+    badge.textContent = `${tShort("房", "Phòng")}:${net.roomCode} ${roleTag}`;
   }
 }
 
@@ -694,10 +896,15 @@ function openInviteModal(code = net.roomCode) {
       text: t("📋 复制房号", "📋 Copy mã phòng"),
       cls: "m-btn-green",
       onClick: () => {
-        const copyText = url && url.startsWith("http") ? `水豚大富翁房号：${code}  直达链接：${url}` : code;
+        const activeKey = appState.activeGame || appState.selectedGame || "monopoly";
+        const gn = GAME_NAMES[activeKey] || GAME_NAMES.monopoly;
+        const copyText =
+          url && url.startsWith("http")
+            ? t(`${gn.zh}房号：${code}  直达链接：${url}`, `Mã phòng ${gn.vi}: ${code}  Link: ${url}`)
+            : code;
         navigator.clipboard?.writeText(copyText).then(
           () => showToast(t("已复制！直接发微信/Zalo给对方即可加入", "Đã copy! Gửi cho người ấy nhé!")),
-          () => showToast(`房号：${code}`)
+          () => showToast(t(`房号：${code}`, `Mã phòng: ${code}`))
         );
       },
     },
@@ -779,8 +986,10 @@ function openQuickChatModal() {
   emRow.className = "quick-emote-row";
   QUICK_EMOTES.forEach((em) => {
     const b = document.createElement("button");
+    b.type = "button";
     b.className = "quick-em-btn";
     b.textContent = em;
+    b.setAttribute("aria-label", t(`发送表情 ${em}`, `Gửi biểu cảm ${em}`));
     b.onclick = () => {
       closeModal();
       sendEmote(em);
@@ -789,12 +998,20 @@ function openQuickChatModal() {
   });
   customEl.appendChild(emRow);
 
+  const langMode = getLangMode();
   const chatList = document.createElement("div");
   chatList.className = "quick-chat-grid";
   QUICK_CHATS.forEach((item) => {
     const b = document.createElement("button");
+    b.type = "button";
     b.className = "quick-chat-btn";
-    b.innerHTML = `<span>${item.icon} ${item.zh}</span><small>${item.vi}</small>`;
+    if (langMode === "zh") {
+      b.innerHTML = `<span>${item.icon} ${item.zh}</span>`;
+    } else if (langMode === "vi") {
+      b.innerHTML = `<span>${item.icon} ${item.vi}</span>`;
+    } else {
+      b.innerHTML = `<span>${item.icon} ${item.zh}</span><small>${item.vi}</small>`;
+    }
     b.onclick = () => {
       closeModal();
       const text = `${item.icon} ${item.zh} • ${item.vi}`;
@@ -825,17 +1042,17 @@ function sendEmote(emoji) {
 function updateAudioButtonUI() {
   const btn = document.getElementById("btn-audio");
   if (!btn) return;
-  btn.textContent = sound.bgmMuted ? "🔇 静音" : "🎵 音乐";
+  btn.textContent = sound.bgmMuted ? tShort("🔇 静音", "🔇 Tắt") : tShort("🎵 音乐", "🎵 Nhạc");
 }
 
 function openAudioModal() {
   const customEl = document.getElementById("modal-custom");
   customEl.innerHTML = `
     <div class="audio-modal-row">
-      <button id="toggle-bgm-btn" class="m-btn ${sound.bgmMuted ? "m-btn-gray" : "m-btn-green"}">
+      <button type="button" id="toggle-bgm-btn" class="m-btn ${sound.bgmMuted ? "m-btn-gray" : "m-btn-green"}" aria-pressed="${!sound.bgmMuted}">
         ${sound.bgmMuted ? t("🔇 背景音乐：关", "🔇 Nhạc nền: Tắt") : t("🎵 背景音乐：开", "🎵 Nhạc nền: Bật")}
       </button>
-      <button id="toggle-sfx-btn" class="m-btn ${sound.sfxMuted ? "m-btn-gray" : "m-btn-gold"}">
+      <button type="button" id="toggle-sfx-btn" class="m-btn ${sound.sfxMuted ? "m-btn-gray" : "m-btn-gold"}" aria-pressed="${!sound.sfxMuted}">
         ${sound.sfxMuted ? t("🔕 真实音效：关", "🔕 Hiệu ứng: Tắt") : t("🔊 真实音效：开", "🔊 Hiệu ứng: Bật")}
       </button>
     </div>
@@ -941,6 +1158,20 @@ net.on("message", (data) => {
   eng.handleRemoteMessage(data);
 });
 
+function syncLangUI() {
+  const label = getLangLabel();
+  const btnLang = document.getElementById("btn-lang");
+  const btnLobbyLang = document.getElementById("btn-lobby-lang");
+  if (btnLang) btnLang.textContent = label;
+  if (btnLobbyLang) btnLobbyLang.textContent = label;
+  applyDomTranslations(document);
+  refreshSkinDOM();
+  updateAudioButtonUI();
+  updateMapButtonUI();
+  updateRoomBadgeUI(net.status, net.statusDetail);
+  refreshActiveGameUI();
+}
+
 // ============== Expose clean window bindings for HTML buttons ==============
 window.app = {
   selectLobbyGame,
@@ -963,11 +1194,13 @@ window.app = {
   openQuickChatModal,
   promptPwaInstall,
   sendEmote,
+  setLangMode: (idxOrMode) => {
+    setLangMode(idxOrMode);
+    syncLangUI();
+  },
   cycleLang: () => {
-    const { label } = cycleLangMode();
-    document.getElementById("btn-lang").textContent = label;
-    refreshSkinDOM();
-    refreshActiveGameUI();
+    cycleLangMode();
+    syncLangUI();
   },
   toggleMapOrBackMonopoly: () => {
     if (appState.activeGame && appState.activeGame !== "monopoly") {
@@ -1069,10 +1302,19 @@ if (
 }
 
 // ============== Bootstrap ==============
+selectLobbyGame(appState.selectedGame);
+selectLobbyMap(appState.selectedMap);
+selectLobbyWinMode(appState.selectedWinMode);
+selectUnoCount(appState.selectedUnoCount);
+selectLudoCount(appState.selectedLudoCount);
+selectMemoryGrid(appState.selectedMemoryGrid);
+selectMemoryAi(appState.selectedMemoryAi);
+selectGomokuAi(appState.selectedGomokuAi);
+selectSuikaMode(appState.selectedSuikaMode);
 selectFirstTurnMode(appState.firstTurnMode);
 initAllVisualAssets(() => {
   monopoly.initRenderer(document.getElementById("board-canvas"));
-  updateAudioButtonUI();
+  syncLangUI();
 });
 
 // Support ?room=XXXX&game=uno/monopoly invite links!
@@ -1082,9 +1324,9 @@ try {
   const rGame = params.get("game");
   if (ALL_LOBBY_GAMES.includes(rGame)) selectLobbyGame(rGame);
   if (rCode) {
+    inviteUrlRoomCode = rCode;
     const inp = document.getElementById("input-room-code");
     if (inp) inp.value = rCode;
-    const box = document.getElementById("room-status-box");
-    if (box) box.textContent = t(`检测到邀请房号 ${rCode}，点击「加入噜妹 P2」立刻连线！`, `Phát hiện mã phòng ${rCode}, bấm vào phòng ngay!`);
+    updateRoomBadgeUI(net.status, net.statusDetail);
   }
 } catch (e) {}
