@@ -1,0 +1,901 @@
+/* Unified Stage Motion, Tactile Button Polish, Audio Sliders & Responsive (Desktop / Portrait / Small / Landscape) Adaptation */
+
+/* ================= 1. Unified Stage Enter Transitions ================= */
+@keyframes stageEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.988);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+#lobby-screen:not(.hidden),
+#uno-stage:not(.hidden),
+#arcade-stage:not(.hidden) {
+  animation: stageEnter 0.28s cubic-bezier(0.22, 1.12, 0.36, 1) both;
+}
+
+.game-shell.monopoly-active .top-hud,
+.game-shell.monopoly-active .bottom-dock {
+  animation: stageEnter 0.26s cubic-bezier(0.22, 1.12, 0.36, 1) both;
+}
+
+/* ================= 2. Tactile Button Hover, Ripple & Victory FX ================= */
+.lobby-btn-big,
+.m-btn,
+.dock-btn,
+.arc-btn,
+.game-switch-btn,
+.map-opt,
+.glossy-chip {
+  position: relative;
+  transition: transform 0.14s cubic-bezier(0.22, 1.35, 0.36, 1),
+              box-shadow 0.14s ease,
+              filter 0.14s ease;
+}
+
+@media (hover: hover) {
+  .lobby-btn-big:hover:not(:disabled),
+  .m-btn:hover:not(:disabled),
+  .dock-btn:hover:not(:disabled),
+  .arc-btn:hover:not(:disabled),
+  .game-switch-btn:hover:not(:disabled),
+  .map-opt:hover:not(:disabled),
+  .glossy-chip:hover:not(:disabled) {
+    transform: translateY(-1.5px);
+    filter: brightness(1.04);
+  }
+
+  .hero-preview:hover {
+    transform: translateY(-2px) scale(1.02);
+  }
+}
+
+.fx-ripple-clip {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.fx-ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0%, rgba(255, 248, 225, 0) 70%);
+  transform: scale(0);
+  opacity: 0.9;
+  pointer-events: none;
+  animation: fxRippleOut 0.44s cubic-bezier(0.18, 0.85, 0.32, 1) forwards;
+}
+
+@keyframes fxRippleOut {
+  0%   { transform: scale(0.08); opacity: 0.85; }
+  100% { transform: scale(1.25); opacity: 0; }
+}
+
+.fx-spring-tap {
+  animation: fxSpringTap 0.22s cubic-bezier(0.22, 1.45, 0.36, 1);
+}
+
+@keyframes fxSpringTap {
+  0%   { transform: scale(0.96) translateY(1.5px); }
+  55%  { transform: scale(1.02) translateY(-1px); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+.fx-confetti-canvas {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 98;
+}
+
+.modal-card.fx-victory-glow {
+  box-shadow: inset 0 3px 0 #fff,
+              0 0 0 3px rgba(255, 213, 79, 0.88),
+              0 0 34px rgba(255, 193, 7, 0.65),
+              0 10px 28px rgba(0, 0, 0, 0.5),
+              0 6px 0 var(--wood-border);
+}
+
+.fx-victory-toast {
+  position: fixed;
+  top: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 99;
+  background: linear-gradient(180deg, #fffdf5 0%, #ffe082 100%);
+  border: 3px solid var(--wood-border);
+  border-radius: 999px;
+  padding: 9px 20px;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--text-dark);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
+  pointer-events: none;
+  animation: stageEnter 0.28s ease-out both;
+}
+
+/* ================= 3. Upgraded Audio Modal Controls ================= */
+.audio-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.audio-control-box {
+  background: #fffdf8;
+  border: 2px solid #d5b286;
+  border-radius: 15px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.audio-control-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.audio-control-label {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--text-dark);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.audio-val-badge {
+  font-size: 11px;
+  font-weight: 900;
+  color: #8d4200;
+  background: #fff3cd;
+  border: 1.5px solid #d48806;
+  border-radius: 999px;
+  padding: 1px 8px;
+  min-width: 44px;
+  text-align: center;
+}
+
+.audio-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.audio-mute-btn {
+  flex: 0 0 auto;
+  border: 2px solid var(--wood-border);
+  border-radius: 11px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fff;
+  cursor: pointer;
+  min-height: 32px;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.4), 0 2.5px 0 var(--wood-border);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+.audio-mute-btn.on  { background: linear-gradient(180deg, #66bb6a 0%, #2e7d32 100%); }
+.audio-mute-btn.off { background: linear-gradient(180deg, #a1887f 0%, #6d4c41 100%); }
+
+.audio-range {
+  flex: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffb74d 0%, #f57c00 100%);
+  border: 1.5px solid var(--wood-border);
+  outline: none;
+  cursor: pointer;
+}
+
+.audio-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fffdf8 0%, #ffe082 100%);
+  border: 2.5px solid var(--wood-border);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+}
+
+.audio-range::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fffdf8 0%, #ffe082 100%);
+  border: 2.5px solid var(--wood-border);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+}
+
+.audio-range:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.audio-test-row {
+  display: flex;
+  justify-content: center;
+}
+
+/* ================= 4. Desktop Responsive (>= 768px & tall viewport) ================= */
+@media (min-width: 768px) and (min-height: 520px) {
+  .lobby-screen {
+    padding: 24px 24px 32px;
+    gap: 14px;
+  }
+
+  .lobby-main-title {
+    font-size: 26px;
+  }
+
+  .lobby-main-title small {
+    font-size: 14px;
+  }
+
+  .lobby-card {
+    max-width: 640px;
+    padding: 16px 18px;
+    gap: 11px;
+  }
+
+  .arcade-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  .arcade-grid .game-switch-btn {
+    padding: 10px 6px;
+    font-size: 12.5px;
+    border-radius: 15px;
+  }
+
+  .arcade-grid .game-switch-btn small {
+    font-size: 10px;
+    margin-top: 3px;
+  }
+
+  .lobby-btn-big {
+    padding: 12px 16px;
+    font-size: 14.5px;
+  }
+
+  .game-shell.monopoly-active .top-hud,
+  .game-shell.monopoly-active .bottom-dock {
+    width: 100%;
+    max-width: 820px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .uno-stage,
+  .arcade-stage {
+    max-width: 680px;
+  }
+
+  .modal-card {
+    max-width: 430px;
+    padding: 20px 20px 18px;
+  }
+}
+
+/* ================= 5. Small Phones (<= 380px width) ================= */
+@media (max-width: 380px) {
+  .lobby-screen {
+    padding: calc(10px + var(--safe-top)) 10px calc(20px + var(--safe-bottom));
+    gap: 8px;
+  }
+
+  .lobby-title-badge {
+    font-size: 10.5px;
+    padding: 3px 11px;
+  }
+
+  .lobby-main-title {
+    font-size: 19px;
+  }
+
+  .lobby-main-title small {
+    font-size: 11px;
+  }
+
+  .lobby-heroes {
+    gap: 10px;
+  }
+
+  .hero-preview {
+    padding: 6px 10px;
+    border-radius: 16px;
+  }
+
+  .hero-preview img {
+    width: 62px;
+    height: 62px;
+  }
+
+  .lobby-card {
+    padding: 10px 9px;
+    border-radius: 18px;
+    gap: 7px;
+  }
+
+  /* Guarantee >= 44px comfortable tap targets on primary actions */
+  .lobby-btn-big,
+  .m-btn,
+  .dock-btn,
+  .arc-btn {
+    min-height: 46px;
+  }
+
+  .game-switch-btn {
+    min-height: 46px;
+  }
+
+  .room-join-row {
+    gap: 6px;
+  }
+
+  .room-input {
+    min-width: 0;
+    font-size: 12.5px;
+    padding: 8px;
+  }
+
+  .hud-row-top {
+    gap: 3px;
+  }
+
+  .brand-pill {
+    padding: 2.5px 6px;
+    font-size: 9.5px;
+  }
+
+  .glossy-chip {
+    padding: 2.5px 5.5px;
+    font-size: 9.3px;
+  }
+
+  .action-buttons {
+    grid-template-columns: 54px 1fr 54px 54px;
+    gap: 5px;
+  }
+
+  .uno-piles-row {
+    gap: 18px;
+  }
+}
+
+/* ================= 6. Mobile Landscape (max-height: 500px & landscape) ================= */
+@media (max-height: 500px) and (orientation: landscape) {
+  /* ---- 6A. Lobby: 2-Column Side-by-Side Hero + Card Layout ---- */
+  .lobby-screen {
+    display: grid;
+    grid-template-columns: minmax(205px, 34%) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 12px;
+    row-gap: 6px;
+    align-items: start;
+    align-content: start;
+    padding: 8px 14px 10px;
+    overflow-y: auto;
+  }
+
+  .lobby-title-badge {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: center;
+    font-size: 10px;
+    padding: 2.5px 10px;
+  }
+
+  .lobby-main-title {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: 17px;
+    line-height: 1.18;
+  }
+
+  .lobby-main-title small {
+    font-size: 10.5px;
+    display: block;
+    margin-top: 2px;
+  }
+
+  .lobby-heroes {
+    grid-column: 1;
+    grid-row: 3;
+    gap: 8px;
+    margin-top: 2px;
+  }
+
+  .hero-preview {
+    padding: 5px 8px;
+    border-radius: 14px;
+  }
+
+  .hero-preview img {
+    width: 54px;
+    height: 54px;
+  }
+
+  .hero-preview span {
+    font-size: 10.5px;
+  }
+
+  .hero-skin-tag {
+    font-size: 9px;
+    padding: 1px 6px;
+  }
+
+  .lobby-card {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    max-width: none;
+    padding: 9px 11px;
+    border-radius: 18px;
+    gap: 6px;
+  }
+
+  .arcade-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+  }
+
+  .arcade-grid .game-switch-btn {
+    padding: 5px 4px;
+    font-size: 11px;
+  }
+
+  .lobby-btn-big {
+    padding: 7px 10px;
+    font-size: 12.5px;
+    border-radius: 13px;
+  }
+
+  .map-opt {
+    padding: 5px 4px;
+    font-size: 11px;
+  }
+
+  .room-status-box {
+    padding: 5px 8px;
+    font-size: 10px;
+  }
+
+  /* ---- 6B. Shared Compact Top HUD ---- */
+  .top-hud {
+    padding: 4px 10px 2px;
+    gap: 3px;
+  }
+
+  .brand-pill {
+    padding: 2px 7px;
+    font-size: 10px;
+  }
+
+  .glossy-chip {
+    padding: 2px 7px;
+    font-size: 10px;
+  }
+
+  /* ---- 6C. Monopoly Landscape: Ultra-Compact Single-Strip HUD + Bottom Dock ---- */
+  .game-shell.monopoly-active .top-hud {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto;
+    column-gap: 8px;
+    row-gap: 3px;
+    align-items: center;
+  }
+
+  .game-shell.monopoly-active .hud-row-top {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .game-shell.monopoly-active .players-bar {
+    grid-column: 1;
+    grid-row: 2;
+    gap: 6px;
+  }
+
+  .game-shell.monopoly-active .status-strip {
+    grid-column: 2;
+    grid-row: 2;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .game-shell.monopoly-active .player-card {
+    padding: 2.5px 7px;
+    border-radius: 12px;
+    gap: 6px;
+  }
+
+  .game-shell.monopoly-active .avatar-ring {
+    width: 26px;
+    height: 26px;
+    border-width: 2px;
+  }
+
+  .game-shell.monopoly-active .player-info {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .game-shell.monopoly-active .p-name {
+    font-size: 10.5px;
+  }
+
+  .game-shell.monopoly-active .player-money {
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  .game-shell.monopoly-active .player-props {
+    display: none;
+  }
+
+  .game-shell.monopoly-active .weather-pill,
+  .game-shell.monopoly-active .round-pill,
+  .game-shell.monopoly-active .cam-pill {
+    padding: 2px 7px;
+    font-size: 9.8px;
+    white-space: nowrap;
+  }
+
+  .game-shell.monopoly-active .bottom-dock {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px calc(4px + var(--safe-bottom));
+  }
+
+  .game-shell.monopoly-active .ticker-emote-row {
+    flex: 1;
+    min-width: 0;
+    gap: 5px;
+  }
+
+  .game-shell.monopoly-active .log-ticker {
+    padding: 3.5px 8px;
+    font-size: 10.5px;
+  }
+
+  .game-shell.monopoly-active .emote-btn {
+    width: 26px;
+    height: 26px;
+    font-size: 12px;
+  }
+
+  .game-shell.monopoly-active .action-buttons {
+    flex: 0 0 auto;
+    grid-template-columns: 44px minmax(110px, 138px) 44px 44px;
+    gap: 5px;
+  }
+
+  .game-shell.monopoly-active .dock-btn {
+    padding: 4px 4px;
+    border-radius: 12px;
+    min-height: 36px;
+  }
+
+  .game-shell.monopoly-active .btn-lbl,
+  .game-shell.monopoly-active .roll-sub {
+    display: none;
+  }
+
+  .game-shell.monopoly-active .dice-mini {
+    font-size: 18px;
+  }
+
+  .game-shell.monopoly-active .roll-main {
+    font-size: 13px;
+  }
+
+  .game-shell.monopoly-active .btn-ico {
+    font-size: 16px;
+  }
+
+  .game-shell.monopoly-active .toast-banner {
+    top: 72px;
+    padding: 4px 12px;
+    font-size: 11px;
+  }
+
+  /* ---- 6D. UNO Landscape: Side-by-Side Felt Tabletop + Scrollable Hand ---- */
+  .uno-stage {
+    max-width: none;
+    min-height: 0;
+    padding: 2px 12px 10px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(260px, 0.96fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 10px;
+    row-gap: 4px;
+  }
+
+  .uno-seats-row {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    gap: 6px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 3px 4px 2px;
+  }
+
+  .uno-seat-chip {
+    padding: 2px 8px 2px 4px;
+    border-radius: 12px;
+    gap: 5px;
+  }
+
+  .uno-seat-avatar {
+    width: 22px;
+    height: 22px;
+  }
+
+  .uno-seat-name,
+  .uno-seat-count {
+    font-size: 10px;
+  }
+
+  .uno-table-felt {
+    grid-column: 1;
+    grid-row: 2;
+    min-height: 0;
+    max-height: none;
+    height: 100%;
+    margin: 0;
+    padding: 6px 10px;
+    border-radius: 22px;
+    gap: 4px;
+  }
+
+  .uno-status-line {
+    padding: 2.5px 9px;
+    font-size: 10px;
+    gap: 6px;
+  }
+
+  .uno-piles-row {
+    gap: 20px;
+  }
+
+  .uno-discard-stack,
+  .uno-card-ui {
+    width: 58px;
+    height: 84px;
+    border-radius: 11px;
+    border-width: 2.5px;
+  }
+
+  .uno-oval {
+    width: 44px;
+    height: 64px;
+  }
+
+  .uno-center-sym {
+    font-size: 20px;
+  }
+
+  .uno-center-sub {
+    font-size: 8px;
+  }
+
+  .uno-corner {
+    font-size: 9.5px;
+  }
+
+  .uno-back-oval {
+    font-size: 12.5px;
+    padding: 4px 7px;
+  }
+
+  .uno-deck-pill {
+    font-size: 8.5px;
+    padding: 1px 5px;
+  }
+
+  .uno-action-bar {
+    gap: 4px;
+  }
+
+  .uno-action-bar .m-btn {
+    min-width: 62px;
+    padding: 4.5px 8px;
+    font-size: 10.5px;
+    border-radius: 11px;
+  }
+
+  .uno-hand-panel {
+    grid-column: 2;
+    grid-row: 2;
+    min-height: 0;
+    height: 100%;
+    padding: 6px 9px;
+    border-radius: 18px;
+    justify-content: space-between;
+  }
+
+  .uno-hand-title {
+    font-size: 11px;
+  }
+
+  .uno-hand-scroll {
+    min-height: 0;
+    flex: 1;
+    padding: 14px 8px 6px;
+    align-items: center;
+  }
+
+  .uno-hand-card {
+    width: 54px;
+    height: 80px;
+    margin-left: -9px;
+  }
+
+  .game-shell.uno-active .toast-banner {
+    top: 4px;
+    bottom: auto;
+    max-width: 48vw;
+    padding: 3px 10px;
+    font-size: 10.5px;
+  }
+
+  /* ---- 6E. Arcade Stage Landscape: Full-Height Board Left + Compact Controls Right ---- */
+  .arcade-stage {
+    max-width: none;
+    min-height: 0;
+    padding: 2px 12px 10px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(245px, 38%);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    column-gap: 12px;
+    row-gap: 5px;
+    align-items: stretch;
+  }
+
+  .arcade-stage > .arc-board-wrap,
+  .arcade-stage > .mem-table-wrap {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .arcade-stage > .arc-header,
+  .arcade-stage > .ludo-seats-grid,
+  .arcade-stage > .suika-hud-bar {
+    grid-column: 2;
+    grid-row: 1;
+    gap: 5px;
+  }
+
+  .arcade-stage > .arc-status-pill,
+  .arcade-stage > .suika-next-strip {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .arcade-stage > .arc-footer {
+    grid-column: 2;
+    grid-row: 4;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .arcade-stage .arc-seat {
+    padding: 3px 6px 3px 4px;
+    border-radius: 12px;
+  }
+
+  .arcade-stage .arc-seat img {
+    width: 24px;
+    height: 24px;
+  }
+
+  .arcade-stage .arc-seat-name {
+    font-size: 10px;
+  }
+
+  .arcade-stage .arc-seat-sub {
+    font-size: 9px;
+  }
+
+  .arcade-stage .arc-status-pill {
+    font-size: 10.5px;
+    padding: 4px 9px;
+    border-radius: 12px;
+  }
+
+  .arcade-stage .arc-btn {
+    padding: 7px 8px;
+    font-size: 11px;
+    border-radius: 12px;
+  }
+
+  .arcade-stage .ludo-dice-badge {
+    width: 36px;
+    height: 36px;
+  }
+
+  .arcade-stage .mem-grid {
+    max-width: none;
+    max-height: none;
+  }
+
+  .arcade-stage .mem-grid.grid-4x6 {
+    grid-template-columns: repeat(6, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+  }
+
+  .game-shell.minigame-active .toast-banner {
+    top: 4px;
+    max-width: 48vw;
+    padding: 3px 10px;
+    font-size: 10.5px;
+  }
+
+  /* ---- 6F. Modals in Landscape ---- */
+  .modal-backdrop {
+    padding: 8px 16px;
+  }
+
+  .modal-card {
+    max-height: 92dvh;
+    max-width: 460px;
+    padding: 12px 14px;
+    border-radius: 20px;
+  }
+
+  .modal-icon {
+    font-size: 26px;
+  }
+
+  .modal-title {
+    font-size: 15px;
+    margin-bottom: 4px;
+  }
+
+  .modal-desc {
+    font-size: 11.5px;
+    margin-bottom: 8px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 780px) {
+  .arcade-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* ================= 7. Reduced Motion Accessibility ================= */
+@media (prefers-reduced-motion: reduce) {
+  #lobby-screen:not(.hidden),
+  #uno-stage:not(.hidden),
+  #arcade-stage:not(.hidden),
+  .game-shell.monopoly-active .top-hud,
+  .game-shell.monopoly-active .bottom-dock,
+  .fx-spring-tap,
+  .fx-ripple {
+    animation: none !important;
+    transition: none !important;
+  }
+}
