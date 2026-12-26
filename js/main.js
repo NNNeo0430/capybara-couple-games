@@ -21,6 +21,8 @@ import { createLudoEngine } from "./games/ludo.js?v=17";
 import { createMemoryEngine } from "./games/memory.js?v=17";
 import { createGomokuEngine } from "./games/gomoku.js?v=17";
 import { createSuikaEngine } from "./games/suika.js?v=17";
+import { createReactionEngine } from "./games/reaction.js?v=17";
+import { createRhythmEngine } from "./games/rhythm.js?v=17";
 import { recordGameResult, getStatsSummary } from "./stats.js?v=17";
 import {
   initStatsUI,
@@ -30,7 +32,8 @@ import {
   refreshStatsUI,
 } from "./stats_ui.js?v=17";
 
-const ALL_LOBBY_GAMES = ["monopoly", "uno", "ludo", "memory", "gomoku", "suika"];
+const ALL_LOBBY_GAMES = ["monopoly", "uno", "ludo", "memory", "gomoku", "suika", "reaction", "rhythm"];
+const SIMULTANEOUS_GAMES = ["suika", "reaction", "rhythm"];
 const GAME_NAMES = {
   monopoly: { zh: "水豚大富翁", vi: "Cờ Tỷ Phú Capybara" },
   uno:      { zh: "水豚 UNO",   vi: "UNO Capybara" },
@@ -38,6 +41,8 @@ const GAME_NAMES = {
   memory:   { zh: "美食翻翻乐", vi: "Lật Thẻ Ẩm Thực" },
   gomoku:   { zh: "水豚五子棋", vi: "Cờ Caro Capybara" },
   suika:    { zh: "合成大水豚", vi: "Ghép Capybara" },
+  reaction: { zh: "闪电反应对决", vi: "Đấu Phản Xạ Capybara" },
+  rhythm:   { zh: "橘子节拍战", vi: "Đập Nhịp Quýt Capybara" },
 };
 const FIRST_TURN_MODES = ["dice", "random", "lulu", "lumei"];
 const FIRST_TURN_STORAGE_KEY = "capy_first_turn_mode_v1";
@@ -57,6 +62,10 @@ const appState = {
   selectedMemoryAi: false,
   selectedGomokuAi: false,
   selectedSuikaMode: "race",
+  selectedReactionTarget: 3, // 3 = BO5, 4 = BO7
+  selectedReactionAi: false,
+  selectedRhythmTrack: "chill", // chill | party
+  selectedRhythmAi: false,
   firstTurnMode: savedFirstTurn, // dice | random | lulu | lumei
   activeGame: null, // null (lobby) | one of ALL_LOBBY_GAMES
 };
@@ -507,8 +516,10 @@ const ludo = createLudoEngine(uiCallbacks);
 const memory = createMemoryEngine(uiCallbacks);
 const gomoku = createGomokuEngine(uiCallbacks);
 const suika = createSuikaEngine(uiCallbacks);
+const reaction = createReactionEngine(uiCallbacks);
+const rhythm = createRhythmEngine(uiCallbacks);
 
-const gameEngines = { monopoly, uno, ludo, memory, gomoku, suika };
+const gameEngines = { monopoly, uno, ludo, memory, gomoku, suika, reaction, rhythm };
 
 function exitAllGames(exceptKey = null) {
   Object.entries(gameEngines).forEach(([k, eng]) => {
@@ -542,7 +553,9 @@ function setGameShellMode(mode) {
     "ludo-active",
     "memory-active",
     "gomoku-active",
-    "suika-active"
+    "suika-active",
+    "reaction-active",
+    "rhythm-active"
   );
 
   if (mode === "lobby") {
@@ -589,8 +602,8 @@ function backToLobby() {
     openModal({
       ribbon: t("🏠 返回游乐园大厅", "🏠 Quay về sảnh"),
       icon: "🏠",
-      title: t("确定返回六合一大厅吗？", "Quay về màn hình chính?"),
-      desc: t("返回大厅后可以随时切换 6 款水豚小游戏或重新联机。", "Bạn có thể đổi sang 6 trò chơi Capybara khác tại sảnh."),
+      title: t("确定返回八合一大厅吗？", "Quay về màn hình chính?"),
+      desc: t("返回大厅后可以随时切换 8 款水豚小游戏或重新联机。", "Bạn có thể đổi sang 8 trò chơi Capybara khác tại sảnh."),
       buttons: [
         { text: t("确认返回", "Về sảnh"), cls: "m-btn-gold", onClick: () => { closeModal(); setGameShellMode("lobby"); } },
         { text: t("继续当前对局", "Chơi tiếp"), cls: "m-btn-gray", onClick: closeModal },
@@ -614,7 +627,7 @@ function selectLobbyGame(type) {
     if (cfg) cfg.style.display = isSel ? "flex" : "none";
   });
   const ftCfg = document.getElementById("first-turn-config");
-  if (ftCfg) ftCfg.style.display = appState.selectedGame === "suika" ? "none" : "flex";
+  if (ftCfg) ftCfg.style.display = SIMULTANEOUS_GAMES.includes(appState.selectedGame) ? "none" : "flex";
 }
 
 function selectFirstTurnMode(mode) {
@@ -736,6 +749,38 @@ function selectSuikaMode(mode) {
   }
 }
 
+function selectReactionTarget(wins) {
+  appState.selectedReactionTarget = Number(wins) === 4 ? 4 : 3;
+  const b5 = document.getElementById("opt-rx-bo5");
+  const b7 = document.getElementById("opt-rx-bo7");
+  if (b5) b5.classList.toggle("selected", appState.selectedReactionTarget === 3);
+  if (b7) b7.classList.toggle("selected", appState.selectedReactionTarget === 4);
+}
+
+function selectReactionAi(useAi) {
+  appState.selectedReactionAi = !!useAi;
+  const pvp = document.getElementById("opt-rx-pvp");
+  const ai = document.getElementById("opt-rx-ai");
+  if (pvp) pvp.classList.toggle("selected", !appState.selectedReactionAi);
+  if (ai) ai.classList.toggle("selected", appState.selectedReactionAi);
+}
+
+function selectRhythmTrack(track) {
+  appState.selectedRhythmTrack = track === "party" ? "party" : "chill";
+  const ch = document.getElementById("opt-rhy-chill");
+  const pt = document.getElementById("opt-rhy-party");
+  if (ch) ch.classList.toggle("selected", appState.selectedRhythmTrack === "chill");
+  if (pt) pt.classList.toggle("selected", appState.selectedRhythmTrack === "party");
+}
+
+function selectRhythmAi(useAi) {
+  appState.selectedRhythmAi = !!useAi;
+  const pvp = document.getElementById("opt-rhy-pvp");
+  const ai = document.getElementById("opt-rhy-ai");
+  if (pvp) pvp.classList.toggle("selected", !appState.selectedRhythmAi);
+  if (ai) ai.classList.toggle("selected", appState.selectedRhythmAi);
+}
+
 function updateRoomBadgeUI(status, detail) {
   const dot = document.getElementById("net-status-dot");
   const badge = document.getElementById("ui-room-badge");
@@ -770,6 +815,8 @@ function updateRoomBadgeUI(status, detail) {
       memory: tShort("美食翻翻乐", "Ẩm Thực"),
       gomoku: tShort("五子棋", "Cờ Caro"),
       suika: tShort("合成大水豚", "Ghép Capy"),
+      reaction: tShort("闪电反应", "Phản Xạ"),
+      rhythm: tShort("橘子节拍", "Đập Nhịp"),
     };
     badge.textContent = labels[appState.activeGame] || tShort("同屏 • 大厅", "Sảnh");
   } else {
@@ -804,8 +851,9 @@ function buildInviteStatusHtml() {
 
 function enterSelectedGame({ asGuest = false, showFirstTurnModal = true } = {}) {
   const g = appState.selectedGame;
+  const isSimultaneous = SIMULTANEOUS_GAMES.includes(g);
   setGameShellMode(g);
-  const pick = !asGuest && g !== "suika" ? pickFirstTurn() : { mode: "lulu", winner: 0, duel: null };
+  const pick = !asGuest && !isSimultaneous ? pickFirstTurn() : { mode: "lulu", winner: 0, duel: null };
   const deferAi = pick.mode === "dice" && showFirstTurnModal;
   let isAiSecond = false;
 
@@ -826,11 +874,17 @@ function enterSelectedGame({ asGuest = false, showFirstTurnModal = true } = {}) 
   } else if (g === "suika") {
     if (asGuest) suika.enterAsGuest();
     else suika.enter({ mode: appState.selectedSuikaMode });
+  } else if (g === "reaction") {
+    if (asGuest) reaction.enterAsGuest();
+    else reaction.enter({ targetWins: appState.selectedReactionTarget, vsAi: appState.selectedReactionAi });
+  } else if (g === "rhythm") {
+    if (asGuest) rhythm.enterAsGuest();
+    else rhythm.enter({ track: appState.selectedRhythmTrack, vsAi: appState.selectedRhythmAi });
   } else {
     monopoly.enter({ mapKey: appState.selectedMap, winMode: appState.selectedWinMode, firstPlayer: pick.winner });
   }
 
-  if (!asGuest && g !== "suika") {
+  if (!asGuest && !isSimultaneous) {
     const eng = gameEngines[g];
     announceFirstTurn(pick, {
       isAiSecond,
@@ -898,7 +952,7 @@ function openInviteModal(code = net.roomCode) {
     lulu: t("🧡 先手：噜噜先", "🧡 Lượt đầu: Lulu đi trước"),
     lumei: t("💖 先手：噜妹先", "💖 Lượt đầu: Lumei đi trước"),
   };
-  const firstHint = appState.activeGame !== "suika"
+  const firstHint = !SIMULTANEOUS_GAMES.includes(appState.activeGame)
     ? `<div style="font-size:10.5px;font-weight:800;color:#9c4a1a;margin-top:5px;">${firstHintMap[appState.firstTurnMode] || ""}</div>`
     : "";
 
@@ -955,6 +1009,8 @@ function refreshActiveGameUI() {
   else if (memory.state.active) memory.render();
   else if (gomoku.state.active) gomoku.render();
   else if (suika.state.active) suika.render();
+  else if (reaction.state.active) reaction.render();
+  else if (rhythm.state.active) rhythm.render();
 }
 
 function openSkinModal(focusPlayerId = null) {
@@ -1124,7 +1180,7 @@ net.on("connected", (role) => {
         }
       }, 180);
     }
-    if (pendingOnlineDuel && activeGameKey && activeGameKey !== "suika") {
+    if (pendingOnlineDuel && activeGameKey && !SIMULTANEOUS_GAMES.includes(activeGameKey)) {
       const duelToRun = pendingOnlineDuel;
       pendingOnlineDuel = null;
       addConnectedTimer(() => {
@@ -1206,6 +1262,10 @@ window.app = {
   selectMemoryAi,
   selectGomokuAi,
   selectSuikaMode,
+  selectReactionTarget,
+  selectReactionAi,
+  selectRhythmTrack,
+  selectRhythmAi,
   startLocalGame,
   createOnlineRoom,
   joinOnlineRoom,
