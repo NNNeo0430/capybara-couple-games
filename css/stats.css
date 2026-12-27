@@ -554,6 +554,48 @@
   box-shadow: none;
 }
 
+.stats-ach-medal.has-img {
+  width: 58px;
+  height: 58px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.ach-badge-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 2.5px 4px rgba(74, 37, 17, 0.35));
+}
+
+.stats-ach-badge.locked .stats-ach-medal.has-img {
+  background: transparent;
+  border: none;
+}
+
+.stats-ach-badge.locked .ach-badge-img,
+.ach-detail-box.locked .ach-badge-img {
+  filter: grayscale(0.95) brightness(0.76) opacity(0.55);
+}
+
+.ach-detail-medal.has-img {
+  width: 96px;
+  height: 96px;
+  border: none;
+  background: transparent;
+}
+
+.ach-toast-medal.has-img {
+  width: 56px;
+  height: 56px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
 .stats-ach-badge.locked .stats-ach-medal span {
   filter: grayscale(1) opacity(0.45);
 }

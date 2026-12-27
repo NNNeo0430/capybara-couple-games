@@ -4,7 +4,7 @@ import { createSafeStorage } from "./core/rules.js?v=18";
 
 const SKIN_STORAGE_KEY = "capy_skins_v90";
 const skinStorage = createSafeStorage();
-const ASSET_VER = "18";
+const ASSET_VER = "20";
 
 export function resolveImageAsset(relPath) {
   if (window.__INLINE_ASSETS__ && window.__INLINE_ASSETS__[relPath]) {
@@ -62,6 +62,18 @@ export const ARCADE_IMAGE_FILES = {
   bg_memory:      "assets/images/bg_memory.webp",
   bg_gomoku:      "assets/images/bg_gomoku.webp",
   bg_suika:       "assets/images/bg_suika.webp",
+  bg_uno:         "assets/images/bg_uno.webp",
+  bg_reaction:    "assets/images/bg_reaction.webp",
+  bg_rhythm:      "assets/images/bg_rhythm.webp",
+  uno_card_back:  "assets/images/uno_card_back.webp",
+  card_monopoly:  "assets/images/card_monopoly.webp",
+  card_uno:       "assets/images/card_uno.webp",
+  card_ludo:      "assets/images/card_ludo.webp",
+  card_memory:    "assets/images/card_memory.webp",
+  card_gomoku:    "assets/images/card_gomoku.webp",
+  card_suika:     "assets/images/card_suika.webp",
+  card_reaction:  "assets/images/card_reaction.webp",
+  card_rhythm:    "assets/images/card_rhythm.webp",
   ludo_ai_kiwi:   "assets/images/ludo_ai_kiwi.webp",
   ludo_ai_taro:   "assets/images/ludo_ai_taro.webp",
   food_card_back: "assets/images/food_card_back.webp",
@@ -88,6 +100,26 @@ export const ARCADE_IMAGE_FILES = {
   suika_8:        "assets/images/suika_8.webp",
   suika_9:        "assets/images/suika_9.webp",
 };
+
+export const BADGE_IMAGE_FILES = {
+  first_win:        "assets/badges/badge_first_win.webp",
+  streak_3:         "assets/badges/badge_streak_3.webp",
+  streak_5:         "assets/badges/badge_streak_5.webp",
+  couple_5:         "assets/badges/badge_couple_5.webp",
+  veteran_10:       "assets/badges/badge_veteran_10.webp",
+  explorer_4:       "assets/badges/badge_explorer_4.webp",
+  grand_tour_8:     "assets/badges/badge_grand_tour_8.webp",
+  perfect_legend:   "assets/badges/badge_perfect_legend.webp",
+  monopoly_tycoon:  "assets/badges/badge_monopoly_tycoon.webp",
+  uno_ace:          "assets/badges/badge_uno_ace.webp",
+  suika_king:       "assets/badges/badge_suika_king.webp",
+  arcade_speedster: "assets/badges/badge_arcade_speedster.webp",
+};
+
+export function getBadgeImgSrc(achievementId) {
+  const file = BADGE_IMAGE_FILES[achievementId];
+  return file ? resolveImageAsset(file) : "";
+}
 
 export const skinImages = { 0: {}, 1: {} };
 export const mapImages = {};

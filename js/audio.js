@@ -3,7 +3,7 @@ import { createSafeStorage } from "./core/rules.js?v=18";
 
 const STORAGE_KEY = "capy_audio_prefs_v2";
 const audioStorage = createSafeStorage();
-const AUDIO_VER = "18";
+const AUDIO_VER = "21";
 
 // Detect browser Ogg Vorbis support once
 const SUPPORTS_OGG = (() => {
@@ -15,9 +15,23 @@ const SUPPORTS_OGG = (() => {
   }
 })();
 
-// Populate with MP3 paths that have matching .ogg files imported via colab/import_assets.py.
-// Kept empty while the repo ships .mp3-only assets so zero 404s ever occur.
-export const OGG_AVAILABLE = new Set([]);
+// Dual .ogg/.mp3 tracks imported in Wave 2 (BGM) & Wave 3 (SFX): prefer lighter Ogg Vorbis when supported, else .mp3
+export const OGG_AVAILABLE = new Set([
+  "assets/audio/bgm_lobby.mp3",
+  "assets/audio/bgm_ludo.mp3",
+  "assets/audio/bgm_memory.mp3",
+  "assets/audio/bgm_gomoku.mp3",
+  "assets/audio/bgm_suika.mp3",
+  "assets/audio/bgm_reaction.mp3",
+  "assets/audio/bgm_rhythm_chill.mp3",
+  "assets/audio/bgm_rhythm_party.mp3",
+  "assets/audio/sfx_click.mp3",
+  "assets/audio/sfx_lose.mp3",
+  "assets/audio/sfx_score.mp3",
+  "assets/audio/sfx_countdown_tick.mp3",
+  "assets/audio/sfx_countdown_go.mp3",
+  "assets/audio/sfx_achievement.mp3",
+]);
 
 function clamp01(v, fallback) {
   const n = Number(v);
@@ -49,32 +63,40 @@ function dataUrlToArrayBuffer(dataUrl) {
 }
 
 const BGM_PATHS = {
-  lobby:    "assets/audio/bgm_arcade.mp3", // Maps to bgm_lobby once Colab tracks are imported
-  cn:       "assets/audio/bgm_cn.mp3",
-  vn:       "assets/audio/bgm_vn.mp3",
-  uno:      "assets/audio/bgm_uno.mp3",
-  arcade:   "assets/audio/bgm_arcade.mp3",
-  ludo:     "assets/audio/bgm_arcade.mp3",
-  memory:   "assets/audio/bgm_arcade.mp3",
-  gomoku:   "assets/audio/bgm_arcade.mp3",
-  suika:    "assets/audio/bgm_arcade.mp3",
-  reaction: "assets/audio/bgm_arcade.mp3", // Maps to bgm_reaction once Colab tracks are imported
-  rhythm:   "assets/audio/bgm_arcade.mp3", // Maps to bgm_rhythm_chill / bgm_rhythm_party once imported
+  lobby:        "assets/audio/bgm_lobby.mp3",
+  cn:           "assets/audio/bgm_cn.mp3",
+  vn:           "assets/audio/bgm_vn.mp3",
+  uno:          "assets/audio/bgm_uno.mp3",
+  arcade:       "assets/audio/bgm_arcade.mp3",
+  ludo:         "assets/audio/bgm_ludo.mp3",
+  memory:       "assets/audio/bgm_memory.mp3",
+  gomoku:       "assets/audio/bgm_gomoku.mp3",
+  suika:        "assets/audio/bgm_suika.mp3",
+  reaction:     "assets/audio/bgm_reaction.mp3",
+  rhythm:       "assets/audio/bgm_rhythm_chill.mp3",
+  rhythm_chill: "assets/audio/bgm_rhythm_chill.mp3",
+  rhythm_party: "assets/audio/bgm_rhythm_party.mp3",
 };
 
 const SFX_PATHS = {
-  dice:   "assets/audio/sfx_dice.mp3",
-  build:  "assets/audio/sfx_build.mp3",
-  coin:   "assets/audio/sfx_coin.mp3",
-  card:   "assets/audio/sfx_card.mp3",
-  plane:  "assets/audio/sfx_plane.mp3",
-  win:    "assets/audio/sfx_win.mp3",
-  splash: "assets/audio/sfx_splash.mp3",
-  boom:   "assets/audio/sfx_boom.mp3",
-  stone:  "assets/audio/sfx_stone.mp3",
-  pop:    "assets/audio/sfx_pop.mp3",
-  flip:   "assets/audio/sfx_flip.mp3",
-  match:  "assets/audio/sfx_match.mp3",
+  dice:           "assets/audio/sfx_dice.mp3",
+  build:          "assets/audio/sfx_build.mp3",
+  coin:           "assets/audio/sfx_coin.mp3",
+  card:           "assets/audio/sfx_card.mp3",
+  plane:          "assets/audio/sfx_plane.mp3",
+  win:            "assets/audio/sfx_win.mp3",
+  splash:         "assets/audio/sfx_splash.mp3",
+  boom:           "assets/audio/sfx_boom.mp3",
+  stone:          "assets/audio/sfx_stone.mp3",
+  pop:            "assets/audio/sfx_pop.mp3",
+  flip:           "assets/audio/sfx_flip.mp3",
+  match:          "assets/audio/sfx_match.mp3",
+  click:          "assets/audio/sfx_click.mp3",
+  lose:           "assets/audio/sfx_lose.mp3",
+  score:          "assets/audio/sfx_score.mp3",
+  countdown_tick: "assets/audio/sfx_countdown_tick.mp3",
+  countdown_go:   "assets/audio/sfx_countdown_go.mp3",
+  achievement:    "assets/audio/sfx_achievement.mp3",
 };
 
 class SoundManager {
@@ -267,6 +289,18 @@ class SoundManager {
     }
   }
 
+  isBgmPlaying() {
+    if (this.bgmMuted || !this.unlocked || this.bgmVolume <= 0 || !this.currentBgmKey) return false;
+    const mp3Rel = BGM_PATHS[this.currentBgmKey] || BGM_PATHS.arcade;
+    const audio = mp3Rel ? this.bgmAudios[mp3Rel] : null;
+    return Boolean(audio && !audio.paused && !audio.ended);
+  }
+
+  getBgmResolvedPath(key = this.currentBgmKey) {
+    const mp3Rel = BGM_PATHS[key] || BGM_PATHS.arcade;
+    return mp3Rel ? preferOggRel(mp3Rel) : "";
+  }
+
   stopBgm() {
     Object.values(this.bgmAudios).forEach((a) => {
       try {
@@ -366,8 +400,20 @@ class SoundManager {
     try {
       let base = this.sfxFallbackNodes[key];
       if (!base) {
-        base = new Audio(resolveAsset(preferOggRel(mp3Rel)));
+        const preferredRel = preferOggRel(mp3Rel);
+        base = new Audio(resolveAsset(preferredRel));
         base.preload = "auto";
+        if (preferredRel !== mp3Rel) {
+          base.addEventListener(
+            "error",
+            () => {
+              if (base._fellBackMp3) return;
+              base._fellBackMp3 = true;
+              base.src = resolveAsset(mp3Rel);
+            },
+            { once: true }
+          );
+        }
         this.sfxFallbackNodes[key] = base;
       }
       const node = base.paused || base.ended ? base : base.readyState >= 2 ? base.cloneNode(false) : base;

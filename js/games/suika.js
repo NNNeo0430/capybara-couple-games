@@ -956,7 +956,7 @@ export function createSuikaEngine(ui) {
     initSunMotes();
     resetRun(mode);
     mountDOM();
-    sound.playBgm("arcade");
+    sound.playBgm("suika");
     updateHud();
     startLoop();
     if (net.mode === "online" && net.role === 0) {

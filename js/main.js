@@ -595,7 +595,7 @@ function setGameShellMode(mode) {
       arcadeEl.innerHTML = "";
     }
     updateRoomBadgeUI(net.status, net.statusDetail);
-    if (sound.unlocked) sound.playBgm("lobby");
+    sound.playBgm("lobby");
     return;
   }
 

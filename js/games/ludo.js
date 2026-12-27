@@ -1502,7 +1502,7 @@ export function createLudoEngine(ui) {
     buildNewMatch(playerCount, firstPlayer);
     mountDOM();
     renderMiniDieFace(0);
-    sound.playBgm("arcade");
+    sound.playBgm("ludo");
     updateUI();
     startLoop();
     if (net.mode === "online" && net.role === 0) sendSync("SYNC_FULL");

@@ -977,3 +977,104 @@
     transition: none !important;
   }
 }
+
+/* ================= 8. First-Wave Lobby Game Entry Covers ================= */
+.arcade-grid .game-switch-btn[id^="opt-game-"] {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 86px;
+  padding: 36px 6px 7px;
+  color: #fffef9;
+  text-shadow: 0 1.5px 3px rgba(0, 0, 0, 0.92), 0 0 8px rgba(0, 0, 0, 0.6);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.arcade-grid .game-switch-btn[id^="opt-game-"] small {
+  color: #fff3d6;
+  opacity: 0.96;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+#opt-game-monopoly {
+  background-image:
+    linear-gradient(180deg, rgba(36, 18, 6, 0.06) 0%, rgba(36, 18, 6, 0.24) 44%, rgba(28, 12, 4, 0.86) 100%),
+    url("../assets/images/card_monopoly.webp?v=19");
+}
+#opt-game-uno {
+  background-image:
+    linear-gradient(180deg, rgba(36, 18, 6, 0.06) 0%, rgba(36, 18, 6, 0.24) 44%, rgba(28, 12, 4, 0.86) 100%),
+    url("../assets/images/card_uno.webp?v=19");
+}
+#opt-game-ludo {
+  background-image:
+    linear-gradient(180deg, rgba(36, 18, 6, 0.06) 0%, rgba(36, 18, 6, 0.24) 44%, rgba(28, 12, 4, 0.86) 100%),
+    url("../assets/images/card_ludo.webp?v=19");
+}
+#opt-game-memory {
+  background-image:
+    linear-gradient(180deg, rgba(36, 18, 6, 0.06) 0%, rgba(36, 18, 6, 0.24) 44%, rgba(28, 12, 4, 0.86) 100%),
+    url("../assets/images/card_memory.webp?v=19");
+}
+#opt-game-gomoku {
+  background-image:
+    linear-gradient(180deg, rgba(36, 18, 6, 0.06) 0%, rgba(36, 18, 6, 0.24) 44%, rgba(28, 12, 4, 0.86) 100%),
+    url("../assets/images/card_gomoku.webp?v=19");
+}
+#opt-game-suika {
+  background-image:
+    linear-gradient(180deg, rgba(36, 18, 6, 0.06) 0%, rgba(36, 18, 6, 0.24) 44%, rgba(28, 12, 4, 0.86) 100%),
+    url("../assets/images/card_suika.webp?v=19");
+}
+#opt-game-reaction {
+  background-image:
+    linear-gradient(180deg, rgba(36, 18, 6, 0.06) 0%, rgba(36, 18, 6, 0.24) 44%, rgba(28, 12, 4, 0.86) 100%),
+    url("../assets/images/card_reaction.webp?v=19");
+}
+#opt-game-rhythm {
+  background-image:
+    linear-gradient(180deg, rgba(36, 18, 6, 0.06) 0%, rgba(36, 18, 6, 0.24) 44%, rgba(28, 12, 4, 0.86) 100%),
+    url("../assets/images/card_rhythm.webp?v=19");
+}
+
+.arcade-grid .game-switch-btn[id^="opt-game-"].active {
+  border-color: #ffca28;
+  box-shadow: inset 0 0 0 2px rgba(255, 235, 130, 0.85), 0 0 0 2.5px #f57c00, 0 4px 12px rgba(245, 124, 0, 0.55);
+  color: #fff;
+}
+
+.arcade-grid .game-switch-btn[id^="opt-game-"].active::after {
+  content: "★";
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffca28 0%, #f57c00 100%);
+  border: 1.5px solid #4a2511;
+  color: #fff;
+  font-size: 11px;
+  line-height: 17px;
+  text-align: center;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+
+@media (min-width: 768px) {
+  .arcade-grid .game-switch-btn[id^="opt-game-"] {
+    min-height: 102px;
+    padding: 46px 6px 8px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .arcade-grid .game-switch-btn[id^="opt-game-"] {
+    min-height: 60px;
+    padding: 22px 4px 5px;
+  }
+}

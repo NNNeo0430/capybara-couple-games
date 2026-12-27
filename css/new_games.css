@@ -46,11 +46,17 @@
 
 /* ================= Shared New-Game Active Shell ================= */
 .game-shell.reaction-active {
-  background: radial-gradient(circle at 50% 18%, #fff4db 0%, #f8cf8c 54%, #cf7d34 100%);
+  background:
+    linear-gradient(180deg, rgba(46, 22, 8, 0.14) 0%, rgba(46, 22, 8, 0.28) 100%),
+    url("../assets/images/bg_reaction.webp?v=19") center / cover no-repeat,
+    radial-gradient(circle at 50% 18%, #fff4db 0%, #f8cf8c 54%, #cf7d34 100%);
 }
 
 .game-shell.rhythm-active {
-  background: radial-gradient(circle at 50% 15%, #4a2312 0%, #2c130a 56%, #180904 100%);
+  background:
+    linear-gradient(180deg, rgba(28, 12, 5, 0.28) 0%, rgba(18, 7, 3, 0.46) 100%),
+    url("../assets/images/bg_rhythm.webp?v=19") center / cover no-repeat,
+    radial-gradient(circle at 50% 15%, #4a2312 0%, #2c130a 56%, #180904 100%);
 }
 
 .game-shell.reaction-active .arcade-stage,
@@ -284,12 +290,12 @@
 }
 
 .rx-zone-p0 {
-  background: linear-gradient(165deg, #fffdf8 0%, #ffefc7 55%, #ffd588 100%);
+  background: linear-gradient(165deg, rgba(255, 253, 248, 0.78) 0%, rgba(255, 239, 199, 0.72) 55%, rgba(255, 213, 136, 0.72) 100%);
   border-color: #d46b08;
 }
 
 .rx-zone-p1 {
-  background: linear-gradient(165deg, #fffafd 0%, #ffe0ec 55%, #f8bbd0 100%);
+  background: linear-gradient(165deg, rgba(255, 250, 253, 0.78) 0%, rgba(255, 224, 236, 0.72) 55%, rgba(248, 187, 208, 0.72) 100%);
   border-color: #c2185b;
 }
 

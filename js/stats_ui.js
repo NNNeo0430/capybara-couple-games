@@ -1,7 +1,7 @@
 // Stats & Achievements Storybook UI + Gold-Rimmed Achievement Unlock Toast Queue
 import { t, tShort, getLangMode } from "./i18n.js?v=18";
 import { sound } from "./audio.js?v=18";
-import { getSkinSrc } from "./skins.js?v=18";
+import { getSkinSrc, getBadgeImgSrc } from "./skins.js?v=18";
 import {
   STATS_GAME_META,
   getStatsSummary,
@@ -147,12 +147,17 @@ function statsUiOpenBadgeDetail(badgeId) {
     ? `✅ ${t(`已于 ${statsUiFormatDate(item.unlockedAt)} 解锁`, `Mở khóa lúc ${statsUiFormatDate(item.unlockedAt)}`)}`
     : `🔒 ${t("尚未解锁 — 继续游玩达成条件即可点亮！", "Chưa mở khóa — Hãy chơi tiếp để mở huy hiệu!")}`;
 
+  const badgeSrc = getBadgeImgSrc(item.id);
+  const badgeVisual = badgeSrc
+    ? `<img class="ach-badge-img" src="${badgeSrc}" alt="${statsUiEscapeHtml(item.zh)}" decoding="async" />`
+    : `<span>${item.icon}</span>`;
+
   const customEl = document.getElementById("modal-custom");
   if (customEl) {
     customEl.innerHTML = `
       <div class="ach-detail-box ${unlocked ? `unlocked ${tm.cls}` : "locked"}">
-        <div class="ach-detail-medal">
-          <span>${item.icon}</span>
+        <div class="ach-detail-medal${badgeSrc ? " has-img" : ""}">
+          ${badgeVisual}
         </div>
         <div class="ach-detail-tier ${tm.cls}">${tm.star} ${statsUiLangText(tm.zh, tm.vi)}</div>
         <div class="ach-detail-cond">
@@ -403,11 +408,15 @@ function statsUiRender() {
                 const foot = a.unlocked
                   ? `✨ ${statsUiFormatDate(a.unlockedAt)}`
                   : `🔒 ${statsUiEscapeHtml(cond)}`;
+                const badgeSrc = getBadgeImgSrc(a.id);
+                const medalInner = badgeSrc
+                  ? `<img class="ach-badge-img" src="${badgeSrc}" alt="${statsUiEscapeHtml(title)}" loading="lazy" decoding="async" />`
+                  : `<span>${a.icon}</span>`;
                 return `
                   <button type="button" class="stats-ach-badge ${a.unlocked ? `unlocked ${tm.cls}` : "locked"}" data-ach-id="${a.id}">
                     <span class="stats-ach-tier-dot ${tm.cls}">${tm.star}</span>
-                    <div class="stats-ach-medal">
-                      <span>${a.icon}</span>
+                    <div class="stats-ach-medal${badgeSrc ? " has-img" : ""}">
+                      ${medalInner}
                     </div>
                     <div class="stats-ach-name">${statsUiEscapeHtml(title)}</div>
                     ${mode === "bilingual" ? `<div class="stats-ach-sub">${statsUiEscapeHtml(a.vi)}</div>` : ""}
@@ -521,6 +530,11 @@ function statsUiPumpToasts() {
   const titleTxt = mode === "vi" ? ach.vi : mode === "zh" ? ach.zh : `${ach.zh} • ${ach.vi}`;
   const descTxt = mode === "vi" ? ach.descVi : ach.descZh;
 
+  const toastBadgeSrc = getBadgeImgSrc(ach.id);
+  const toastMedalInner = toastBadgeSrc
+    ? `<img class="ach-badge-img" src="${toastBadgeSrc}" alt="${statsUiEscapeHtml(titleTxt)}" decoding="async" />`
+    : `<span>${ach.icon}</span>`;
+
   toastLayer.innerHTML = `
     <div id="achievement-toast" class="ach-toast ${tm.cls}" role="status">
       <div class="ach-toast-shimmer"></div>
@@ -530,8 +544,8 @@ function statsUiPumpToasts() {
         <span class="sp s3">✨</span>
         <span class="sp s4">🌟</span>
       </div>
-      <div class="ach-toast-medal">
-        <span>${ach.icon}</span>
+      <div class="ach-toast-medal${toastBadgeSrc ? " has-img" : ""}">
+        ${toastMedalInner}
       </div>
       <div class="ach-toast-body">
         <div class="ach-toast-ribbon">🏆 ${statsUiLangText("成就解锁！", "Mở Khóa Huy Hiệu!")}</div>

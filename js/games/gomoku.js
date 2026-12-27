@@ -792,7 +792,7 @@ export function createGomokuEngine(ui) {
     initPetals();
     resetBoard(false);
     mountDOM();
-    sound.playBgm("arcade");
+    sound.playBgm("gomoku");
     updateUI();
     startLoop();
     if (net.mode === "online" && net.role === 0) sendSync("SYNC_FULL");

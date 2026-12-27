@@ -645,7 +645,7 @@ export function createMemoryEngine(ui) {
     mountDOM();
     renderGrid();
     updateHud();
-    sound.playBgm("arcade");
+    sound.playBgm("memory");
     if (sound.playFlip) sound.playFlip();
     if (net.mode === "online" && net.role === 0) sendSync("MEM_INIT");
     if (!deferAiStart && state.vsAi && state.turn === 1) {

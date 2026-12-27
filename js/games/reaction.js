@@ -17,8 +17,11 @@ function rxPlaySfx(kind) {
     if (typeof sound.playClick === "function") sound.playClick();
     else sound.playHop();
   } else if (kind === "countdown") {
-    if (typeof sound.playCountdown === "function") sound.playCountdown();
+    if (typeof sound.playCountdown === "function") sound.playCountdown(false);
     else sound.playTone(640, "sine", 0.08, 0, 0.09);
+  } else if (kind === "go") {
+    if (typeof sound.playCountdown === "function") sound.playCountdown(true);
+    else sound.playClick();
   } else if (kind === "score") {
     if (typeof sound.playScore === "function") sound.playScore();
     else sound.playCoin();
@@ -306,7 +309,7 @@ export function createReactionEngine(ui) {
     // Good golden orange signal!
     state.phase = "signal_good";
     state.bannerText = `🍊 ${t("金橘水豚出现！立刻抢点！", "QUÝT VÀNG XUẤT HIỆN! BẤM NGAY!")}`;
-    rxPlaySfx("click");
+    rxPlaySfx("go");
     spawnFxBurst(-1, "#ffca28", false);
     render();
 

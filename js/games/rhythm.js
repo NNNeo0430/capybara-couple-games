@@ -3,7 +3,7 @@
 import { t, tShort } from "../i18n.js?v=18";
 import { sound } from "../audio.js?v=18";
 import { net } from "../network.js?v=18";
-import { getSkinSrc } from "../skins.js?v=18";
+import { getSkinSrc, getArcadeImg } from "../skins.js?v=18";
 
 const RHY_WIN_PERFECT = 0.07;  // ±70ms -> +100
 const RHY_WIN_GREAT   = 0.135; // ±135ms -> +65
@@ -341,6 +341,8 @@ export function createRhythmEngine(ui) {
   // Schedule upbeat pentatonic synth drums + marimba/pluck melody synced to song clock!
   function scheduleSynthStep(stepIdx, audioTime) {
     if (sound.bgmMuted || !state.active) return;
+    // Let the dedicated Wave 2 chill/party BGM track carry the groove without dissonant synth clash
+    if (typeof sound.isBgmPlaying === "function" && sound.isBgmPlaying()) return;
     const ctx = sound._ensureCtx ? sound._ensureCtx() : sound.ctx;
     if (!ctx || ctx.state !== "running") return;
 
@@ -689,13 +691,30 @@ export function createRhythmEngine(ui) {
 
     ctx.clearRect(0, 0, w, h);
 
-    // 1. Warm Storybook Stage Backdrop + Fever Glows
+    // 1. Warm Storybook Stage Backdrop + First-Wave bg_rhythm.webp + Fever Glows
     const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
     bgGrad.addColorStop(0, "#381b0d");
     bgGrad.addColorStop(0.55, "#261108");
     bgGrad.addColorStop(1, "#190a04");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
+
+    const bgRhy = getArcadeImg("bg_rhythm");
+    if (bgRhy && bgRhy.complete && bgRhy.naturalWidth > 0) {
+      const scale = Math.max(w / bgRhy.naturalWidth, h / bgRhy.naturalHeight);
+      const dw = bgRhy.naturalWidth * scale;
+      const dh = bgRhy.naturalHeight * scale;
+      ctx.save();
+      ctx.globalAlpha = 0.56;
+      ctx.drawImage(bgRhy, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh);
+      ctx.restore();
+      const scrim = ctx.createLinearGradient(0, 0, 0, h);
+      scrim.addColorStop(0, "rgba(30, 12, 5, 0.36)");
+      scrim.addColorStop(0.65, "rgba(24, 10, 4, 0.48)");
+      scrim.addColorStop(1, "rgba(18, 7, 3, 0.62)");
+      ctx.fillStyle = scrim;
+      ctx.fillRect(0, 0, w, h);
+    }
 
     // Per-player Fever Glow when combo >= 10
     [0, 1].forEach((pid) => {
@@ -1252,8 +1271,8 @@ export function createRhythmEngine(ui) {
     state.songTimeSec = 0;
     resetStats();
 
-    // Pause background MP3 BGM so it doesn't clash with live synced WebAudio rhythm synth
-    sound.stopBgm?.();
+    // Switch dedicated chill (105 BPM) / party (132 BPM) BGM track on run start & track switch
+    sound.playBgm(state.trackKey === "party" ? "rhythm_party" : "rhythm_chill");
 
     state.songStartPerf = performance.now();
     updateHud();
