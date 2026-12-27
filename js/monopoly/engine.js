@@ -6,13 +6,23 @@
 // - Synchronized Online Lucky Wheel, Cuddle Rain, Emotes/Bilingual Chat, and Game Over Modal
 // - Complete Dice settle timing (no premature hide)
 
-import { MAPS, REGIONS } from "../data/maps.js?v=17";
-import { ITEM_DEFS, ITEM_KEYS, WEATHER_EVENTS, WHEEL_SLICES, EVENT_CARDS } from "../data/events.js?v=17";
-import { t, tShort, getLangMode } from "../i18n.js?v=17";
-import { sound } from "../audio.js?v=17";
-import { net } from "../network.js?v=17";
-import { activeSkins, setSkin } from "../skins.js?v=17";
-import { BoardRenderer } from "./renderer.js?v=17";
+import { MAPS, REGIONS } from "../data/maps.js?v=18";
+import { ITEM_DEFS, ITEM_KEYS, WEATHER_EVENTS, WHEEL_SLICES, EVENT_CARDS } from "../data/events.js?v=18";
+import {
+  calcTileRent,
+  calcBuyPrice,
+  calcUpgradePrice,
+  calcMortgageValue,
+  calcRedeemCost,
+  calcTotalAssets,
+  hasRegionMonopoly,
+  evaluateMonopolyWinner,
+} from "../core/rules.js?v=18";
+import { t, tShort, getLangMode, prefersReducedMotion } from "../i18n.js?v=18";
+import { sound } from "../audio.js?v=18";
+import { net } from "../network.js?v=18";
+import { activeSkins, setSkin, ensureMapAssetsLoaded } from "../skins.js?v=18";
+import { BoardRenderer } from "./renderer.js?v=18";
 
 const DICE_ROTATIONS = {
   1: "rotateX(0deg) rotateY(0deg)",
@@ -36,6 +46,7 @@ export function createMonopolyEngine(ui) {
     extraTurnPending: false,
     isAnimating: false,
     placingRoadblock: false,
+    resultRecorded: false,
     players: [
       { id: 0, nameZh: "噜噜", nameVi: "Lulu", color: "#ff8f00", money: 18000, pos: 0, visualPos: 0, hopHeight: 0, skipTurn: 0, items: [], doubleBuff: false, nextDiceForced: null },
       { id: 1, nameZh: "噜妹", nameVi: "Lumei", color: "#ec407a", money: 18000, pos: 0, visualPos: 0, hopHeight: 0, skipTurn: 0, items: [], doubleBuff: false, nextDiceForced: null },
@@ -53,16 +64,96 @@ export function createMonopolyEngine(ui) {
   let remoteAnimQueue = Promise.resolve();
   let wheelAngle = 0;
   let wheelSpinning = false;
+  let wheelRafId = null;
+  let cuddleSpawnTimer = null;
+  let cuddleCountTimer = null;
+  const cuddleRafs = new Set();
+  const stepRafs = new Set();
+  const pendingTimers = new Set();
+  const pendingResolvers = new Set();
+  let sessionGen = 0;
   let renderer = null;
 
+  function scheduleTimer(fn, ms) {
+    const gen = sessionGen;
+    const id = setTimeout(() => {
+      pendingTimers.delete(id);
+      if (!state.active || gen !== sessionGen) return;
+      fn();
+    }, ms);
+    pendingTimers.add(id);
+    return id;
+  }
+
+  function waitMs(ms) {
+    const gen = sessionGen;
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        pendingTimers.delete(id);
+        pendingResolvers.delete(done);
+        resolve(state.active && gen === sessionGen);
+      };
+      const id = setTimeout(done, ms);
+      pendingTimers.add(id);
+      pendingResolvers.add(done);
+    });
+  }
+
+  function clearCuddleEffects() {
+    if (cuddleSpawnTimer) { clearInterval(cuddleSpawnTimer); cuddleSpawnTimer = null; }
+    if (cuddleCountTimer) { clearInterval(cuddleCountTimer); cuddleCountTimer = null; }
+    cuddleRafs.forEach((rafId) => cancelAnimationFrame(rafId));
+    cuddleRafs.clear();
+    const overlay = document.getElementById("cuddle-overlay");
+    if (overlay) overlay.classList.add("hidden");
+    const arena = document.getElementById("cuddle-arena");
+    if (arena) arena.innerHTML = "";
+  }
+
+  function hideDiceOverlay() {
+    const overlay = document.getElementById("dice-overlay");
+    if (overlay) overlay.classList.add("hidden");
+    const pop = document.getElementById("dice-result-pop");
+    if (pop) pop.classList.remove("show");
+    const cube = document.getElementById("cube-dice");
+    if (cube) cube.classList.remove("rolling", "landed");
+  }
+
+  function cancelAllPending() {
+    sessionGen += 1;
+    pendingTimers.forEach((id) => clearTimeout(id));
+    pendingTimers.clear();
+    if (wheelRafId) { cancelAnimationFrame(wheelRafId); wheelRafId = null; }
+    wheelSpinning = false;
+    stepRafs.forEach((rafId) => cancelAnimationFrame(rafId));
+    stepRafs.clear();
+    clearCuddleEffects();
+    hideDiceOverlay();
+    const resolvers = Array.from(pendingResolvers);
+    pendingResolvers.clear();
+    resolvers.forEach((fn) => fn());
+    remoteAnimQueue = Promise.resolve();
+  }
+
   function enqueueRemote(fn) {
-    remoteAnimQueue = remoteAnimQueue.then(() => fn()).catch((e) => console.error("[RemoteQueue]", e));
+    const gen = sessionGen;
+    remoteAnimQueue = remoteAnimQueue
+      .then(() => {
+        if (!state.active || gen !== sessionGen) return;
+        return fn();
+      })
+      .catch((e) => console.error("[RemoteQueue]", e));
     return remoteAnimQueue;
   }
 
   function getMapObj() { return MAPS[state.mapKey]; }
   function getCoords() { return MAPS[state.mapKey].coords; }
   function getWeather() { return WEATHER_EVENTS[state.weatherIdx] || WEATHER_EVENTS[0]; }
+  function pName(p) { return p ? (getLangMode() === "vi" ? p.nameVi : p.nameZh) : ""; }
+  function tileShort(tile) { return tile ? (getLangMode() === "vi" ? tile.vi : tile.zh) : ""; }
 
   function getRegionTiles(regionKey) {
     const out = [];
@@ -73,57 +164,37 @@ export function createMonopolyEngine(ui) {
   }
 
   function hasRegionalMonopoly(ownerId, tileIdx) {
-    const tile = getMapObj().tiles[tileIdx];
-    if (!tile || tile.type !== "city" || !tile.region) return false;
-    const group = getRegionTiles(tile.region);
-    return group.length > 0 && group.every((idx) => {
-      const o = state.ownership[idx];
-      return o && o.owner === ownerId && !o.mortgaged;
-    });
+    return hasRegionMonopoly(getMapObj().tiles, state.ownership, ownerId, tileIdx);
   }
 
   function countMonopolies(ownerId) {
-    return Object.keys(REGIONS[state.mapKey]).filter((rk) => {
-      const group = getRegionTiles(rk);
-      return group.length > 0 && group.every((idx) => {
-        const o = state.ownership[idx];
-        return o && o.owner === ownerId && !o.mortgaged;
-      });
-    }).length;
+    const tiles = getMapObj().tiles;
+    return Object.keys(REGIONS[state.mapKey]).filter((rk) =>
+      hasRegionMonopoly(tiles, state.ownership, ownerId, rk)
+    ).length;
   }
 
-  function getBuyPrice(tile) { return Math.round(tile.price * getWeather().buyMul); }
-  function getUpgradePrice(tile) { return Math.round(tile.price * 0.6 * getWeather().buyMul); }
+  function getBuyPrice(tile) { return calcBuyPrice(tile, getWeather().buyMul); }
+  function getUpgradePrice(tile) { return calcUpgradePrice(tile, getWeather().buyMul); }
 
   function getTileRent(tileIdx, own) {
     const tile = getMapObj().tiles[tileIdx];
-    if (!tile || !own || own.mortgaged) return 0;
-    let rent = tile.price * 0.35 * own.level;
-    if (hasRegionalMonopoly(own.owner, tileIdx)) rent *= 1.5;
-    rent *= getWeather().rentMul;
-    return Math.round(rent);
+    return calcTileRent(tile, own, {
+      hasMonopoly: Boolean(own && !own.mortgaged && hasRegionalMonopoly(own.owner, tileIdx)),
+      weatherRentMul: getWeather().rentMul,
+    });
   }
 
   function getMortgageValue(tileIdx, own) {
-    const tile = getMapObj().tiles[tileIdx];
-    if (!tile || !own) return 0;
-    const invested = tile.price + (own.level - 1) * Math.round(tile.price * 0.6);
-    return Math.round(invested * 0.6);
+    return calcMortgageValue(getMapObj().tiles[tileIdx], own);
   }
 
-  function getRedeemCost(tileIdx, own) { return Math.round(getMortgageValue(tileIdx, own) * 1.12); }
+  function getRedeemCost(tileIdx, own) {
+    return calcRedeemCost(getMapObj().tiles[tileIdx], own);
+  }
 
   function getTotalAssets(playerId) {
-    const p = state.players[playerId];
-    let total = p.money;
-    const tiles = getMapObj().tiles;
-    Object.entries(state.ownership).forEach(([idx, o]) => {
-      if (o.owner === playerId && tiles[idx]) {
-        const base = tiles[idx].price + (o.level - 1) * Math.round(tiles[idx].price * 0.6);
-        total += o.mortgaged ? Math.round(base * 0.4) : base;
-      }
-    });
-    return total;
+    return calcTotalAssets(state.players[playerId], getMapObj().tiles, state.ownership);
   }
 
   function grantRandomItem(player) {
@@ -227,7 +298,7 @@ export function createMonopolyEngine(ui) {
     const subEl = document.getElementById("lbl-roll-sub");
     if (mainEl && subEl) {
       if (cur.nextDiceForced && isMyTurn) {
-        mainEl.textContent = `🎯 遥控 ${cur.nextDiceForced} 点`;
+        mainEl.textContent = tShort(`🎯 遥控 ${cur.nextDiceForced} 点`, `🎯 Khóa ${cur.nextDiceForced} nút`);
         subEl.textContent = t(`${cur.nameZh} 出发`, `${cur.nameVi} đi ngay`);
       } else if (langMode === "bilingual") {
         mainEl.textContent = isMyTurn ? `${cur.nameZh} 掷骰子` : `等待 ${cur.nameZh}`;
@@ -247,11 +318,22 @@ export function createMonopolyEngine(ui) {
     if (btnBag) btnBag.disabled = state.isAnimating;
 
     const btnMap = document.getElementById("btn-map");
-    if (btnMap) btnMap.textContent = state.mapKey === "cn" ? tShort("🇨🇳 中国图", "🇨🇳 Trung Quốc") : tShort("🇻🇳 越南图", "🇻🇳 Việt Nam");
+    if (btnMap) btnMap.textContent = state.mapKey === "cn" ? tShort("🇨🇳 中国图", "🇨🇳 TQ") : tShort("🇻🇳 越南图", "🇻🇳 VN");
+
+    if (!state.hasMovedOnce && net.mode === "local") {
+      const ticker = document.getElementById("log-ticker");
+      if (ticker && cur) {
+        ticker.textContent = t(
+          `请${cur.nameZh}掷骰子 • 轻点城市查地契/抵押，双指自由缩放或点「🔍 全图」看全局！`,
+          `Mời ${cur.nameVi} tung xúc xắc • Chạm ô xem đất, kéo 2 ngón phóng to!`
+        );
+      }
+    }
     if (ui.onHudRefresh) ui.onHudRefresh();
   }
 
   function resetGameData({ mapKey = state.mapKey, winMode = state.winMode, firstPlayer = 0 } = {}) {
+    cancelAllPending();
     state.mapKey = mapKey;
     state.winMode = winMode;
     state.ownership = {};
@@ -264,6 +346,7 @@ export function createMonopolyEngine(ui) {
     state.extraTurnPending = false;
     state.isAnimating = false;
     state.placingRoadblock = false;
+    state.resultRecorded = false;
     state.weatherIdx = 0;
     state.weatherTurnsLeft = 4;
     state.stats = { cuddles: 0, wheels: 0, itemsUsed: 0, duelsWon: 0 };
@@ -363,39 +446,60 @@ export function createMonopolyEngine(ui) {
   }
 
   async function animateStepBetween(actor, startIdx, nextIdx, totalTiles) {
+    const gen = sessionGen;
+    if (!state.active) return;
     sound.playHop();
     const duration = 200;
     await new Promise((resolve) => {
       let t0 = null;
       let finished = false;
+      let rafId = null;
       const done = () => {
         if (finished) return;
         finished = true;
         clearTimeout(guard);
-        actor.pos = nextIdx % totalTiles;
-        actor.visualPos = nextIdx % totalTiles;
-        actor.hopHeight = 0;
+        pendingTimers.delete(guard);
+        pendingResolvers.delete(done);
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          stepRafs.delete(rafId);
+          rafId = null;
+        }
+        if (state.active && gen === sessionGen) {
+          actor.pos = nextIdx % totalTiles;
+          actor.visualPos = nextIdx % totalTiles;
+          actor.hopHeight = 0;
+        }
         resolve();
       };
       const guard = setTimeout(done, duration + 220);
+      pendingTimers.add(guard);
+      pendingResolvers.add(done);
       function step(now) {
-        if (finished) return;
+        if (rafId !== null) { stepRafs.delete(rafId); rafId = null; }
+        if (finished || !state.active || gen !== sessionGen) { done(); return; }
         if (t0 === null) t0 = now;
         const p = Math.max(0, Math.min(1, (now - t0) / duration));
         actor.visualPos = startIdx + p;
         actor.hopHeight = Math.sin(p * Math.PI) * 34;
-        if (p < 1) requestAnimationFrame(step);
-        else done();
+        if (p < 1) {
+          rafId = requestAnimationFrame(step);
+          stepRafs.add(rafId);
+        } else {
+          done();
+        }
       }
-      requestAnimationFrame(step);
+      rafId = requestAnimationFrame(step);
+      stepRafs.add(rafId);
     });
   }
 
   async function showDiceAnimation(steps) {
+    const gen = sessionGen;
     const overlay = document.getElementById("dice-overlay");
     const cube = document.getElementById("cube-dice");
     const pop = document.getElementById("dice-result-pop");
-    if (!overlay || !cube || !pop) return;
+    if (!overlay || !cube || !pop || !state.active) return;
 
     overlay.classList.remove("hidden");
     pop.classList.remove("show");
@@ -406,25 +510,23 @@ export function createMonopolyEngine(ui) {
     cube.classList.add("rolling");
     sound.playDice();
 
-    await new Promise((r) => setTimeout(r, 640));
+    if (!(await waitMs(640)) || gen !== sessionGen) { hideDiceOverlay(); return; }
     cube.classList.remove("rolling");
     const winFace = cube.querySelector(`.face-${steps}`);
     if (winFace) winFace.classList.add("active-face");
     cube.style.transition = "transform 0.56s cubic-bezier(0.22, 1.24, 0.36, 1)";
     cube.style.transform = DICE_ROTATIONS[steps];
 
-    await new Promise((r) => setTimeout(r, 300));
+    if (!(await waitMs(300)) || gen !== sessionGen) { hideDiceOverlay(); return; }
     cube.classList.add("landed");
 
-    await new Promise((r) => setTimeout(r, 220));
+    if (!(await waitMs(220)) || gen !== sessionGen) { hideDiceOverlay(); return; }
     pop.textContent = `+${steps}`;
     pop.classList.add("show");
     sound.playDiceDone();
 
-    await new Promise((r) => setTimeout(r, 480));
-    overlay.classList.add("hidden");
-    pop.classList.remove("show");
-    cube.classList.remove("landed");
+    if (!(await waitMs(480)) || gen !== sessionGen) { hideDiceOverlay(); return; }
+    hideDiceOverlay();
   }
 
   async function handleRemoteMessage(data) {
@@ -540,13 +642,17 @@ export function createMonopolyEngine(ui) {
     if (player.nextDiceForced) { steps = player.nextDiceForced; player.nextDiceForced = null; }
     else steps = Math.floor(Math.random() * 6) + 1;
 
+    const gen = sessionGen;
     if (net.mode === "online") syncOnline("DICE_ROLL", { actorId: state.turn, steps, fromPos: player.pos });
 
     await showDiceAnimation(steps);
+    if (!state.active || gen !== sessionGen) return;
     await movePlayerSteps(player, steps);
   }
 
   async function movePlayerSteps(player, steps, { direction = 1 } = {}) {
+    const gen = sessionGen;
+    if (!state.active) return;
     if (renderer) renderer.resetCameraToFollow();
     state.hasMovedOnce = true;
     const coords = getCoords();
@@ -554,6 +660,7 @@ export function createMonopolyEngine(ui) {
     const totalTiles = coords.length;
 
     for (let s = 0; s < steps; s++) {
+      if (!state.active || gen !== sessionGen) return;
       const startIdx = player.pos;
       const nextIdx = (startIdx + direction + totalTiles) % totalTiles;
 
@@ -564,29 +671,48 @@ export function createMonopolyEngine(ui) {
         await new Promise((resolve) => {
           let t0 = null;
           let finished = false;
+          let rafId = null;
           const done = () => {
             if (finished) return;
             finished = true;
             clearTimeout(guard);
-            player.pos = nextIdx;
-            player.visualPos = nextIdx;
-            player.hopHeight = 0;
+            pendingTimers.delete(guard);
+            pendingResolvers.delete(done);
+            if (rafId !== null) {
+              cancelAnimationFrame(rafId);
+              stepRafs.delete(rafId);
+              rafId = null;
+            }
+            if (state.active && gen === sessionGen) {
+              player.pos = nextIdx;
+              player.visualPos = nextIdx;
+              player.hopHeight = 0;
+            }
             resolve();
           };
           const guard = setTimeout(done, 430);
+          pendingTimers.add(guard);
+          pendingResolvers.add(done);
           function backStep(now) {
-            if (finished) return;
+            if (rafId !== null) { stepRafs.delete(rafId); rafId = null; }
+            if (finished || !state.active || gen !== sessionGen) { done(); return; }
             if (t0 === null) t0 = now;
             const p = Math.max(0, Math.min(1, (now - t0) / 210));
             player.visualPos = startIdx - p;
             player.hopHeight = Math.sin(p * Math.PI) * 30;
-            if (p < 1) requestAnimationFrame(backStep);
-            else done();
+            if (p < 1) {
+              rafId = requestAnimationFrame(backStep);
+              stepRafs.add(rafId);
+            } else {
+              done();
+            }
           }
-          requestAnimationFrame(backStep);
+          rafId = requestAnimationFrame(backStep);
+          stepRafs.add(rafId);
         });
       }
 
+      if (!state.active || gen !== sessionGen) return;
       if (direction === 1 && nextIdx === 0) grantStartSalary(player);
 
       if (direction === 1 && state.roadblocks[nextIdx] !== undefined) {
@@ -595,11 +721,12 @@ export function createMonopolyEngine(ui) {
         if (renderer) renderer.spawnParticles(coords[nextIdx].x, coords[nextIdx].y, "🍊", 20);
         sound.playAlert();
         ui.showToast(t(`🍊 撞上橘子路障！${player.nameZh} 被拦停在【${tile.zh}】！`, `🍊 Dính rào chắn cam tại ${tile.vi}!`));
-        await new Promise((r) => setTimeout(r, 380));
+        if (!(await waitMs(380)) || gen !== sessionGen) return;
         break;
       }
     }
 
+    if (!state.active || gen !== sessionGen) return;
     try { onLandTile(player); }
     catch (err) { console.error("onLandTile error:", err); finishTileResolution(player, "", 180); }
   }
@@ -609,24 +736,31 @@ export function createMonopolyEngine(ui) {
     let salary = wObj.startSalary;
     if (player.doubleBuff) { salary *= 2; player.doubleBuff = false; }
     player.money += salary;
-    let bonusTxt = "";
+    let bonusZh = "";
+    let bonusVi = "";
     if (wObj.id === "spring" || Math.random() < 0.5) {
       const gained = grantRandomItem(player);
-      if (gained) bonusTxt = ` + 🎁${gained.zh}`;
+      if (gained) {
+        bonusZh = ` + 🎁${gained.zh}`;
+        bonusVi = ` + 🎁${gained.vi}`;
+      }
     }
     sound.playCoin();
     const c = getCoords()[0];
     if (renderer) renderer.spawnParticles(c.x, c.y, "💰", 18);
     floatDelta(0, salary);
-    ui.showToast(t(`${player.nameZh} 经过起点 +${salary.toLocaleString()}${bonusTxt}！`, `${player.nameVi} qua Bắt đầu +${salary.toLocaleString()}!`));
+    ui.showToast(t(`${player.nameZh} 经过起点 +${salary.toLocaleString()}${bonusZh}！`, `${player.nameVi} qua Bắt đầu +${salary.toLocaleString()}${bonusVi}!`));
     refreshHUD();
   }
 
   async function flyPlayerToTile(player, targetIdx, { checkPassStart = true, triggerLanding = true } = {}) {
+    const gen = sessionGen;
+    if (!state.active) return;
     const fromIdx = player.pos;
     if (net.mode === "online") syncOnline("FLIGHT_ANIM", { actorId: player.id, fromIdx, toIdx: targetIdx });
     sound.playPlane();
     if (renderer) await renderer.playFlightAnimation(player.id, fromIdx, targetIdx, 920);
+    if (!state.active || gen !== sessionGen) return;
     player.pos = targetIdx;
     player.visualPos = targetIdx;
     player.hopHeight = 0;
@@ -637,16 +771,17 @@ export function createMonopolyEngine(ui) {
     if (checkPassStart && targetIdx < fromIdx && targetIdx !== 0) grantStartSalary(player);
     refreshHUD();
     if (triggerLanding) {
-      await new Promise((r) => setTimeout(r, 260));
+      if (!(await waitMs(260)) || gen !== sessionGen) return;
       onLandTile(player);
     }
   }
 
   function finishTileResolution(player, toastMsg = "", delayMs = 0) {
+    if (!state.active) return;
     const other = state.players[1 - player.id];
     if (state.hasMovedOnce && !state.cuddleDoneThisTurn && player.pos === other.pos) {
       state.cuddleDoneThisTurn = true;
-      setTimeout(() => {
+      scheduleTimer(() => {
         if (net.mode === "online") syncOnline("CUDDLE_START");
         triggerCuddleEasterEgg(() => endTurn(toastMsg, 220));
       }, Math.max(180, delayMs));
@@ -669,13 +804,13 @@ export function createMonopolyEngine(ui) {
     const customEl = document.getElementById("modal-custom");
     customEl.innerHTML = `
       <div class="duel-arena">
-        <div class="duel-box"><div class="duel-name">${player.nameZh}</div><div class="duel-die ${won ? "win" : ""}">🎲 ${pRoll}</div></div>
+        <div class="duel-box"><div class="duel-name">${pName(player)}</div><div class="duel-die ${won ? "win" : ""}">🎲 ${pRoll}</div></div>
         <div class="duel-vs">VS</div>
-        <div class="duel-box"><div class="duel-name">${ownerPlayer.nameZh}</div><div class="duel-die ${!won ? "win" : ""}">🎲 ${oRoll}</div></div>
+        <div class="duel-box"><div class="duel-name">${pName(ownerPlayer)}</div><div class="duel-die ${!won ? "win" : ""}">🎲 ${oRoll}</div></div>
       </div>
     `;
     sound.playDice();
-    setTimeout(() => (won ? sound.playSweet() : sound.playAlert()), 250);
+    scheduleTimer(() => (won ? sound.playSweet() : sound.playAlert()), 250);
 
     ui.openModal({
       ribbon: t("🎲 租金砍价骰子对决", "🎲 Đấu Xúc Xắc Giảm Tiền Thuê"),
@@ -716,9 +851,9 @@ export function createMonopolyEngine(ui) {
         if (player.money >= buyCost) {
           const discountTag = wObj.buyMul < 1 ? ` (${wObj.icon}${Math.round(wObj.buyMul * 100)}%)` : "";
           ui.openModal({
-            ribbon: t(`发现新地标 • ${regInfo ? regInfo.zh : ""}`, "Khám phá địa danh mới"),
+            ribbon: t(`发现新地标${regInfo ? ` • ${regInfo.zh}` : ""}`, `Khám phá địa danh${regInfo ? ` • ${regInfo.vi}` : ""}`),
             icon: tile.icon,
-            title: `${tile.zh} • ${tile.vi}`,
+            title: t(tile.zh, tile.vi),
             desc: t(`属于【${regInfo ? regInfo.zh : ""}】区域！买下立刻插上你的水豚头像标记，集齐连片租金 ×1.5！`, `Thuộc khu ${regInfo ? regInfo.vi : ""}! Mua để gắn huy hiệu Capybara, đủ bộ khu tăng thuê ×1.5!`),
             price: `💰 ${buyCost.toLocaleString()}${discountTag}`,
             buttons: [
@@ -754,7 +889,7 @@ export function createMonopolyEngine(ui) {
           if (player.money >= redeemCost) {
             ui.openModal({
               ribbon: t("🏦 赎回抵押地产", "🏦 Chuộc lại đất thế chấp"),
-              icon: "🏦", title: `${tile.zh} • ${tile.vi}`,
+              icon: "🏦", title: t(tile.zh, tile.vi),
               desc: t("是否赎回这座城市恢复收租能力？", "Chuộc lại thành phố này để thu tiền thuê trở lại?"),
               price: `💰 ${redeemCost.toLocaleString()}`,
               buttons: [
@@ -781,7 +916,7 @@ export function createMonopolyEngine(ui) {
           const discountTag = wObj.buyMul < 1 ? ` (${wObj.icon}${Math.round(wObj.buyMul * 100)}%)` : "";
           ui.openModal({
             ribbon: t(`升级加头 ★${own.level} → ★${own.level + 1}`, `Nâng cấp ★${own.level + 1}`),
-            icon: own.level === 1 ? "✨" : "👑", title: `${tile.zh} • ${tile.vi}`,
+            icon: own.level === 1 ? "✨" : "👑", title: t(tile.zh, tile.vi),
             desc: t(`回到自己的城市啦！升级为【${nextName}】，地图上多叠一个水豚头，过路费大幅飙升！`, `Nâng cấp thành ${nextName} để tăng mạnh tiền thuê!`),
             price: `🔨 ${upCost.toLocaleString()}${discountTag}`,
             buttons: [
@@ -852,8 +987,8 @@ export function createMonopolyEngine(ui) {
           ui.openModal({
             ribbon: t("💸 踩中对方地标", "💸 Nộp tiền thuê"),
             icon: tile.icon,
-            title: `${ownerPlayer.nameZh} 的 ${tile.zh} (★${own.level})`,
-            desc: t(`需支付过路费 ${rent.toLocaleString()} 金币${ownerDoubled ? "（含对方双倍卡）" : ""}。可以直接付款、用护盾，或发起【骰子砍价对决】！`, `Tiền thuê: ${rent.toLocaleString()} xu. Trả ngay, dùng khiên hoặc đấu xúc xắc giảm 50%!`),
+            title: t(`${ownerPlayer.nameZh} 的 ${tile.zh} (★${own.level})`, `${tile.vi} của ${ownerPlayer.nameVi} (★${own.level})`),
+            desc: t(`需支付过路费 ${rent.toLocaleString()} 金币${ownerDoubled ? "（含对方双倍卡）" : ""}。可以直接付款、用护盾，或发起【骰子砍价对决】！`, `Tiền thuê: ${rent.toLocaleString()} xu${ownerDoubled ? " (kèm Thẻ ×2)" : ""}. Trả ngay, dùng khiên hoặc đấu xúc xắc giảm 50%!`),
             price: `💸 ${rent.toLocaleString()}`,
             buttons,
           });
@@ -913,7 +1048,7 @@ export function createMonopolyEngine(ui) {
     const buttons = [];
     if (canBuySale) {
       buttons.push({
-        text: t(`5折抢购 ${saleItem.icon}${saleItem.zh} (${halfPrice})`, `Mua nửa giá (${halfPrice})`),
+        text: t(`5折抢购 ${saleItem.icon}${saleItem.zh} (${halfPrice})`, `Mua nửa giá ${saleItem.icon}${saleItem.vi} (${halfPrice})`),
         cls: "m-btn-gold",
         onClick: () => {
           player.money -= halfPrice; player.items.push(saleKey);
@@ -929,26 +1064,29 @@ export function createMonopolyEngine(ui) {
     ui.openModal({
       ribbon: t("🛍️ 水豚道具铺", "🛍️ Tiệm Đạo Cụ"),
       icon: "🛍️", title: t("欢迎光临道具铺！", "Chào mừng đến Tiệm Thẻ!"),
-      desc: freeText + (canBuySale ? `\n\n🔥 ${t(`今日 5 折特惠：${saleItem.icon}${saleItem.zh}（${saleItem.descZh}）`, `Giảm 50%: ${saleItem.icon}${saleItem.vi}`)}` : ""),
-      price: canBuySale ? `🔥 5折特惠 💰 ${halfPrice}` : "🎁 免费福利",
+      desc: freeText + (canBuySale ? `\n\n🔥 ${t(`今日 5 折特惠：${saleItem.icon}${saleItem.zh}（${saleItem.descZh}）`, `Giảm 50%: ${saleItem.icon}${saleItem.vi} (${saleItem.descVi})`)}` : ""),
+      price: canBuySale ? tShort(`🔥 5折特惠 💰 ${halfPrice}`, `🔥 Giảm 50% 💰 ${halfPrice}`) : tShort("🎁 免费福利", "🎁 Quà miễn phí"),
       buttons,
     });
   }
 
   function openEventCardModal(player, card) {
     const coord = getCoords()[player.pos];
-    let badgeText = "✨ 惊喜事件";
+    let badgeText = tShort("✨ 惊喜事件", "✨ Sự kiện bất ngờ");
     if (card.moneyDelta) badgeText = `${card.moneyDelta > 0 ? "+" : ""}${card.moneyDelta.toLocaleString()} 💰`;
     else if (card.transferFromOther) badgeText = `+${card.transferFromOther.toLocaleString()} 🧧`;
-    else if (card.bothMoneyDelta) badgeText = `双方 +${card.bothMoneyDelta.toLocaleString()} 🎊`;
-    else if (card.extraTurn) badgeText = "⚡ 额外连动";
-    else if (card.moveForward) badgeText = `🚄 前冲 +${card.moveForward} 格`;
-    else if (card.moveBackward) badgeText = `🦀 后退 ${card.moveBackward} 格`;
+    else if (card.bothMoneyDelta) badgeText = tShort(`双方 +${card.bothMoneyDelta.toLocaleString()} 🎊`, `Cả hai +${card.bothMoneyDelta.toLocaleString()} 🎊`);
+    else if (card.extraTurn) badgeText = tShort("⚡ 额外连动", "⚡ Thêm 1 lượt");
+    else if (card.moveForward) badgeText = tShort(`🚄 前冲 +${card.moveForward} 格`, `🚄 Tiến +${card.moveForward} ô`);
+    else if (card.moveBackward) badgeText = tShort(`🦀 后退 ${card.moveBackward} 格`, `🦀 Lùi ${card.moveBackward} ô`);
+
+    const langMode = getLangMode();
+    const descText = langMode === "zh" ? card.descZh : langMode === "vi" ? card.descVi : `${card.descZh}\n\n🇻🇳 ${card.descVi}`;
 
     ui.openModal({
       ribbon: t("💌 奇遇事件卡", "💌 Thẻ Cơ Hội"),
-      icon: card.icon, title: `${card.titleZh} • ${card.titleVi}`,
-      desc: `${card.descZh}\n\n🇻🇳 ${card.descVi}`,
+      icon: card.icon, title: t(card.titleZh, card.titleVi),
+      desc: descText,
       price: badgeText,
       buttons: [{ text: t("执行效果", "Nhận ngay"), cls: "m-btn-pink", onClick: () => { ui.closeModal(); resolveEventCard(player, card, coord); } }],
     });
@@ -956,7 +1094,7 @@ export function createMonopolyEngine(ui) {
 
   function resolveEventCard(player, card, coord) {
     const other = state.players[1 - player.id];
-    let msg = `${card.icon} ${card.titleZh}`;
+    let msg = `${card.icon} ${tShort(card.titleZh, card.titleVi)}`;
 
     if (card.moneyDelta) {
       let delta = card.moneyDelta;
@@ -1109,16 +1247,17 @@ export function createMonopolyEngine(ui) {
       </div>`;
     ui.openModal({
       ribbon: t("🎡 命运幸运大转盘", "🎡 Vòng Quay May Mắn"),
-      icon: "", title: `${player.nameZh} 的好运时刻`, desc: "", customHtmlReady: true,
-      buttons: readOnly ? [] : [{ text: t("🎰 开始转动！", "🎰 Quay ngay!"), cls: "m-btn-pink", onClick: () => spinLuckyWheel(player) }],
+      icon: "", title: t(`${player.nameZh} 的好运时刻`, `Khoảnh khắc may mắn của ${player.nameVi}`), desc: "", customHtmlReady: true,
+      buttons: readOnly ? [] : [{ text: t("🎰 开始转动！", "🎰 Quay ngay!"), cls: "m-btn-pink", preventEscape: true, onClick: () => spinLuckyWheel(player) }],
     });
     drawLuckyWheel(wheelAngle);
     if (readOnly && typeof forcedSliceIdx === "number") spinLuckyWheel(player, { readOnly: true, forcedSliceIdx });
   }
 
   function spinLuckyWheel(player, { readOnly = false, forcedSliceIdx = null } = {}) {
-    if (wheelSpinning) return;
+    if (wheelSpinning || !state.active) return;
     wheelSpinning = true;
+    const gen = sessionGen;
     const btn = document.querySelector("#modal-actions button");
     if (btn) btn.disabled = true;
 
@@ -1134,24 +1273,30 @@ export function createMonopolyEngine(ui) {
     let lastTickSlice = -1;
 
     function animateWheel(now) {
+      wheelRafId = null;
+      if (!state.active || gen !== sessionGen) {
+        wheelSpinning = false;
+        return;
+      }
       const p = Math.min(1, (now - t0) / duration);
       wheelAngle = startAngle + totalSpin * (1 - Math.pow(1 - p, 3.3));
       drawLuckyWheel(wheelAngle);
       const curSlice = Math.floor((((Math.PI * 2 - (wheelAngle % (Math.PI * 2))) % (Math.PI * 2)) / arc)) % n;
       if (curSlice !== lastTickSlice) { lastTickSlice = curSlice; sound.playTone(620 + (curSlice % 2) * 140, "triangle", 0.035, 0, 0.08); }
-      if (p < 1) requestAnimationFrame(animateWheel);
-      else {
+      if (p < 1) {
+        wheelRafId = requestAnimationFrame(animateWheel);
+      } else {
         wheelSpinning = false;
         if (readOnly) {
           const sl = WHEEL_SLICES[targetSliceIdx];
           const stEl = document.getElementById("wheel-status");
-          if (stEl) stEl.textContent = `${sl.icon} ${player.nameZh} 抽中【${sl.labelZh}】！`;
+          if (stEl) stEl.textContent = t(`${sl.icon} ${player.nameZh} 抽中【${sl.labelZh}】！`, `${sl.icon} ${player.nameVi} quay trúng [${sl.labelVi}]!`);
           sound.playSweet();
-          setTimeout(() => ui.closeModal(), 1200);
+          scheduleTimer(() => ui.closeModal(), 1200);
         } else resolveLuckyWheelSlice(player, WHEEL_SLICES[targetSliceIdx]);
       }
     }
-    requestAnimationFrame(animateWheel);
+    wheelRafId = requestAnimationFrame(animateWheel);
   }
 
   function resolveLuckyWheelSlice(player, sl) {
@@ -1164,8 +1309,10 @@ export function createMonopolyEngine(ui) {
       player.money += amt; floatDelta(player.pos, amt);
       msg = t(`🎉 抽中暴富大奖 +${amt.toLocaleString()} 金币！`, `🎉 Trúng lớn +${amt.toLocaleString()} xu!`);
     } else if (sl.id === "item2") {
-      const names = [grantRandomItem(player), grantRandomItem(player)].filter(Boolean).map((x) => x.icon + x.zh).join(" + ");
-      if (names) msg = t(`🎁 抽中道具大礼包：${names}！`, `🎁 Nhận đạo cụ: ${names}!`);
+      const gained = [grantRandomItem(player), grantRandomItem(player)].filter(Boolean);
+      const namesZh = gained.map((x) => x.icon + x.zh).join(" + ");
+      const namesVi = gained.map((x) => x.icon + x.vi).join(" + ");
+      if (gained.length > 0) msg = t(`🎁 抽中道具大礼包：${namesZh}！`, `🎁 Nhận đạo cụ: ${namesVi}!`);
       else { player.money += 1000; floatDelta(player.pos, 1000); msg = t("🎁 背包已满，折现 +1,000 金币！", "🎁 Túi đầy, +1,000 xu!"); }
     } else if (sl.id === "tea") {
       let amt = 1200; if (player.doubleBuff) { amt *= 2; player.doubleBuff = false; }
@@ -1193,6 +1340,7 @@ export function createMonopolyEngine(ui) {
     const actionsEl = document.getElementById("modal-actions");
     actionsEl.innerHTML = "";
     const okBtn = document.createElement("button");
+    okBtn.type = "button";
     okBtn.className = "m-btn m-btn-green";
     okBtn.textContent = triggerFly ? t("✈️ 立刻起飞！", "✈️ Bay ngay!") : t("开心收下", "Nhận ngay");
     okBtn.onclick = () => {
@@ -1204,10 +1352,17 @@ export function createMonopolyEngine(ui) {
   }
 
   function triggerCuddleEasterEgg(onDone, { isSpectatorSync = false } = {}) {
+    if (!state.active) return;
+    clearCuddleEffects();
+    const gen = sessionGen;
     if (!isSpectatorSync) state.stats.cuddles += 1;
     const overlay = document.getElementById("cuddle-overlay");
     const arena = document.getElementById("cuddle-arena");
     const scorePill = document.getElementById("cuddle-score-pill");
+    if (!overlay || !arena || !scorePill) {
+      if (!isSpectatorSync && onDone) onDone();
+      return;
+    }
     document.getElementById("cuddle-title").textContent = t("💖 水豚同格红包雨触发！", "💖 Kích hoạt Mưa Lì Xì Capybara!");
     document.getElementById("cuddle-sub").textContent = t("5 秒内狂点掉落的橘子和红包，双方共享收益！", "Chạm nhanh vào cam & lì xì trong 5 giây!");
 
@@ -1220,6 +1375,7 @@ export function createMonopolyEngine(ui) {
     const tokens = [{ emoji: "🍊", val: 150 }, { emoji: "🧋", val: 200 }, { emoji: "💖", val: 300 }, { emoji: "🧧", val: 250 }];
 
     const spawnDrop = () => {
+      if (!state.active || gen !== sessionGen) return;
       const tk = tokens[Math.floor(Math.random() * tokens.length)];
       const el = document.createElement("div");
       el.className = "rain-drop"; el.textContent = tk.emoji;
@@ -1227,30 +1383,42 @@ export function createMonopolyEngine(ui) {
       arena.appendChild(el);
       const dur = 1650 + Math.random() * 850, t0 = performance.now();
       let caught = false;
+      let rafId = null;
       el.addEventListener("pointerdown", (ev) => {
-        ev.stopPropagation(); if (caught) return; caught = true;
+        ev.stopPropagation();
+        if (caught || !state.active || gen !== sessionGen) return;
+        caught = true;
+        if (rafId !== null) { cancelAnimationFrame(rafId); cuddleRafs.delete(rafId); rafId = null; }
         collected += tk.val;
         sound.playTone(880 + Math.random() * 260, "sine", 0.08, 0, 0.1);
         scorePill.textContent = `⏱️ ${timeLeft}s • 💰 +${collected}`;
         el.textContent = `+${tk.val}`; el.style.fontSize = "20px"; el.style.fontWeight = "900"; el.style.color = "#ffeb3b";
-        setTimeout(() => el.remove(), 250);
+        scheduleTimer(() => el.remove(), 250);
       });
       function fall(now) {
-        if (caught || !el.parentElement) return;
+        if (rafId !== null) { cuddleRafs.delete(rafId); rafId = null; }
+        if (caught || !state.active || gen !== sessionGen || !el.parentElement) return;
         const p = (now - t0) / dur;
         if (p >= 1) { el.remove(); return; }
         el.style.top = `${-48 + p * (arena.clientHeight + 90)}px`;
-        requestAnimationFrame(fall);
+        rafId = requestAnimationFrame(fall);
+        cuddleRafs.add(rafId);
       }
-      requestAnimationFrame(fall);
+      rafId = requestAnimationFrame(fall);
+      cuddleRafs.add(rafId);
     };
 
-    const spawnTimer = setInterval(spawnDrop, 250); spawnDrop(); spawnDrop();
-    const countTimer = setInterval(() => {
+    cuddleSpawnTimer = setInterval(spawnDrop, 250);
+    spawnDrop();
+    spawnDrop();
+    cuddleCountTimer = setInterval(() => {
+      if (!state.active || gen !== sessionGen) {
+        clearCuddleEffects();
+        return;
+      }
       timeLeft -= 1;
       if (timeLeft <= 0) {
-        clearInterval(spawnTimer); clearInterval(countTimer);
-        overlay.classList.add("hidden"); arena.innerHTML = "";
+        clearCuddleEffects();
         if (!isSpectatorSync) {
           state.players[0].money += collected; state.players[1].money += collected;
           floatDelta(state.players[0].pos, collected); sound.playWin();
@@ -1274,8 +1442,8 @@ export function createMonopolyEngine(ui) {
     const list = document.createElement("div"); list.className = "asset-list";
     mortgageable.forEach((m) => {
       const row = document.createElement("div"); row.className = "asset-item";
-      row.innerHTML = `<span>${m.tile.icon} ${m.tile.zh} ★${m.own.level}</span>`;
-      const btn = document.createElement("button"); btn.className = "item-use-btn";
+      row.innerHTML = `<span>${m.tile.icon} ${tileShort(m.tile)} ★${m.own.level}</span>`;
+      const btn = document.createElement("button"); btn.type = "button"; btn.className = "item-use-btn";
       btn.textContent = `🏦 +${m.val.toLocaleString()}`;
       btn.onclick = () => {
         m.own.mortgaged = true; debtor.money += m.val; floatDelta(m.idx, m.val);
@@ -1302,30 +1470,54 @@ export function createMonopolyEngine(ui) {
   function openWinnerVoucherModal(winner, loser, reasonZh, reasonVi) {
     sound.playWin();
     const p0 = state.players[0], p1 = state.players[1];
+    const a0 = getTotalAssets(0), a1 = getTotalAssets(1);
+    if (!state.resultRecorded && winner) {
+      state.resultRecorded = true;
+      const winAssets = getTotalAssets(winner.id);
+      const mapObj = getMapObj();
+      ui.recordResult?.({
+        game: "monopoly",
+        winner: winner.id,
+        scores: [a0, a1],
+        isAi: false,
+        meta: {
+          assets: winAssets,
+          mapKey: state.mapKey,
+          winMode: state.winMode,
+          rounds: state.round,
+          perfect: winAssets >= 40000,
+          summaryZh: `${mapObj.nameZh} · 总资产 ${a0.toLocaleString()} : ${a1.toLocaleString()}`,
+          summaryVi: `${mapObj.nameVi} · TS ${a0.toLocaleString()} : ${a1.toLocaleString()}`,
+        },
+      });
+    }
     const p0Props = Object.values(state.ownership).filter((o) => o.owner === 0).length;
     const p1Props = Object.values(state.ownership).filter((o) => o.owner === 1).length;
+    const langMode = getLangMode();
+    const p0Label = langMode === "vi" ? "🧡 Lulu" : langMode === "zh" ? "🧡 噜噜" : "🧡 噜噜 Lulu";
+    const p1Label = langMode === "vi" ? "💖 Lumei" : langMode === "zh" ? "💖 噜妹" : "💖 噜妹 Lumei";
     document.getElementById("modal-custom").innerHTML = `
       <div class="voucher-box">
-        <div class="voucher-title">🏆 水豚冠军荣誉奖状 • Cúp Vô Địch Capybara</div>
+        <div class="voucher-title">${t("🏆 水豚冠军荣誉奖状", "🏆 Cúp Vô Địch Capybara")}</div>
         <div style="font-size:12px;font-weight:800;color:#5c2f14;line-height:1.45;">
           ${t(
             `恭喜 <b>${winner.nameZh}</b> 在本场中越大富翁对决中荣获大赢家！`,
             `Chúc mừng <b>${winner.nameVi}</b> đã giành chiến thắng chung cuộc!`
           )}
         </div>
-        <div style="font-size:10.5px;font-weight:700;color:#8d6e63;margin-top:4px;">
+        <div style="font-size:10.5px;font-weight:700;color:#5e3a20;margin-top:4px;">
           💖 ${tShort("红包雨", "Lì xì")} ${state.stats.cuddles} • 🎡 ${tShort("转盘", "Quay")} ${state.stats.wheels} • 🎲 ${tShort("砍价胜", "Đấu thắng")} ${state.stats.duelsWon} • 🎒 ${tShort("用卡", "Thẻ")} ${state.stats.itemsUsed}
         </div>
       </div>
       <div class="voucher-stats">
         <div class="voucher-stat-card">
-          <div style="color:#d84315;">🧡 噜噜 Lulu</div>
+          <div style="color:#b83800;">${p0Label}</div>
           <div>${tShort("现金", "Tiền mặt")}: ${p0.money.toLocaleString()}</div>
           <div>${tShort("地产", "Đất")}: ${p0Props}${tShort("处", " ô")} (${countMonopolies(0)}✨)</div>
           <div>${tShort("总资产", "Tổng TS")}: <b>${getTotalAssets(0).toLocaleString()}</b></div>
         </div>
         <div class="voucher-stat-card">
-          <div style="color:#c2185b;">💖 噜妹 Lumei</div>
+          <div style="color:#a8104a;">${p1Label}</div>
           <div>${tShort("现金", "Tiền mặt")}: ${p1.money.toLocaleString()}</div>
           <div>${tShort("地产", "Đất")}: ${p1Props}${tShort("处", " ô")} (${countMonopolies(1)}✨)</div>
           <div>${tShort("总资产", "Tổng TS")}: <b>${getTotalAssets(1).toLocaleString()}</b></div>
@@ -1361,12 +1553,13 @@ export function createMonopolyEngine(ui) {
       if (nextIdx === state.weatherIdx) nextIdx = (nextIdx + 1) % WEATHER_EVENTS.length;
       state.weatherIdx = nextIdx; state.weatherTurnsLeft = 4;
       const wObj = getWeather();
-      ui.showToast(`${wObj.icon} 节气更替【${wObj.zh}】：${wObj.effectZh}`);
+      ui.showToast(t(`${wObj.icon} 节气更替【${wObj.zh}】：${wObj.effectZh}`, `${wObj.icon} Đổi tiết khí [${wObj.vi}]: ${wObj.effectVi}`));
     }
   }
 
   function endTurn(toastMsg = "", delayMs = 0) {
     const finish = () => {
+      if (!state.active) return;
       state.isAnimating = false;
       const debtor = state.players.find((p) => p.money < 0);
       if (debtor) {
@@ -1390,15 +1583,19 @@ export function createMonopolyEngine(ui) {
         return;
       }
 
-      if (state.winMode === "target40k") {
-        const a0 = getTotalAssets(0), a1 = getTotalAssets(1);
-        if (a0 >= 40000 || a1 >= 40000) {
-          const winId = a0 >= a1 ? 0 : 1;
-          const rZh = "率先突破 40,000 总资产大关！", rVi = "Đầu tiên đạt mốc 40,000 tổng tài sản!";
-          syncOnline("GAME_OVER", { toast: toastMsg, winnerId: winId, loserId: 1 - winId, reasonZh: rZh, reasonVi: rVi });
-          openWinnerVoucherModal(state.players[winId], state.players[1 - winId], rZh, rVi);
-          return;
-        }
+      const targetEval = evaluateMonopolyWinner({
+        players: state.players,
+        tiles: getMapObj().tiles,
+        ownership: state.ownership,
+        winMode: state.winMode,
+        round: state.round,
+      });
+      if (targetEval.finished && targetEval.reason === "target40k") {
+        const winId = targetEval.winnerId;
+        const rZh = "率先突破 40,000 总资产大关！", rVi = "Đầu tiên đạt mốc 40,000 tổng tài sản!";
+        syncOnline("GAME_OVER", { toast: toastMsg, winnerId: winId, loserId: 1 - winId, reasonZh: rZh, reasonVi: rVi });
+        openWinnerVoucherModal(state.players[winId], state.players[1 - winId], rZh, rVi);
+        return;
       }
 
       if (state.extraTurnPending) {
@@ -1411,9 +1608,15 @@ export function createMonopolyEngine(ui) {
       const nextTurn = 1 - state.turn;
       if (nextTurn === state.firstTurn) {
         state.round += 1;
-        if (state.winMode === "rounds25" && state.round > 25) {
-          const a0 = getTotalAssets(0), a1 = getTotalAssets(1);
-          const winId = a0 >= a1 ? 0 : 1;
+        const roundEval = evaluateMonopolyWinner({
+          players: state.players,
+          tiles: getMapObj().tiles,
+          ownership: state.ownership,
+          winMode: state.winMode,
+          round: state.round,
+        });
+        if (roundEval.finished && roundEval.reason === "rounds25") {
+          const winId = roundEval.winnerId;
           const rZh = "25 回合激战结束，以总资产优势夺冠！", rVi = "Kết thúc 25 lượt, thắng bằng tổng tài sản!";
           syncOnline("GAME_OVER", { toast: toastMsg, winnerId: winId, loserId: 1 - winId, reasonZh: rZh, reasonVi: rVi });
           openWinnerVoucherModal(state.players[winId], state.players[1 - winId], rZh, rVi);
@@ -1425,7 +1628,7 @@ export function createMonopolyEngine(ui) {
       syncOnline("TURN_END", { toast: toastMsg });
       refreshHUD();
     };
-    if (delayMs > 0) setTimeout(finish, delayMs);
+    if (delayMs > 0) scheduleTimer(finish, delayMs);
     else finish();
   }
 
@@ -1455,15 +1658,17 @@ export function createMonopolyEngine(ui) {
     const player = state.players[ownerIdx];
     const customEl = document.getElementById("modal-custom");
     customEl.innerHTML = "";
+    const langMode = getLangMode();
     if (player.items.length === 0) {
-      customEl.innerHTML = `<div style="text-align:center;font-size:12.5px;font-weight:800;color:#8d6e63;padding:10px 0;">${t("背包空空如也～经过起点、道具铺或转盘都可以获得道具！", "Túi đang trống! Qua Tiệm Thẻ hoặc Vòng Quay để nhận đạo cụ!")}</div>`;
+      customEl.innerHTML = `<div style="text-align:center;font-size:12.5px;font-weight:800;color:#5e3a20;padding:10px 0;">${t("背包空空如也～经过起点、道具铺或转盘都可以获得道具！", "Túi đang trống! Qua Tiệm Thẻ hoặc Vòng Quay để nhận đạo cụ!")}</div>`;
     } else {
       const list = document.createElement("div"); list.className = "item-list";
       player.items.forEach((key, idx) => {
         const def = ITEM_DEFS[key];
         const card = document.createElement("div"); card.className = "item-card";
-        card.innerHTML = `<div class="item-card-left"><div class="item-card-ico">${def.icon}</div><div><div class="item-card-name">${def.zh} <small style="opacity:0.7;">${def.vi}</small></div><div class="item-card-desc">${getLangMode() === "vi" ? def.descVi : def.descZh}</div></div></div>`;
-        const btn = document.createElement("button"); btn.className = "item-use-btn";
+        const itemTitle = langMode === "zh" ? def.zh : langMode === "vi" ? def.vi : `${def.zh} <small style="opacity:0.85;">${def.vi}</small>`;
+        card.innerHTML = `<div class="item-card-left"><div class="item-card-ico" aria-hidden="true">${def.icon}</div><div><div class="item-card-name">${itemTitle}</div><div class="item-card-desc">${langMode === "vi" ? def.descVi : def.descZh}</div></div></div>`;
+        const btn = document.createElement("button"); btn.type = "button"; btn.className = "item-use-btn";
         if (key === "freerent") { btn.textContent = t("被动", "Tự động"); btn.disabled = true; }
         else { btn.textContent = t("使用", "Dùng"); btn.disabled = !isMyTurn || ownerIdx !== state.turn; btn.onclick = () => useItemFromBag(player, idx, key); }
         card.appendChild(btn); list.appendChild(card);
@@ -1471,7 +1676,7 @@ export function createMonopolyEngine(ui) {
       customEl.appendChild(list);
     }
     ui.openModal({
-      ribbon: t(`🎒 ${player.nameZh} 的道具背包 (${player.items.length}/4)`, `🎒 Túi đạo cụ (${player.items.length}/4)`),
+      ribbon: t(`🎒 ${player.nameZh} 的道具背包 (${player.items.length}/4)`, `🎒 Túi đạo cụ ${player.nameVi} (${player.items.length}/4)`),
       icon: "🎒", title: t("战术道具卡", "Thẻ Đạo Cụ Chiến Thuật"),
       desc: !isMyTurn ? t("当前是对方回合，等轮到你时再使用哦～", "Chờ đến lượt bạn nhé!") : "",
       customHtmlReady: true,
@@ -1484,7 +1689,7 @@ export function createMonopolyEngine(ui) {
       const customEl = document.getElementById("modal-custom"); customEl.innerHTML = "";
       const grid = document.createElement("div"); grid.className = "dice-pick-grid";
       [1, 2, 3, 4, 5, 6].forEach((n) => {
-        const b = document.createElement("button"); b.className = "dice-pick-btn"; b.textContent = `🎲 ${n}`;
+        const b = document.createElement("button"); b.type = "button"; b.className = "dice-pick-btn"; b.textContent = `🎲 ${n}`;
         b.onclick = () => {
           consumeItem(player, idx); player.nextDiceForced = n; sound.playSweet();
           const m = t(`🎯 ${player.nameZh} 锁定下一次掷骰点数为 ${n}！`, `🎯 Khóa xúc xắc thành ${n} điểm!`);
@@ -1515,8 +1720,8 @@ export function createMonopolyEngine(ui) {
       const list = document.createElement("div"); list.className = "asset-list";
       targets.forEach(([tIdx, o]) => {
         const ti = Number(tIdx); const row = document.createElement("div"); row.className = "asset-item";
-        row.innerHTML = `<span>${tiles[ti].icon} ${tiles[ti].zh} (★${o.level})</span>`;
-        const btn = document.createElement("button"); btn.className = "item-use-btn"; btn.textContent = "🔨 降级";
+        row.innerHTML = `<span>${tiles[ti].icon} ${tileShort(tiles[ti])} (★${o.level})</span>`;
+        const btn = document.createElement("button"); btn.type = "button"; btn.className = "item-use-btn"; btn.textContent = tShort("🔨 降级", "🔨 Hạ cấp");
         btn.onclick = () => {
           consumeItem(player, idx);
           if (o.level > 1) { o.level -= 1; if (renderer) renderer.triggerBuildPop(ti); } else delete state.ownership[ti];
@@ -1545,8 +1750,8 @@ export function createMonopolyEngine(ui) {
     const list = document.createElement("div"); list.className = "asset-list";
     myOwned.forEach(([tIdx, o]) => {
       const ti = Number(tIdx); const row = document.createElement("div"); row.className = "asset-item";
-      row.innerHTML = `<span>${tiles[ti].icon} ${tiles[ti].zh} ★${o.level}</span>`;
-      const btn = document.createElement("button"); btn.className = "item-use-btn"; btn.textContent = t("选这处", "Chọn");
+      row.innerHTML = `<span>${tiles[ti].icon} ${tileShort(tiles[ti])} ★${o.level}</span>`;
+      const btn = document.createElement("button"); btn.type = "button"; btn.className = "item-use-btn"; btn.textContent = t("选这处", "Chọn");
       btn.onclick = () => openSwapPickStep2(player, itemIdx, ti, oppOwned);
       row.appendChild(btn); list.appendChild(row);
     });
@@ -1559,8 +1764,8 @@ export function createMonopolyEngine(ui) {
     const list = document.createElement("div"); list.className = "asset-list";
     oppOwned.forEach(([tIdx, o]) => {
       const ti = Number(tIdx); const row = document.createElement("div"); row.className = "asset-item";
-      row.innerHTML = `<span>${tiles[ti].icon} ${tiles[ti].zh} ★${o.level}</span>`;
-      const btn = document.createElement("button"); btn.className = "item-use-btn"; btn.textContent = t("互换！", "Đổi!");
+      row.innerHTML = `<span>${tiles[ti].icon} ${tileShort(tiles[ti])} ★${o.level}</span>`;
+      const btn = document.createElement("button"); btn.type = "button"; btn.className = "item-use-btn"; btn.textContent = t("互换！", "Đổi!");
       btn.onclick = () => {
         consumeItem(player, itemIdx);
         const myO = state.ownership[myTileIdx], oppO = state.ownership[ti];
@@ -1580,7 +1785,7 @@ export function createMonopolyEngine(ui) {
     const tile = getMapObj().tiles[tileIdx]; if (!tile) return;
     const own = state.ownership[tileIdx];
     if (tile.type !== "city") {
-      ui.openModal({ ribbon: t("特殊功能格", "Ô Đặc Biệt"), icon: tile.icon, title: `${tile.zh} • ${tile.vi}`, desc: t("踩到此格会触发专属特色事件，双指缩放可查看整张棋盘！", "Bước vào ô này sẽ kích hoạt sự kiện đặc biệt!"), buttons: [{ text: t("知道了", "Đã hiểu"), cls: "m-btn-gold", onClick: ui.closeModal }] });
+      ui.openModal({ ribbon: t("特殊功能格", "Ô Đặc Biệt"), icon: tile.icon, title: t(tile.zh, tile.vi), desc: t("踩到此格会触发专属特色事件，双指缩放可查看整张棋盘！", "Bước vào ô này sẽ kích hoạt sự kiện đặc biệt!"), buttons: [{ text: t("知道了", "Đã hiểu"), cls: "m-btn-gold", onClick: ui.closeModal }] });
       return;
     }
     const reg = REGIONS[state.mapKey][tile.region];
@@ -1605,7 +1810,7 @@ export function createMonopolyEngine(ui) {
     buttons.push({ text: t("关闭", "Đóng"), cls: "m-btn-gray", onClick: ui.closeModal });
     const regName = reg ? t(reg.zh, reg.vi) : "";
     ui.openModal({
-      ribbon: `${t("地契详情", "Chi tiết đất")}${regName ? ` • ${regName}` : ""}`, icon: tile.icon, title: `${tile.zh} • ${tile.vi}`,
+      ribbon: `${t("地契详情", "Chi tiết đất")}${regName ? ` • ${regName}` : ""}`, icon: tile.icon, title: t(tile.zh, tile.vi),
       desc: [
         `${t("归属", "Chủ sở hữu")}：${ownerName}`,
         `${t("买地", "Giá mua")}：${buyP.toLocaleString()} | ${t("升级", "Nâng cấp")}：${upP.toLocaleString()}`,
@@ -1617,21 +1822,27 @@ export function createMonopolyEngine(ui) {
 
   function openAssetsModal() {
     const tiles = getMapObj().tiles, customEl = document.getElementById("modal-custom"); customEl.innerHTML = "";
+    const langMode = getLangMode();
     const wrap = document.createElement("div"); wrap.className = "asset-list";
     state.players.forEach((p) => {
       const owned = Object.entries(state.ownership).filter(([, o]) => o.owner === p.id);
       const secTitle = document.createElement("div");
-      secTitle.style.cssText = `font-weight:900;font-size:12px;color:${p.color};margin:4px 0 2px;`;
-      secTitle.textContent = `${p.id === 0 ? "🧡" : "💖"} ${p.nameZh} ${p.nameVi} (${owned.length}${tShort("处", " ô")} • ${tShort("资产", "TS")} ${getTotalAssets(p.id).toLocaleString()})`;
+      const pDisp = langMode === "vi" ? p.nameVi : langMode === "zh" ? p.nameZh : `${p.nameZh} ${p.nameVi}`;
+      secTitle.style.cssText = `font-weight:900;font-size:12px;color:${p.id === 0 ? "#b83800" : "#a8104a"};margin:4px 0 2px;`;
+      secTitle.textContent = `${p.id === 0 ? "🧡" : "💖"} ${pDisp} (${owned.length}${tShort("处", " ô")} • ${tShort("资产", "TS")} ${getTotalAssets(p.id).toLocaleString()})`;
       wrap.appendChild(secTitle);
       if (owned.length === 0) {
-        const empty = document.createElement("div"); empty.style.cssText = "font-size:11px;color:#8d6e63;padding-left:6px;";
+        const empty = document.createElement("div"); empty.style.cssText = "font-size:11px;color:#5e3a20;padding-left:6px;";
         empty.textContent = t("暂无房产", "Chưa có đất"); wrap.appendChild(empty);
       } else {
         owned.forEach(([idx, o]) => {
           const ti = Number(idx); const row = document.createElement("div"); row.className = "asset-item";
-          const cityLbl = getLangMode() === "vi" ? tiles[ti].vi : (getLangMode() === "zh" ? tiles[ti].zh : `${tiles[ti].zh} ${tiles[ti].vi}`);
-          row.innerHTML = `<span>${tiles[ti].icon} ${cityLbl} ★${o.level}${o.mortgaged ? " 🏦" : ""}</span><span style="color:#d84315;">${tShort("租", "Thuê")} ${getTileRent(ti, o)}</span>`;
+          const cityLbl = langMode === "vi" ? tiles[ti].vi : (langMode === "zh" ? tiles[ti].zh : `${tiles[ti].zh} ${tiles[ti].vi}`);
+          const rentVal = getTileRent(ti, o);
+          row.setAttribute("role", "button");
+          row.setAttribute("tabindex", "0");
+          row.setAttribute("aria-label", `${cityLbl} ★${o.level} ${tShort("租金", "Thuê")} ${rentVal}`);
+          row.innerHTML = `<span>${tiles[ti].icon} ${cityLbl} ★${o.level}${o.mortgaged ? " 🏦" : ""}</span><span style="color:#b83800;">${tShort("租", "Thuê")} ${rentVal}</span>`;
           row.style.cursor = "pointer"; row.onclick = () => { ui.closeModal(); openTileDeedModal(ti); };
           wrap.appendChild(row);
         });
@@ -1648,7 +1859,7 @@ export function createMonopolyEngine(ui) {
     if (langMode !== "vi") lines.push(`🇨🇳 ${wObj.effectZh}`);
     if (langMode !== "zh") lines.push(`🇻🇳 ${wObj.effectVi}`);
     lines.push(t(`⏳ 距离下次节气更替还剩 ${state.weatherTurnsLeft} 轮`, `⏳ Còn ${state.weatherTurnsLeft} lượt nữa sẽ đổi tiết khí`));
-    ui.openModal({ ribbon: t("当前节气与天气", "Sự kiện thời tiết"), icon: wObj.icon, title: `${wObj.zh} • ${wObj.vi}`, desc: lines.join("\n\n"), buttons: [{ text: t("知道了", "Đã hiểu"), cls: "m-btn-gold", onClick: ui.closeModal }] });
+    ui.openModal({ ribbon: t("当前节气与天气", "Sự kiện thời tiết"), icon: wObj.icon, title: t(wObj.zh, wObj.vi), desc: lines.join("\n\n"), buttons: [{ text: t("知道了", "Đã hiểu"), cls: "m-btn-gold", onClick: ui.closeModal }] });
   }
 
   function openRulesModal() {
@@ -1677,7 +1888,7 @@ export function createMonopolyEngine(ui) {
       {
         icon: "💬",
         zh: "底部快捷气泡自带中越双语互译，点右上角「中/Việt」随时切换语言，异地联机断线自动重连！",
-        vi: "Bong bóng chat nhanh tự dịch song ngữ Trung-Việt, bấm nút 「中/Việt」 góc trên để đổi ngôn ngữ, tự kết nối lại khi rớt mạng!",
+        vi: "Bong bóng chat nhanh tự dịch song ngữ Trung-Việt, bấm nút đổi ngôn ngữ góc trên để chuyển chế độ, tự kết nối lại khi rớt mạng!",
       },
     ];
     const customEl = document.getElementById("modal-custom");
@@ -1720,6 +1931,7 @@ export function createMonopolyEngine(ui) {
     enter({ mapKey, winMode, firstPlayer = 0 }) {
       state.active = true;
       resetGameData({ mapKey, winMode, firstPlayer });
+      ensureMapAssetsLoaded(state.mapKey);
       if (renderer) { renderer.resize(); renderer.start(); }
       sound.playBgm(state.mapKey);
       const starter = state.players[state.turn];
@@ -1732,7 +1944,12 @@ export function createMonopolyEngine(ui) {
       }
       refreshHUD();
     },
-    exit() { state.active = false; cancelRoadblockPlacement(); if (renderer) renderer.stop(); },
+    exit() {
+      state.active = false;
+      cancelAllPending();
+      cancelRoadblockPlacement();
+      if (renderer) renderer.stop();
+    },
     switchMapWithConfirm() {
       const nextKey = state.mapKey === "cn" ? "vn" : "cn";
       const nextMap = MAPS[nextKey];
@@ -1747,6 +1964,7 @@ export function createMonopolyEngine(ui) {
             onClick: () => {
               ui.closeModal();
               const pick = ui.pickFirstTurn ? ui.pickFirstTurn() : { mode: "lulu", winner: 0, duel: null };
+              ensureMapAssetsLoaded(nextKey);
               resetGameData({ mapKey: nextKey, firstPlayer: pick.winner });
               sound.playBgm(nextKey);
               const msg = t(`已切换至：${nextMap.nameZh}`, `Đã chuyển sang: ${nextMap.nameVi}`);

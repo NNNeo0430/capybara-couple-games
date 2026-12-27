@@ -1,9 +1,10 @@
 // Capybara Gomoku (水豚五子棋 • Cờ Caro Capybara v11)
 // Zen Luxury Kaya Wood Goban, Elastic Stone Drop-In Bounce, Wood Ripple Rings, Drifting Sakura Petals & Flowing Victory Beam
-import { t, tShort } from "../i18n.js?v=17";
-import { sound } from "../audio.js?v=17";
-import { net } from "../network.js?v=17";
-import { getSkinSprite, getSkinSrc, getArcadeImg } from "../skins.js?v=17";
+import { t, tShort, prefersReducedMotion } from "../i18n.js?v=18";
+import { checkGomokuFive } from "../core/rules.js?v=18";
+import { sound } from "../audio.js?v=18";
+import { net } from "../network.js?v=18";
+import { getSkinSprite, getSkinSrc, getArcadeImg } from "../skins.js?v=18";
 
 const GMK_N = 15;
 const GMK_STARS = [
@@ -19,6 +20,7 @@ export function createGomokuEngine(ui) {
     firstPlayer: 0,
     turn: 0,
     winnerId: null,
+    resultRecorded: false,
     winLine: [],
     winBorn: 0,
     seriesScore: [0, 0],
@@ -38,10 +40,28 @@ export function createGomokuEngine(ui) {
     stepPx: 22,
     rafId: null,
     aiTimer: null,
+    timers: [],
+    orientTimer: null,
   };
 
-  function clearTimers() {
+  function later(fn, ms) {
+    const id = setTimeout(() => {
+      state.timers = state.timers.filter((x) => x !== id);
+      if (state.active) fn();
+    }, ms);
+    state.timers.push(id);
+    return id;
+  }
+
+  function clearPendingTimers() {
     if (state.aiTimer) { clearTimeout(state.aiTimer); state.aiTimer = null; }
+    if (state.orientTimer) { clearTimeout(state.orientTimer); state.orientTimer = null; }
+    state.timers.forEach((id) => clearTimeout(id));
+    state.timers = [];
+  }
+
+  function clearTimers() {
+    clearPendingTimers();
     if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = null; }
   }
 
@@ -58,10 +78,12 @@ export function createGomokuEngine(ui) {
   }
 
   function resetBoard(keepScores = true) {
+    clearPendingTimers();
     state.board = Array.from({ length: GMK_N }, () => Array(GMK_N).fill(-1));
     state.history = [];
     state.turn = state.firstPlayer;
     state.winnerId = null;
+    state.resultRecorded = false;
     state.winLine = [];
     state.winBorn = 0;
     state.previewCell = null;
@@ -100,24 +122,7 @@ export function createGomokuEngine(ui) {
   }
 
   function checkFive(r, c, pid) {
-    const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
-    for (const [dr, dc] of dirs) {
-      const cells = [[r, c]];
-      for (const sign of [-1, 1]) {
-        let nr = r + dr * sign;
-        let nc = c + dc * sign;
-        while (nr >= 0 && nr < GMK_N && nc >= 0 && nc < GMK_N && state.board[nr][nc] === pid) {
-          cells.push([nr, nc]);
-          nr += dr * sign;
-          nc += dc * sign;
-        }
-      }
-      if (cells.length >= 5) {
-        cells.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
-        return cells;
-      }
-    }
-    return null;
+    return checkGomokuFive(state.board, r, c, pid);
   }
 
   function spawnVictoryConfetti(cells) {
@@ -167,15 +172,45 @@ export function createGomokuEngine(ui) {
       spawnVictoryConfetti(win);
       updateStatusLabel();
       sound.playWin();
+      if (!state.resultRecorded) {
+        state.resultRecorded = true;
+        const moves = state.history.length;
+        ui.recordResult?.({
+          game: "gomoku",
+          winner: pid,
+          scores: [...state.seriesScore],
+          isAi: state.vsAi && pid === 1,
+          meta: {
+            moves,
+            vsAi: state.vsAi,
+            summaryZh: `第 ${moves} 手五子连珠 (${state.seriesScore[0]}:${state.seriesScore[1]})`,
+            summaryVi: `Thắng ở nước ${moves} (${state.seriesScore[0]}:${state.seriesScore[1]})`,
+          },
+        });
+      }
       updateUI();
       if (!fromRemote) net.send({ gameType: "gomoku", eventType: "GMK_MOVE", r, c, player: pid });
-      setTimeout(() => { if (state.active) showWinModal(pid); }, 900);
+      later(() => { if (state.winnerId === pid) showWinModal(pid); }, 900);
       return;
     }
 
     if (state.history.length >= GMK_N * GMK_N) {
       state.winnerId = -1;
       updateStatusLabel();
+      if (!state.resultRecorded) {
+        state.resultRecorded = true;
+        ui.recordResult?.({
+          game: "gomoku",
+          winner: -1,
+          scores: [...state.seriesScore],
+          isAi: state.vsAi,
+          meta: {
+            moves: state.history.length,
+            summaryZh: "棋逢对手 · 满盘平局",
+            summaryVi: "Hòa cờ kín bàn",
+          },
+        });
+      }
       updateUI();
       if (!fromRemote) net.send({ gameType: "gomoku", eventType: "GMK_MOVE", r, c, player: pid });
       showWinModal(-1);
@@ -324,23 +359,30 @@ export function createGomokuEngine(ui) {
     });
   }
 
+  function detachCanvasListeners() {
+    if (state.canvas) {
+      state.canvas.removeEventListener("pointerdown", onCanvasTap);
+    }
+  }
+
   function mountDOM() {
+    detachCanvasListeners();
     const stage = document.getElementById("arcade-stage");
     if (!stage) return;
     stage.innerHTML = `
       <div id="gmk-header" class="arc-header gmk-header"></div>
-      <div id="gmk-status" class="arc-status-pill"></div>
+      <div id="gmk-status" class="arc-status-pill" role="status" aria-live="polite"></div>
       <div id="gmk-board-wrap" class="arc-board-wrap">
         <div class="gmk-wooden-frame">
           <canvas id="gmk-canvas" class="arc-canvas gmk-canvas"></canvas>
         </div>
       </div>
       <div class="arc-footer">
-        <button id="gmk-undo" class="arc-btn m-btn-gold">🙏 悔棋</button>
-        <button id="gmk-prec" class="arc-btn m-btn-teal">🎯 防误触:关</button>
-        <button id="gmk-confirm" class="arc-btn m-btn-green" style="display:none;">✅ 确认落子</button>
-        <button id="gmk-restart" class="arc-btn arc-btn-sm m-btn-gray">🔄</button>
-        <button id="gmk-chat" class="arc-btn arc-btn-sm m-btn-pink">💬</button>
+        <button type="button" id="gmk-undo" class="arc-btn m-btn-gold">${tShort("🙏 悔棋", "🙏 Đi lại")}</button>
+        <button type="button" id="gmk-prec" class="arc-btn m-btn-teal" aria-pressed="false">${tShort("🎯 防误触:关", "🎯 Xác nhận:Tắt")}</button>
+        <button type="button" id="gmk-confirm" class="arc-btn m-btn-green" style="display:none;">${tShort("✅ 确认落子", "✅ Đặt quân")}</button>
+        <button type="button" id="gmk-restart" class="arc-btn arc-btn-sm m-btn-gray" aria-label="${t("重新开始一局", "Chơi lại ván mới")}">🔄</button>
+        <button type="button" id="gmk-chat" class="arc-btn arc-btn-sm m-btn-pink" aria-label="${t("双语快捷喊话", "Tin nhắn nhanh song ngữ")}">💬</button>
       </div>
     `;
 
@@ -409,18 +451,21 @@ export function createGomokuEngine(ui) {
 
   function updateUI() {
     if (!state.active) return;
+    updateStatusLabel();
     const header = document.getElementById("gmk-header");
     const statusEl = document.getElementById("gmk-status");
     const precBtn = document.getElementById("gmk-prec");
     const confirmBtn = document.getElementById("gmk-confirm");
     const undoBtn = document.getElementById("gmk-undo");
+    const restartBtn = document.getElementById("gmk-restart");
+    const chatBtn = document.getElementById("gmk-chat");
 
     if (header) {
-      const p0Mark = state.firstPlayer === 0 ? "⚫ 先手" : "⚪ 后手";
-      const p1Mark = state.firstPlayer === 1 ? "⚫ 先手" : "⚪ 后手";
+      const p0Mark = state.firstPlayer === 0 ? tShort("⚫ 先手", "⚫ Đi trước") : tShort("⚪ 后手", "⚪ Đi sau");
+      const p1Mark = state.firstPlayer === 1 ? tShort("⚫ 先手", "⚫ Đi trước") : tShort("⚪ 后手", "⚪ Đi sau");
       header.innerHTML = `
         <div class="arc-seat${state.turn === 0 && state.winnerId === null ? " active" : ""}">
-          <img src="${getSkinSrc(0)}" alt="Lulu" />
+          <img src="${getSkinSrc(0)}" alt="${tShort("噜噜", "Lulu")}" />
           <div class="arc-seat-info">
             <div class="arc-seat-name">🧡 ${tShort("噜噜", "Lulu")}</div>
             <div class="arc-seat-sub">${p0Mark}</div>
@@ -428,7 +473,7 @@ export function createGomokuEngine(ui) {
         </div>
         <div class="gmk-score-pill">${state.seriesScore[0]} : ${state.seriesScore[1]}</div>
         <div class="arc-seat${state.turn === 1 && state.winnerId === null ? " active" : ""}">
-          <img src="${getSkinSrc(1)}" alt="Lumei" />
+          <img src="${getSkinSrc(1)}" alt="${playerLabel(1)}" />
           <div class="arc-seat-info">
             <div class="arc-seat-name">💖 ${playerLabel(1)}</div>
             <div class="arc-seat-sub">${p1Mark}</div>
@@ -440,13 +485,18 @@ export function createGomokuEngine(ui) {
     if (statusEl) statusEl.textContent = state.statusText;
     if (precBtn) {
       precBtn.textContent = state.precisionMode ? tShort("🎯 防误触:开", "🎯 Xác nhận:Bật") : tShort("🎯 防误触:关", "🎯 Xác nhận:Tắt");
+      precBtn.setAttribute("aria-pressed", String(state.precisionMode));
     }
     if (confirmBtn) {
+      confirmBtn.textContent = tShort("✅ 确认落子", "✅ Đặt quân");
       confirmBtn.style.display = state.precisionMode && state.previewCell ? "inline-flex" : "none";
     }
     if (undoBtn) {
+      undoBtn.textContent = tShort("🙏 悔棋", "🙏 Đi lại");
       undoBtn.disabled = state.history.length === 0 || state.winnerId !== null;
     }
+    if (restartBtn) restartBtn.setAttribute("aria-label", t("重新开始一局", "Chơi lại ván mới"));
+    if (chatBtn) chatBtn.setAttribute("aria-label", t("双语快捷喊话", "Tin nhắn nhanh song ngữ"));
   }
 
   function drawStone(ctx, x, y, r, pid, isLast, bornMs, now, ghostAlpha = 1) {
@@ -674,22 +724,24 @@ export function createGomokuEngine(ui) {
       ctx.restore();
     });
 
-    state.petals.forEach((pt) => {
-      pt.x += pt.vx;
-      pt.y += pt.vy;
-      pt.rot += pt.vRot;
-      if (pt.x > S + 12) pt.x = -10;
-      if (pt.y > S + 12) pt.y = -10;
-      ctx.save();
-      ctx.translate(pt.x, pt.y);
-      ctx.rotate(pt.rot);
-      ctx.globalAlpha = 0.34;
-      ctx.fillStyle = "#f48fb1";
-      ctx.beginPath();
-      ctx.ellipse(0, 0, pt.size, pt.size * 0.55, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    });
+    if (!prefersReducedMotion()) {
+      state.petals.forEach((pt) => {
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.rot += pt.vRot;
+        if (pt.x > S + 12) pt.x = -10;
+        if (pt.y > S + 12) pt.y = -10;
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(pt.rot);
+        ctx.globalAlpha = 0.34;
+        ctx.fillStyle = "#f48fb1";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, pt.size, pt.size * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
   }
 
   function startLoop() {
@@ -740,7 +792,7 @@ export function createGomokuEngine(ui) {
     initPetals();
     resetBoard(false);
     mountDOM();
-    sound.playBgm("arcade");
+    sound.playBgm("gomoku");
     updateUI();
     startLoop();
     if (net.mode === "online" && net.role === 0) sendSync("SYNC_FULL");
@@ -753,6 +805,9 @@ export function createGomokuEngine(ui) {
 
   function exit() {
     clearTimers();
+    detachCanvasListeners();
+    state.canvas = null;
+    state.ctx = null;
     state.active = false;
   }
 
@@ -789,10 +844,23 @@ export function createGomokuEngine(ui) {
     }
   }
 
-  window.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
-  window.addEventListener("orientationchange", () => { if (state.active) setTimeout(resizeCanvas, 180); });
+  function handleWindowResize() {
+    if (state.active) resizeCanvas();
+  }
+
+  function handleOrientationChange() {
+    if (!state.active) return;
+    if (state.orientTimer) clearTimeout(state.orientTimer);
+    state.orientTimer = setTimeout(() => {
+      state.orientTimer = null;
+      if (state.active) resizeCanvas();
+    }, 180);
+  }
+
+  window.addEventListener("resize", handleWindowResize);
+  window.addEventListener("orientationchange", handleOrientationChange);
   if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
+    window.visualViewport.addEventListener("resize", handleWindowResize);
   }
 
   return {

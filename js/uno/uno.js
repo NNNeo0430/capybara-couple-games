@@ -4,10 +4,11 @@
 // - Wild color flood wave, Reverse orbital spin, Skip seat slam, +2/+4 screen shake & sparkles
 // - Authoritative host WSS online sync with hand privacy isolation & remote move animation replay
 
-import { t, tShort, getLangMode } from "../i18n.js?v=17";
-import { sound } from "../audio.js?v=17";
-import { net } from "../network.js?v=17";
-import { getSkinSrc } from "../skins.js?v=17";
+import { t, tShort, getLangMode, prefersReducedMotion } from "../i18n.js?v=18";
+import { isUnoCardPlayable, computeNextUnoTurn, evaluateUnoWinner } from "../core/rules.js?v=18";
+import { sound } from "../audio.js?v=18";
+import { net } from "../network.js?v=18";
+import { getSkinSrc } from "../skins.js?v=18";
 
 const UNO_COLORS = ["red", "yellow", "green", "blue"];
 const UNO_COLOR_META = {
@@ -112,15 +113,57 @@ export function createUnoEngine(ui) {
     animBusy: false,
     justDrawnCardId: null,
     dealAnimPending: false,
+    resultRecorded: false,
   };
 
   let aiTimer = null;
   let animTimers = [];
+  let guestActionLock = false;
+  let guestLockTimer = null;
+  let pendingGuestActions = [];
+
+  function unlockGuestAction() {
+    if (guestLockTimer) { clearTimeout(guestLockTimer); guestLockTimer = null; }
+    guestActionLock = false;
+  }
+
+  function lockGuestAction() {
+    unlockGuestAction();
+    guestActionLock = true;
+    guestLockTimer = setTimeout(() => {
+      guestLockTimer = null;
+      guestActionLock = false;
+    }, 700);
+  }
+
+  function clearFxLayer() {
+    const layer = document.getElementById("uno-fx-layer");
+    if (layer) layer.innerHTML = "";
+  }
+
+  function flushPendingGuestActions() {
+    if (!state.active || state.animBusy || state.winnerIdx !== -1 || net.role !== 0) return;
+    if (pendingGuestActions.length === 0) return;
+    const nextAction = pendingGuestActions.shift();
+    if (nextAction) handleGuestActionOnHost(nextAction);
+  }
+
+  function finishHostAnim(aiDelayMs = 0) {
+    state.animBusy = false;
+    if (pendingGuestActions.length > 0 && state.active && state.winnerIdx === -1 && net.role === 0) {
+      later(() => flushPendingGuestActions(), 0);
+      return;
+    }
+    if (aiDelayMs > 0) maybeRunAI(aiDelayMs);
+  }
 
   function clearAllTimers() {
     if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
     animTimers.forEach((id) => clearTimeout(id));
     animTimers = [];
+    unlockGuestAction();
+    pendingGuestActions = [];
+    clearFxLayer();
     state.animBusy = false;
   }
 
@@ -133,12 +176,18 @@ export function createUnoEngine(ui) {
     return id;
   }
 
+  function pName(p) {
+    if (!p) return "";
+    return getLangMode() === "vi" ? p.nameVi : p.nameZh;
+  }
+
   function getViewerIdx() {
     return net.mode === "online" && net.role >= 0 ? net.role : state.currentIdx;
   }
 
   // ============== High-Craft Tabletop Animation Primitives ==============
   function triggerShockAndParticles(hexColor = "#ffca28", count = 14) {
+    if (prefersReducedMotion()) return;
     const shock = document.getElementById("uno-discard-shock");
     if (shock) {
       shock.style.borderColor = hexColor;
@@ -173,7 +222,7 @@ export function createUnoEngine(ui) {
         ],
         { duration: 480 + Math.random() * 200, easing: "cubic-bezier(0.16, 0.9, 0.3, 1)", fill: "forwards" }
       );
-      setTimeout(() => dot.remove(), 750);
+      later(() => dot.remove(), 750);
     }
   }
 
@@ -229,8 +278,8 @@ export function createUnoEngine(ui) {
 
   function spawnFlyingCard({ card, fromRect, toRect, duration = 340, faceDown = false, midFlip = false, delay = 0, onLand = null }) {
     const layer = document.getElementById("uno-fx-layer");
-    if (!layer || !fromRect || !toRect) {
-      if (onLand) later(onLand, delay + 20);
+    if (prefersReducedMotion() || !layer || !fromRect || !toRect) {
+      if (onLand) later(onLand, prefersReducedMotion() ? 10 : delay + 20);
       return;
     }
 
@@ -360,12 +409,7 @@ export function createUnoEngine(ui) {
   }
 
   function isPlayable(card) {
-    if (!card || !state.topCard) return false;
-    if (card.color === "wild") return true;
-    if (card.color === state.currentColor) return true;
-    if (card.kind === "number" && state.topCard.kind === "number" && card.value === state.topCard.value) return true;
-    if (card.kind !== "number" && card.kind === state.topCard.kind) return true;
-    return false;
+    return isUnoCardPlayable(card, state.topCard, state.currentColor);
   }
 
   function advanceTurn(steps = 1) {
@@ -417,6 +461,24 @@ export function createUnoEngine(ui) {
   function openWinModal(winner) {
     sound.playWin();
     triggerShockAndParticles("#ffca28", 24);
+    if (!state.resultRecorded && winner) {
+      state.resultRecorded = true;
+      const winnerIdx = state.players.findIndex((p) => p.id === winner.id);
+      const isAiWinner = !!winner.isAI || winnerIdx >= 2;
+      ui.recordResult?.({
+        game: "uno",
+        winner: isAiWinner ? 1 : winnerIdx,
+        scores: state.players.slice(0, 2).map((p) => (Array.isArray(p.hand) ? p.hand.length : 0)),
+        isAi: isAiWinner,
+        meta: {
+          playerCount: state.playerCount,
+          winnerNameZh: winner.nameZh,
+          winnerNameVi: winner.nameVi,
+          summaryZh: `${state.playerCount}人局 · ${winner.nameZh} 率先出完手牌`,
+          summaryVi: `${state.playerCount} người · ${winner.nameVi} hết bài trước`,
+        },
+      });
+    }
     ui.openModal({
       ribbon: t("🏆 水豚 UNO 决出胜负", "🏆 Kết thúc UNO"),
       icon: "👑",
@@ -445,9 +507,10 @@ export function createUnoEngine(ui) {
     UNO_COLORS.forEach((col) => {
       const meta = UNO_COLOR_META[col];
       const btn = document.createElement("button");
+      btn.type = "button";
       btn.className = "uno-color-pick-btn";
       btn.style.background = meta.hex;
-      btn.textContent = `${meta.zh} • ${meta.vi}`;
+      btn.textContent = t(meta.zh, meta.vi);
       btn.onclick = () => {
         ui.closeModal();
         playCardAt(playerIdx, handIdx, col, sourceRect);
@@ -479,6 +542,8 @@ export function createUnoEngine(ui) {
     }
 
     if (net.mode === "online" && net.role === 1) {
+      if (guestActionLock) return;
+      lockGuestAction();
       // Launch immediate tactile flight preview on Guest too while Host validates!
       const discRect = document.getElementById("uno-discard-pile")?.getBoundingClientRect();
       if (sourceRect && discRect) {
@@ -529,9 +594,11 @@ export function createUnoEngine(ui) {
           triggerColorWave(colMeta.hex);
         }
 
-        if (p.hand.length === 0) {
-          state.winnerIdx = playerIdx;
-          state.lastEffectText = `👑 ${p.nameZh} WIN!`;
+        const winIdx = evaluateUnoWinner(state.players);
+        if (winIdx !== -1) {
+          state.winnerIdx = winIdx;
+          state.lastEffectText = tShort(`👑 ${p.nameZh} 获胜!`, `👑 ${p.nameVi} THẮNG!`);
+          pendingGuestActions = [];
           state.animBusy = false;
           render(true);
           const winMsg = t(`🏆 ${p.nameZh} 赢得了水豚 UNO！`, `🏆 ${p.nameVi} thắng UNO!`);
@@ -541,63 +608,74 @@ export function createUnoEngine(ui) {
           return;
         }
 
-        let toastMsg = `${p.nameZh} 出牌 ${unoCardMainSymbol(card)}`;
-        if (card.color === "wild" && colMeta) toastMsg += ` → ${colMeta.zh}`;
+        const sym = unoCardMainSymbol(card);
+        const wildZh = card.color === "wild" && colMeta ? ` → ${colMeta.zh}` : "";
+        const wildVi = card.color === "wild" && colMeta ? ` → ${colMeta.vi}` : "";
+        let extraZh = "";
+        let extraVi = "";
         state.lastEffectText = "";
-        let penaltyTargetIdx = -1;
-        let penaltyCount = 0;
+
+        const turnOutcome = computeNextUnoTurn({
+          currentIdx: state.currentIdx,
+          direction: state.direction,
+          playerCount: state.playerCount,
+          cardKind: card.kind,
+        });
+        const penaltyTargetIdx = turnOutcome.penaltyTargetIdx;
+        const penaltyCount = turnOutcome.penaltyCount;
 
         if (card.kind === "skip") {
-          const skippedIdx = (((state.currentIdx + state.direction) % state.playerCount) + state.playerCount) % state.playerCount;
-          advanceTurn(2);
-          state.lastEffectText = "🚫 SKIP!";
-          showTableBurst("🚫 跳过!", "#ff7043");
-          shakeSeat(skippedIdx);
+          state.lastEffectText = tShort("🚫 跳过!", "🚫 Bỏ lượt!");
+          showTableBurst(tShort("🚫 跳过!", "🚫 Bỏ lượt!"), "#ff7043");
+          shakeSeat(turnOutcome.skippedIdx);
           sound.playAlert();
-          toastMsg += t("（跳过下家）", " (Bỏ lượt)");
+          extraZh = "（跳过下家）";
+          extraVi = " (Bỏ lượt)";
         } else if (card.kind === "reverse") {
           triggerDirectionBoost();
-          if (state.playerCount === 2) {
-            advanceTurn(2);
-            state.lastEffectText = "🔁 连打!";
-            showTableBurst("🔁 连打!", "#29b6f6");
-            toastMsg += t("（2人反转=连打）", " (Đảo = đánh tiếp)");
+          if (turnOutcome.actedAsSkip) {
+            state.lastEffectText = tShort("🔁 连打!", "🔁 Đánh tiếp!");
+            showTableBurst(tShort("🔁 连打!", "🔁 Đánh tiếp!"), "#29b6f6");
+            extraZh = "（2人反转=连打）";
+            extraVi = " (Đảo = đánh tiếp)";
           } else {
-            state.direction *= -1;
-            advanceTurn(1);
-            state.lastEffectText = "🔁 反转!";
-            showTableBurst("🔁 反转方向!", "#29b6f6");
-            toastMsg += t("（顺序反转）", " (Đảo chiều)");
+            state.lastEffectText = tShort("🔁 反转方向!", "🔁 Đảo chiều!");
+            showTableBurst(tShort("🔁 反转方向!", "🔁 Đảo chiều!"), "#29b6f6");
+            extraZh = "（顺序反转）";
+            extraVi = " (Đảo chiều)";
           }
         } else if (card.kind === "draw2") {
-          advanceTurn(1);
-          penaltyTargetIdx = state.currentIdx;
-          penaltyCount = 2;
           const target = state.players[penaltyTargetIdx];
           target.hand.push(...drawCards(2));
           target.calledUno = false;
-          state.lastEffectText = `+2 → ${target.nameZh}`;
-          showTableBurst(`💥 ${target.nameZh} +2!`, "#ff5252");
+          state.lastEffectText = `+2 → ${pName(target)}`;
+          showTableBurst(`💥 ${pName(target)} +2!`, "#ff5252");
           triggerTableShake();
           sound.playAlert();
-          toastMsg += t(`（${target.nameZh} 罚抽2张）`, ` (${target.nameVi} +2)`);
-          advanceTurn(1);
+          extraZh = `（${target.nameZh} 罚抽2张）`;
+          extraVi = ` (${target.nameVi} +2)`;
         } else if (card.kind === "wild4") {
-          advanceTurn(1);
-          penaltyTargetIdx = state.currentIdx;
-          penaltyCount = 4;
           const target = state.players[penaltyTargetIdx];
           target.hand.push(...drawCards(4));
           target.calledUno = false;
-          state.lastEffectText = `+4 → ${target.nameZh}`;
-          showTableBurst(`🌈💥 ${target.nameZh} +4!`, "#ffca28");
+          state.lastEffectText = `+4 → ${pName(target)}`;
+          showTableBurst(`🌈💥 ${pName(target)} +4!`, "#ffca28");
           triggerTableShake();
           sound.playAlert();
-          toastMsg += t(`（${target.nameZh} 罚抽4张）`, ` (${target.nameVi} +4)`);
-          advanceTurn(1);
-        } else {
-          advanceTurn(1);
+          extraZh = `（${target.nameZh} 罚抽4张）`;
+          extraVi = ` (${target.nameVi} +4)`;
         }
+
+        state.direction = turnOutcome.direction;
+        state.currentIdx = turnOutcome.nextIdx;
+        state.drewThisTurn = false;
+        if (net.mode === "local" && state.privacyAuto && !state.players[state.currentIdx].isAI) {
+          state.handHidden = true;
+        }
+        const toastMsg = t(
+          `${p.nameZh} 出牌 ${sym}${wildZh}${extraZh}`,
+          `${p.nameVi} đánh ${sym}${wildVi}${extraVi}`
+        );
 
         ui.showToast(toastMsg);
         render(true);
@@ -611,13 +689,11 @@ export function createUnoEngine(ui) {
 
         if (penaltyCount > 0 && penaltyTargetIdx >= 0) {
           flyDrawPenalty(penaltyTargetIdx, penaltyCount, () => {
-            state.animBusy = false;
             render(false);
-            maybeRunAI(650);
+            finishHostAnim(650);
           });
         } else {
-          state.animBusy = false;
-          maybeRunAI(550);
+          finishHostAnim(550);
         }
       },
     });
@@ -635,7 +711,12 @@ export function createUnoEngine(ui) {
       ui.showToast(t("本回合已摸过牌，可以直接打出或点「过牌」", "Đã rút 1 lá, hãy đánh hoặc bấm Bỏ qua!"));
       return;
     }
-    if (net.mode === "online" && net.role === 1) { sendGuestAction("draw"); return; }
+    if (net.mode === "online" && net.role === 1) {
+      if (guestActionLock) return;
+      lockGuestAction();
+      sendGuestAction("draw");
+      return;
+    }
 
     state.animBusy = true;
     const actorIdx = state.currentIdx;
@@ -648,7 +729,6 @@ export function createUnoEngine(ui) {
         state.justDrawnCardId = drawnCard.id;
       }
       cur.calledUno = false;
-      state.animBusy = false;
 
       if (drawnCard && isPlayable(drawnCard)) {
         state.drewThisTurn = true;
@@ -656,13 +736,14 @@ export function createUnoEngine(ui) {
         ui.showToast(msg);
         render(false);
         syncHostToGuest("UNO_DRAW", { toast: msg, actorIdx, drawCount: 1 });
+        finishHostAnim(0);
       } else {
         const msg = t(`${cur.nameZh} 摸了 1 张牌`, `${cur.nameVi} rút 1 lá bài`);
         advanceTurn(1);
         ui.showToast(msg);
         render(false);
         syncHostToGuest("UNO_DRAW", { toast: msg, actorIdx, drawCount: 1 });
-        maybeRunAI(550);
+        finishHostAnim(550);
       }
     });
   }
@@ -670,7 +751,12 @@ export function createUnoEngine(ui) {
   function passAfterDrawAction() {
     if (!state.active || state.winnerIdx !== -1 || !state.drewThisTurn || state.animBusy) return;
     if (net.mode === "online" && net.role >= 0 && net.role !== state.currentIdx) return;
-    if (net.mode === "online" && net.role === 1) { sendGuestAction("pass"); return; }
+    if (net.mode === "online" && net.role === 1) {
+      if (guestActionLock) return;
+      lockGuestAction();
+      sendGuestAction("pass");
+      return;
+    }
     const cur = state.players[state.currentIdx];
     const msg = t(`${cur.nameZh} 选择过牌`, `${cur.nameVi} bỏ lượt`);
     state.justDrawnCardId = null;
@@ -690,7 +776,7 @@ export function createUnoEngine(ui) {
     if (p.hand.length <= 2) {
       p.calledUno = true;
       sound.playSweet();
-      showTableBurst(`📣 ${p.nameZh} UNO!`, "#ffeb3b");
+      showTableBurst(`📣 ${pName(p)} UNO!`, "#ffeb3b");
       triggerShockAndParticles("#ffeb3b", 18);
       const msg = t(`📣 ${p.nameZh} 喊出了 UNO！`, `📣 ${p.nameVi} hô UNO!`);
       ui.showToast(msg);
@@ -703,7 +789,12 @@ export function createUnoEngine(ui) {
 
   function catchPenaltyAction() {
     if (!state.active || state.winnerIdx !== -1 || state.animBusy) return;
-    if (net.mode === "online" && net.role === 1) { sendGuestAction("catchUno"); return; }
+    if (net.mode === "online" && net.role === 1) {
+      if (guestActionLock) return;
+      lockGuestAction();
+      sendGuestAction("catchUno");
+      return;
+    }
     const viewerIdx = getViewerIdx();
     const offenderIdx = state.players.findIndex((p, idx) => idx !== viewerIdx && p.hand.length === 1 && !p.calledUno);
     if (offenderIdx === -1) {
@@ -715,14 +806,14 @@ export function createUnoEngine(ui) {
     off.hand.push(...drawCards(2));
     off.calledUno = false;
     sound.playAlert();
-    showTableBurst(`🚨 抓包 +2!`, "#ff5252");
+    showTableBurst(tShort("🚨 抓包 +2!", "🚨 Phạt +2!"), "#ff5252");
     triggerTableShake();
     const msg = t(`🚨 抓包成功！${off.nameZh} 忘了喊 UNO，罚抽 2 张！`, `🚨 ${off.nameVi} quên hô UNO, phạt +2 lá!`);
     ui.showToast(msg);
     syncHostToGuest("UNO_CATCH", { toast: msg, penaltyTargetIdx: offenderIdx, penaltyCount: 2 });
     flyDrawPenalty(offenderIdx, 2, () => {
-      state.animBusy = false;
       render(false);
+      finishHostAnim(0);
     });
   }
 
@@ -758,7 +849,7 @@ export function createUnoEngine(ui) {
       if (idx !== -1) {
         if (p.hand.length === 2 && Math.random() < 0.8) {
           p.calledUno = true;
-          showTableBurst(`📣 ${p.nameZh} UNO!`, "#ffeb3b");
+          showTableBurst(`📣 ${pName(p)} UNO!`, "#ffeb3b");
         }
         const card = p.hand[idx];
         const wildCol = card.color === "wild" ? chooseSmartAiColor(p.hand) : null;
@@ -770,8 +861,8 @@ export function createUnoEngine(ui) {
         flyDrawPenalty(actorIdx, 1, () => {
           p.hand.push(...drawn);
           p.calledUno = false;
-          state.animBusy = false;
           if (drawn[0] && isPlayable(drawn[0])) {
+            state.animBusy = false;
             const wildCol = drawn[0].color === "wild" ? chooseSmartAiColor(p.hand) : null;
             render(false);
             later(() => playCardAt(actorIdx, p.hand.length - 1, wildCol), 340);
@@ -781,7 +872,7 @@ export function createUnoEngine(ui) {
             ui.showToast(msg);
             render(false);
             syncHostToGuest("UNO_AI_DRAW", { toast: msg, actorIdx, drawCount: 1 });
-            maybeRunAI(720);
+            finishHostAnim(720);
           }
         });
       }
@@ -802,12 +893,12 @@ export function createUnoEngine(ui) {
         p.hand.length === 1
           ? p.calledUno
             ? `<span class="uno-tag-safe">UNO!</span>`
-            : `<span class="uno-tag-warn">⚠️1张</span>`
+            : `<span class="uno-tag-warn">${tShort("⚠️1张", "⚠️1 lá")}</span>`
           : "";
       chip.innerHTML = `
-        <img class="uno-seat-avatar" src="${avatarSrc}" alt="${p.nameZh}" />
+        <img class="uno-seat-avatar" src="${avatarSrc}" alt="${pName(p)}" />
         <div class="uno-seat-meta">
-          <div class="uno-seat-name">${p.nameZh}</div>
+          <div class="uno-seat-name">${pName(p)}</div>
           <div class="uno-seat-count">🃏 ${p.hand.length} ${unoTag}</div>
         </div>
       `;
@@ -816,7 +907,7 @@ export function createUnoEngine(ui) {
 
     const cur = state.players[state.currentIdx] || state.players[0];
     const colMeta = UNO_COLOR_META[state.currentColor] || UNO_COLOR_META.red;
-    const dirIcon = state.direction === 1 ? "↻ 顺时针" : "↺ 逆时针";
+    const dirIcon = state.direction === 1 ? tShort("↻ 顺时针", "↻ Thuận chiều") : tShort("↺ 逆时针", "↺ Ngược chiều");
 
     const dirRing = document.getElementById("uno-dir-ring");
     if (dirRing) {
@@ -831,7 +922,7 @@ export function createUnoEngine(ui) {
 
     document.getElementById("uno-status-line").innerHTML = `
       <span class="uno-dir-badge">${dirIcon}</span>
-      <span>${tShort("回合", "Lượt")}: <b>${cur ? cur.nameZh : ""}</b></span>
+      <span>${tShort("回合", "Lượt")}: <b>${cur ? pName(cur) : ""}</b></span>
       <span class="uno-active-color-pill" style="border-color:${colMeta.hex};">
         <span class="uno-color-dot" style="background:${colMeta.hex}"></span>
         <b>${getLangMode() === "vi" ? colMeta.vi : colMeta.zh}</b>
@@ -874,10 +965,11 @@ export function createUnoEngine(ui) {
     const hideToggle = document.getElementById("btn-uno-hide-toggle");
     if (hideToggle) {
       hideToggle.textContent = state.privacyAuto ? tShort("👁️ 遮罩:开", "👁️ Ẩn: Bật") : tShort("🙈 防偷看", "🙈 Ẩn bài");
+      hideToggle.setAttribute("aria-pressed", String(state.privacyAuto));
     }
 
     document.getElementById("uno-hand-title").textContent = viewer
-      ? `🃏 ${viewer.nameZh}${tShort(" 的手牌", " cầm")} (${viewer.hand.length})`
+      ? `🃏 ${tShort(`${viewer.nameZh} 的手牌`, `Bài của ${viewer.nameVi}`)} (${viewer.hand.length})`
       : "";
 
     const handScroll = document.getElementById("uno-hand-scroll");
@@ -885,6 +977,8 @@ export function createUnoEngine(ui) {
     if (net.mode === "local" && state.handHidden) {
       const mask = document.createElement("div");
       mask.className = "uno-privacy-mask";
+      mask.setAttribute("role", "button");
+      mask.setAttribute("tabindex", "0");
       mask.textContent = t(`🙈 轮到 ${viewer.nameZh} • 点击翻开手牌`, `🙈 Lượt ${viewer.nameVi} • Chạm để xem bài`);
       mask.onclick = () => { state.handHidden = false; state.dealAnimPending = true; render(false); };
       handScroll.appendChild(mask);
@@ -906,6 +1000,9 @@ export function createUnoEngine(ui) {
       const cEl = document.createElement("button");
       cEl.type = "button";
       cEl.dataset.cardId = String(c.id);
+      const cMeta = UNO_COLOR_META[c.color];
+      const cColorLbl = cMeta ? tShort(cMeta.zh, cMeta.vi) : tShort("万能", "Đổi màu");
+      cEl.setAttribute("aria-label", `${cColorLbl} ${unoCardMainSymbol(c)} ${unoCardSubLabel(c)}`.trim());
       cEl.className =
         `uno-card-ui uno-hand-card uno-c-${c.color} ${canPlay ? "playable" : "unplayable"}` +
         `${animateDeal ? " deal-in" : ""}` +
@@ -967,6 +1064,7 @@ export function createUnoEngine(ui) {
     state.prevTopCard = null;
     state.justDrawnCardId = null;
     state.dealAnimPending = true;
+    state.resultRecorded = false;
     state.players = unoCreatePlayers(n);
 
     const deck = unoBuildDeck();
@@ -990,7 +1088,7 @@ export function createUnoEngine(ui) {
     render(true);
     const colMeta = UNO_COLOR_META[state.currentColor] || UNO_COLOR_META.red;
     triggerColorWave(colMeta.hex);
-    showTableBurst("🃏 发牌开局!", "#ffca28");
+    showTableBurst(tShort("🃏 发牌开局!", "🃏 Chia bài!"), "#ffca28");
 
     const startMsg = t(`🃏 水豚 UNO 开局（${n}人）！`, `🃏 Bắt đầu UNO (${n} người)!`);
     ui.showToast(startMsg);
@@ -999,7 +1097,19 @@ export function createUnoEngine(ui) {
   }
 
   function handleGuestActionOnHost(data) {
-    if (net.role !== 0 || !state.active || state.animBusy) return;
+    if (net.role !== 0 || !state.active) return;
+    if (state.animBusy) {
+      const last = pendingGuestActions[pendingGuestActions.length - 1];
+      const isDuplicatePlay =
+        data.action === "play" &&
+        last &&
+        last.action === "play" &&
+        last.detail?.cardId === data.detail?.cardId;
+      if (!isDuplicatePlay && pendingGuestActions.length < 2) {
+        pendingGuestActions.push(data);
+      }
+      return;
+    }
     const actorIdx = 1;
     const { action, detail = {} } = data;
     if (action === "play") {
@@ -1015,20 +1125,20 @@ export function createUnoEngine(ui) {
       flyDrawPenalty(actorIdx, 1, () => {
         p.hand.push(...drawn);
         p.calledUno = false;
-        state.animBusy = false;
         if (drawn[0] && isPlayable(drawn[0])) {
           state.drewThisTurn = true;
           const msg = t(`${p.nameZh} 摸到可出的牌！`, `${p.nameVi} rút được lá đánh được!`);
           ui.showToast(msg);
           render(false);
           syncHostToGuest("UNO_DRAW", { toast: msg, actorIdx, drawCount: 1 });
+          finishHostAnim(0);
         } else {
           const msg = t(`${p.nameZh} 摸了 1 张牌`, `${p.nameVi} rút 1 lá bài`);
           advanceTurn(1);
           ui.showToast(msg);
           render(false);
           syncHostToGuest("UNO_DRAW", { toast: msg, actorIdx, drawCount: 1 });
-          maybeRunAI(650);
+          finishHostAnim(650);
         }
       });
     } else if (action === "pass") {
@@ -1045,7 +1155,7 @@ export function createUnoEngine(ui) {
       if (p && p.hand.length <= 2) {
         p.calledUno = true;
         sound.playSweet();
-        showTableBurst(`📣 ${p.nameZh} UNO!`, "#ffeb3b");
+        showTableBurst(`📣 ${pName(p)} UNO!`, "#ffeb3b");
         const msg = t(`📣 ${p.nameZh} 喊出了 UNO！`, `📣 ${p.nameVi} hô UNO!`);
         ui.showToast(msg);
         render(false);
@@ -1064,8 +1174,8 @@ export function createUnoEngine(ui) {
         ui.showToast(msg);
         syncHostToGuest("UNO_CATCH", { toast: msg, penaltyTargetIdx: offenderIdx, penaltyCount: 2 });
         flyDrawPenalty(offenderIdx, 2, () => {
-          state.animBusy = false;
           render(false);
+          finishHostAnim(0);
         });
       }
     } else if (action === "restart") {
@@ -1074,6 +1184,7 @@ export function createUnoEngine(ui) {
   }
 
   function applyGuestState(u, eventType, extra) {
+    unlockGuestAction();
     const prevColor = state.currentColor;
     state.active = !!u.active;
     state.playerCount = u.playerCount || 2;
@@ -1085,7 +1196,10 @@ export function createUnoEngine(ui) {
     state.winnerIdx = typeof u.winnerIdx === "number" ? u.winnerIdx : -1;
     state.drewThisTurn = !!u.drewThisTurn;
     state.deck = new Array(u.deckCount || 0).fill(null);
-    if (eventType === "UNO_INIT") state.dealAnimPending = true;
+    if (eventType === "UNO_INIT") {
+      state.dealAnimPending = true;
+      state.resultRecorded = false;
+    }
 
     if (Array.isArray(u.players)) {
       state.players = u.players.map((rp, idx) => ({

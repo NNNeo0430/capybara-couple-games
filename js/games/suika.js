@@ -1,10 +1,11 @@
 // Capybara Suika Merge Battle (合成大水豚 • Ghép Capybara Khổng Lồ v11)
 // 10 Colab Blind-Box Spheres, 3D Crystal Showcase Jar, Squash-and-Stretch Physics,
 // Double-Ring Starburst Merge Shockwaves, Real Sprite Evolution Strip & Parachute Orange Attacks!
-import { t, tShort } from "../i18n.js?v=17";
-import { sound } from "../audio.js?v=17";
-import { net } from "../network.js?v=17";
-import { getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=17";
+import { t, tShort, prefersReducedMotion } from "../i18n.js?v=18";
+import { createSafeStorage } from "../core/rules.js?v=18";
+import { sound } from "../audio.js?v=18";
+import { net } from "../network.js?v=18";
+import { getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=18";
 
 function suikaRoundRect(ctx, x, y, w, h, r) {
   if (typeof ctx.roundRect === "function") {
@@ -46,6 +47,9 @@ const SUIKA_TIERS = [
   { tier: 9, r: 79, pts: 240, img: "suika_9", col: "#ffb300", emoji: "👑", zh: "金冠豚王", vi: "Vua Capy" },
 ];
 
+const SUIKA_BEST_STORAGE_KEY = "capy_suika_best_v10";
+const suikaStorage = createSafeStorage();
+
 export function createSuikaEngine(ui) {
   const state = {
     active: false,
@@ -84,12 +88,12 @@ export function createSuikaEngine(ui) {
     ctx: null,
     rafId: null,
     syncTimer: null,
+    orientTimer: null,
+    activePointerId: null,
     lastTickNow: 0,
   };
 
-  try {
-    state.bestScore = Number(localStorage.getItem("capy_suika_best_v10") || 0) || 0;
-  } catch (e) {}
+  state.bestScore = Number(suikaStorage.readString(SUIKA_BEST_STORAGE_KEY, "0")) || 0;
 
   function initSunMotes() {
     state.sunMotes = Array.from({ length: 14 }, () => ({
@@ -116,6 +120,7 @@ export function createSuikaEngine(ui) {
   function clearLoops() {
     if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = null; }
     if (state.syncTimer) { clearInterval(state.syncTimer); state.syncTimer = null; }
+    if (state.orientTimer) { clearTimeout(state.orientTimer); state.orientTimer = null; }
   }
 
   function resetRun(mode = state.mode) {
@@ -127,6 +132,8 @@ export function createSuikaEngine(ui) {
     state.curTier = pickRandomSpawnTier();
     state.nextTier = pickRandomSpawnTier();
     state.aimX = SUIKA_W / 2;
+    state.dragging = false;
+    state.activePointerId = null;
     state.canDropAt = 0;
     state.comboCount = 0;
     state.lastMergeAt = 0;
@@ -169,7 +176,7 @@ export function createSuikaEngine(ui) {
   function addBurst(x, y, col, text, radius = 36, isBig = false) {
     const now = performance.now();
     state.shockwaves.push({ x, y, col, r0: radius * 0.4, r1: radius * (isBig ? 2.5 : 1.9), born: now, dur: isBig ? 560 : 420 });
-    if (isBig) {
+    if (isBig && !prefersReducedMotion()) {
       state.shockwaves.push({ x, y, col: "#fff59d", r0: radius * 0.25, r1: radius * 1.65, born: now + 60, dur: 460 });
       state.shakeUntil = now + 260;
       state.shakePower = 4.5;
@@ -236,7 +243,7 @@ export function createSuikaEngine(ui) {
     state.gameOver = true;
     if (state.score > state.bestScore) {
       state.bestScore = state.score;
-      try { localStorage.setItem("capy_suika_best_v10", String(state.bestScore)); } catch (e) {}
+      suikaStorage.writeString(SUIKA_BEST_STORAGE_KEY, String(state.bestScore));
     }
     sound.playWin();
     sendTelemetry();
@@ -245,6 +252,37 @@ export function createSuikaEngine(ui) {
     const myName = net.mode === "online" && net.role === 1 ? tShort("噜妹", "Lumei") : tShort("噜噜", "Lulu");
     const oppName = net.mode === "online" && net.role === 1 ? tShort("噜噜", "Lulu") : tShort("噜妹", "Lumei");
     const topSpec = SUIKA_TIERS[state.maxTier] || SUIKA_TIERS[0];
+
+    const isOnline = net.mode === "online";
+    const luluScore = isOnline && net.role === 1 ? state.oppScore : state.score;
+    const lumeiScore = isOnline ? (net.role === 1 ? state.score : state.oppScore) : 0;
+    const suikaWinner = isOnline
+      ? luluScore > lumeiScore
+        ? 0
+        : lumeiScore > luluScore
+          ? 1
+          : -1
+      : null;
+    ui.recordResult?.({
+      game: "suika",
+      winner: suikaWinner,
+      scores: isOnline ? [luluScore, lumeiScore] : [state.score],
+      isAi: false,
+      meta: {
+        score: state.score,
+        oppScore: state.oppScore,
+        maxTier: state.maxTier,
+        mode: state.mode,
+        reason,
+        perfect: state.score >= 1500,
+        summaryZh: isOnline
+          ? `联机竞速 ${luluScore}:${lumeiScore} · ${topSpec.emoji}${topSpec.zh}`
+          : `得分 ${state.score.toLocaleString()} 分 · ${topSpec.emoji}${topSpec.zh}`,
+        summaryVi: isOnline
+          ? `Đua Online ${luluScore}:${lumeiScore} · ${topSpec.emoji}${topSpec.vi}`
+          : `Điểm ${state.score.toLocaleString()} · ${topSpec.emoji}${topSpec.vi}`,
+      },
+    });
 
     let title = reason === "time" ? t("⏱️ 3 分钟竞速时间到！", "⏱️ Hết giờ đua 3 phút!") : t("🍊 罐子装满溢出啦！", "🍊 Hũ đã đầy tràn rồi!");
     let desc = t(
@@ -260,7 +298,7 @@ export function createSuikaEngine(ui) {
             ? t(`💖 ${oppName} 分数更高！`, `💖 ${oppName} điểm cao hơn!`)
             : t("🤝 难分高下，同分平局！", "🤝 Hòa điểm!");
       title = resultLine;
-      desc += `\n${oppName}：${state.oppScore} 分`;
+      desc += `\n${oppName}: ${state.oppScore} ${tShort("分", "điểm")}`;
     }
 
     ui.openModal({
@@ -406,7 +444,7 @@ export function createSuikaEngine(ui) {
           const bonus = Math.round(500 * comboMul);
           state.score += bonus;
           sound.playWin();
-          addBurst(mx, my, "#ffca28", `👑 双王大满贯 +${bonus}!`, 84, true);
+          addBurst(mx, my, "#ffca28", tShort(`👑 双王大满贯 +${bonus}!`, `👑 Song Vương +${bonus}!`), 84, true);
           fireGarbageAttack("king");
         } else {
           const nextT = a.tier + 1;
@@ -420,7 +458,7 @@ export function createSuikaEngine(ui) {
           const isBig = nextT >= 6 || state.comboCount >= 3;
           const label =
             nextT >= 7
-              ? `✨ ${spec.zh}! +${pts}`
+              ? `✨ ${tShort(spec.zh, spec.vi)}! +${pts}`
               : state.comboCount >= 2
                 ? `🔥×${state.comboCount} +${pts}`
                 : `+${pts}`;
@@ -576,7 +614,7 @@ export function createSuikaEngine(ui) {
       ctx.fillStyle = "#c62828";
       ctx.font = "900 12.5px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(`⚠️ 即将溢出 ${left}s`, SUIKA_W / 2, SUIKA_DANGER_Y - 4);
+      ctx.fillText(tShort(`⚠️ 即将溢出 ${left}s`, `⚠️ Sắp tràn ${left}s`), SUIKA_W / 2, SUIKA_DANGER_Y - 4);
     }
 
     // Double-layered oak & gold crystal jar walls
@@ -632,7 +670,7 @@ export function createSuikaEngine(ui) {
     ctx.fillStyle = "#8d4e1f";
     ctx.font = "900 8px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("NEXT", SUIKA_W - 32, 16);
+    ctx.fillText(tShort("下个", "TIẾP"), SUIKA_W - 32, 16);
     drawBall(ctx, SUIKA_W - 32, 38, 14, state.nextTier, 0, 1, 0, false);
     ctx.restore();
 
@@ -708,36 +746,39 @@ export function createSuikaEngine(ui) {
     const ss = String(state.timeLeft % 60).padStart(2, "0");
 
     if (hud) {
+      const endlessLbl = tShort("♾️ 无限", "♾️ Vô tận");
       if (net.mode === "online") {
+        const myLbl = myRole === 0 ? tShort("🧡 噜噜", "🧡 Lulu") : tShort("💖 噜妹", "💖 Lumei");
+        const oppLbl = oppRole === 0 ? tShort("🧡 噜噜", "🧡 Lulu") : tShort("💖 噜妹", "💖 Lumei");
         hud.innerHTML = `
           <div class="suika-score-card">
-            <img src="${getSkinSrc(myRole)}" alt="Me" />
+            <img src="${getSkinSrc(myRole)}" alt="${myLbl}" />
             <div class="arc-seat-info">
-              <div class="arc-seat-name">${myRole === 0 ? "🧡 噜噜" : "💖 噜妹"} ${mySpec.emoji}</div>
+              <div class="arc-seat-name">${myLbl} ${mySpec.emoji}</div>
               <div class="arc-seat-sub">⭐ ${state.score}</div>
             </div>
           </div>
-          <div class="suika-timer-pill">${state.mode === "race" ? `⏱️ ${mm}:${ss}` : "♾️ 无限"}</div>
+          <div class="suika-timer-pill" role="status" aria-live="polite">${state.mode === "race" ? `⏱️ ${mm}:${ss}` : endlessLbl}</div>
           <div class="suika-score-card">
-            <img src="${getSkinSrc(oppRole)}" alt="Opp" />
+            <img src="${getSkinSrc(oppRole)}" alt="${oppLbl}" />
             <div class="arc-seat-info">
-              <div class="arc-seat-name">${oppRole === 0 ? "🧡 噜噜" : "💖 噜妹"} ${oppSpec.emoji}</div>
-              <div class="arc-seat-sub">⭐ ${state.oppScore}${state.oppOver ? " (满)" : ""}</div>
+              <div class="arc-seat-name">${oppLbl} ${oppSpec.emoji}</div>
+              <div class="arc-seat-sub">⭐ ${state.oppScore}${state.oppOver ? tShort(" (满)", " (Đầy)") : ""}</div>
             </div>
           </div>
         `;
       } else {
         hud.innerHTML = `
           <div class="suika-score-card">
-            <img src="${getSkinSrc(0)}" alt="Lulu" />
+            <img src="${getSkinSrc(0)}" alt="${tShort("噜噜", "Lulu")}" />
             <div class="arc-seat-info">
               <div class="arc-seat-name">${tShort("当前得分", "Điểm")} ${mySpec.emoji}</div>
               <div class="arc-seat-sub">⭐ ${state.score}</div>
             </div>
           </div>
-          <div class="suika-timer-pill">${state.mode === "race" ? `⏱️ ${mm}:${ss}` : "♾️ 无限"}</div>
+          <div class="suika-timer-pill" role="status" aria-live="polite">${state.mode === "race" ? `⏱️ ${mm}:${ss}` : endlessLbl}</div>
           <div class="suika-score-card">
-            <img src="${getSkinSrc(1)}" alt="Best" />
+            <img src="${getSkinSrc(1)}" alt="${tShort("噜妹", "Lumei")}" />
             <div class="arc-seat-info">
               <div class="arc-seat-name">🏆 ${tShort("最高纪录", "Kỷ lục")}</div>
               <div class="arc-seat-sub">⭐ ${state.bestScore}</div>
@@ -751,17 +792,85 @@ export function createSuikaEngine(ui) {
       evoStrip.innerHTML = SUIKA_TIERS.map((sp) => {
         const unlocked = sp.tier <= state.maxTier;
         const src = getArcadeImgSrc(sp.img);
-        return `<img class="suika-evo-ico${unlocked ? " unlocked" : ""}" src="${src}" title="${sp.zh}" alt="${sp.zh}" />`;
-      }).join(`<span class="suika-evo-arr">›</span>`);
+        const spName = tShort(sp.zh, sp.vi);
+        return `<img class="suika-evo-ico${unlocked ? " unlocked" : ""}" src="${src}" title="${spName}" alt="${spName}" />`;
+      }).join(`<span class="suika-evo-arr" aria-hidden="true">›</span>`);
     }
+
+    const dropBtn = document.getElementById("suika-drop");
+    if (dropBtn) dropBtn.textContent = t("👇 放下水豚", "👇 Thả ngay");
+    const restartBtn = document.getElementById("suika-restart");
+    if (restartBtn) {
+      restartBtn.textContent = tShort("🔄 重开", "🔄 Lại");
+      restartBtn.setAttribute("aria-label", t("重新开始", "Chơi lại"));
+    }
+    const chatBtn = document.getElementById("suika-chat");
+    if (chatBtn) chatBtn.setAttribute("aria-label", t("双语快捷喊话", "Tin nhắn nhanh song ngữ"));
   }
 
   function pointerToCanvasX(ev) {
+    if (!state.canvas) return state.aimX;
     const rect = state.canvas.getBoundingClientRect();
+    if (!rect.width) return state.aimX;
     return ((ev.clientX - rect.left) / rect.width) * SUIKA_W;
   }
 
+  function releaseCaptureSafe(pointerId) {
+    if (state.canvas && pointerId !== null && pointerId !== undefined) {
+      try {
+        if (state.canvas.hasPointerCapture?.(pointerId)) {
+          state.canvas.releasePointerCapture(pointerId);
+        }
+      } catch (e) {}
+    }
+  }
+
+  function onCanvasPointerDown(ev) {
+    if (!state.active || state.gameOver) return;
+    state.dragging = true;
+    state.activePointerId = ev.pointerId ?? null;
+    state.aimX = pointerToCanvasX(ev);
+    if (state.canvas && ev.pointerId !== undefined) {
+      try { state.canvas.setPointerCapture?.(ev.pointerId); } catch (e) {}
+    }
+  }
+
+  function onCanvasPointerMove(ev) {
+    if (!state.active || state.gameOver) return;
+    if (state.dragging || ev.pointerType === "mouse") state.aimX = pointerToCanvasX(ev);
+  }
+
+  function onWindowPointerUp(ev) {
+    if (!state.active || state.gameOver || !state.dragging) return;
+    if (state.activePointerId !== null && ev.pointerId !== undefined && ev.pointerId !== state.activePointerId) return;
+    const pid = state.activePointerId;
+    state.dragging = false;
+    state.activePointerId = null;
+    releaseCaptureSafe(pid);
+    state.aimX = pointerToCanvasX(ev);
+    dropCurrentBall();
+  }
+
+  function onWindowPointerCancel() {
+    if (!state.dragging) return;
+    const pid = state.activePointerId;
+    state.dragging = false;
+    state.activePointerId = null;
+    releaseCaptureSafe(pid);
+  }
+
+  function detachPointerListeners() {
+    if (state.canvas) {
+      state.canvas.removeEventListener("pointerdown", onCanvasPointerDown);
+      state.canvas.removeEventListener("pointermove", onCanvasPointerMove);
+    }
+    window.removeEventListener("pointerup", onWindowPointerUp);
+    window.removeEventListener("pointercancel", onWindowPointerCancel);
+    window.removeEventListener("blur", onWindowPointerCancel);
+  }
+
   function mountDOM() {
+    detachPointerListeners();
     const stage = document.getElementById("arcade-stage");
     if (!stage) return;
     stage.innerHTML = `
@@ -771,32 +880,20 @@ export function createSuikaEngine(ui) {
         <canvas id="suika-canvas" class="arc-canvas suika-canvas"></canvas>
       </div>
       <div class="arc-footer">
-        <button id="suika-drop" class="arc-btn m-btn-gold">👇 放下水豚 • Thả ngay</button>
-        <button id="suika-restart" class="arc-btn arc-btn-sm m-btn-teal">🔄 重开</button>
-        <button id="suika-chat" class="arc-btn arc-btn-sm m-btn-pink">💬</button>
+        <button type="button" id="suika-drop" class="arc-btn m-btn-gold">${t("👇 放下水豚", "👇 Thả ngay")}</button>
+        <button type="button" id="suika-restart" class="arc-btn arc-btn-sm m-btn-teal" aria-label="${t("重新开始", "Chơi lại")}">${tShort("🔄 重开", "🔄 Lại")}</button>
+        <button type="button" id="suika-chat" class="arc-btn arc-btn-sm m-btn-pink" aria-label="${t("双语快捷喊话", "Tin nhắn nhanh song ngữ")}">💬</button>
       </div>
     `;
 
     state.canvas = document.getElementById("suika-canvas");
     state.ctx = state.canvas.getContext("2d");
 
-    state.canvas.addEventListener("pointerdown", (ev) => {
-      if (!state.active || state.gameOver) return;
-      state.dragging = true;
-      state.aimX = pointerToCanvasX(ev);
-    });
-    state.canvas.addEventListener("pointermove", (ev) => {
-      if (!state.active || state.gameOver) return;
-      if (state.dragging || ev.pointerType === "mouse") state.aimX = pointerToCanvasX(ev);
-    });
-    state.canvas.addEventListener("pointerup", (ev) => {
-      if (!state.active || state.gameOver) return;
-      if (state.dragging) {
-        state.dragging = false;
-        state.aimX = pointerToCanvasX(ev);
-        dropCurrentBall();
-      }
-    });
+    state.canvas.addEventListener("pointerdown", onCanvasPointerDown);
+    state.canvas.addEventListener("pointermove", onCanvasPointerMove);
+    window.addEventListener("pointerup", onWindowPointerUp);
+    window.addEventListener("pointercancel", onWindowPointerCancel);
+    window.addEventListener("blur", onWindowPointerCancel);
 
     document.getElementById("suika-drop").onclick = dropCurrentBall;
     document.getElementById("suika-restart").onclick = () => {
@@ -859,7 +956,7 @@ export function createSuikaEngine(ui) {
     initSunMotes();
     resetRun(mode);
     mountDOM();
-    sound.playBgm("arcade");
+    sound.playBgm("suika");
     updateHud();
     startLoop();
     if (net.mode === "online" && net.role === 0) {
@@ -871,6 +968,11 @@ export function createSuikaEngine(ui) {
 
   function exit() {
     clearLoops();
+    detachPointerListeners();
+    state.dragging = false;
+    state.activePointerId = null;
+    state.canvas = null;
+    state.ctx = null;
     state.active = false;
   }
 
@@ -890,7 +992,7 @@ export function createSuikaEngine(ui) {
         const dropX = SUIKA_JAR_L + 40 + Math.random() * (SUIKA_JAR_R - SUIKA_JAR_L - 80);
         spawnBall(2, dropX, SUIKA_DROP_Y + 6, { isGarbage: true });
         sound.playAlert();
-        addBurst(dropX, SUIKA_DROP_Y + 22, "#ff5722", "😈 捣蛋橘空投!", 34, true);
+        addBurst(dropX, SUIKA_DROP_Y + 22, "#ff5722", tShort("😈 捣蛋橘空投!", "😈 Quýt phá đám!"), 34, true);
         ui.showToast(t("😈 对方发来连击！给你空投了 1 颗捣蛋小橘子！", "😈 Đối phương combo! Ném 1 trái quýt vào hũ bạn!"));
       }
       updateHud();
@@ -904,10 +1006,23 @@ export function createSuikaEngine(ui) {
     }
   }
 
-  window.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
-  window.addEventListener("orientationchange", () => { if (state.active) setTimeout(resizeCanvas, 180); });
+  function handleWindowResize() {
+    if (state.active) resizeCanvas();
+  }
+
+  function handleOrientationChange() {
+    if (!state.active) return;
+    if (state.orientTimer) clearTimeout(state.orientTimer);
+    state.orientTimer = setTimeout(() => {
+      state.orientTimer = null;
+      if (state.active) resizeCanvas();
+    }, 180);
+  }
+
+  window.addEventListener("resize", handleWindowResize);
+  window.addEventListener("orientationchange", handleOrientationChange);
   if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
+    window.visualViewport.addEventListener("resize", handleWindowResize);
   }
 
   return {

@@ -146,7 +146,10 @@
   min-height: 205px;
   max-height: 360px;
   margin: auto 0;
-  background: radial-gradient(ellipse at center, #297c5c 0%, #1a5640 68%, #103829 100%);
+  background:
+    radial-gradient(ellipse at center, rgba(16, 56, 41, 0.16) 0%, rgba(12, 42, 31, 0.50) 100%),
+    url("../assets/images/bg_uno.webp?v=19") center / cover no-repeat,
+    radial-gradient(ellipse at center, #297c5c 0%, #1a5640 68%, #103829 100%);
   border: 4px solid #965d28;
   border-radius: 32px;
   padding: 12px 14px;
@@ -424,7 +427,10 @@
 .uno-corner.br { bottom: 5px; right: 6px; transform: rotate(180deg); }
 
 .uno-card-back {
-  background: linear-gradient(145deg, #3e1e0d 0%, #6d3b1e 50%, #2b1307 100%);
+  background:
+    linear-gradient(180deg, rgba(24, 10, 4, 0.08) 0%, rgba(24, 10, 4, 0.24) 100%),
+    url("../assets/images/uno_card_back.webp?v=19") center / cover no-repeat,
+    linear-gradient(145deg, #3e1e0d 0%, #6d3b1e 50%, #2b1307 100%);
   flex-direction: column;
   gap: 6px;
   box-shadow: -3px 3px 0 #5b2e13, -6px 6px 0 #3b1c0a, 0 8px 16px rgba(0,0,0,0.45);
@@ -438,15 +444,16 @@
 }
 
 .uno-back-oval {
-  background: linear-gradient(180deg, #ef5350 0%, #b71c1c 100%);
+  background: linear-gradient(180deg, rgba(239, 83, 80, 0.86) 0%, rgba(183, 28, 28, 0.86) 100%);
   color: #ffd54f;
-  font-size: 16px;
+  font-size: 13px;
   font-weight: 900;
-  padding: 6px 10px;
+  padding: 4px 8px;
   border-radius: 50%;
-  border: 2px solid #ffd54f;
-  transform: rotate(-16deg);
+  border: 1.5px solid rgba(255, 213, 79, 0.92);
+  transform: rotate(-14deg);
   text-shadow: 0 1.5px 0 #3e1e0d;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 .uno-deck-pill {
   font-size: 10px;

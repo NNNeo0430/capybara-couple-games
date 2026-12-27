@@ -4,10 +4,11 @@
 // - Smooth Step-by-Step Parabolic Hop Animations with Squash-and-Stretch & Tile Ripples
 // - Curved Sky-Arc Airplane Flight (+12), Electric Color-Hop (+4), Spinning Kickback-to-Yard Arcs!
 // - Translucent Porcelain Stepping Stones over Colab Storybook Garden Backdrop + 3D AI Capybara Figurines
-import { t, tShort, getLangMode } from "../i18n.js?v=17";
-import { sound } from "../audio.js?v=17";
-import { net } from "../network.js?v=17";
-import { getSkinSprite, getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=17";
+import { t, tShort, getLangMode, prefersReducedMotion } from "../i18n.js?v=18";
+import { computeLudoValidTokens, computeLudoDestination, checkLudoWin, LUDO_SAFE_TRACK_SET } from "../core/rules.js?v=18";
+import { sound } from "../audio.js?v=18";
+import { net } from "../network.js?v=18";
+import { getSkinSprite, getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=18";
 
 // Exact 52-cell clockwise outer perimeter track on 15x15 grid [col, row]
 const LUDO_TRACK = [
@@ -101,7 +102,6 @@ const LUDO_PLAYER_DEFS = [
 ];
 
 const LUDO_SLOT_COLORS = ["#ffb74d", "#80cbc4", "#f48fb1", "#b39ddb"];
-const LUDO_SAFE_TRACK_SET = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 const LUDO_DICE_ROTATIONS = {
   1: "rotateX(0deg) rotateY(0deg)",
   2: "rotateX(0deg) rotateY(-90deg)",
@@ -139,7 +139,9 @@ export function createLudoEngine(ui) {
     validTokenIds: [],
     statusText: "",
     winnerId: null,
+    resultRecorded: false,
     aiTimer: null,
+    orientTimer: null,
     timers: [],
     rafId: null,
     canvas: null,
@@ -176,11 +178,24 @@ export function createLudoEngine(ui) {
     return id;
   }
 
+  function resetDiceOverlayUI() {
+    const overlay = document.getElementById("ludo-dice-overlay");
+    if (overlay) overlay.classList.add("hidden");
+    const cube = document.getElementById("ludo-cube-dice");
+    if (cube) cube.classList.remove("rolling", "landed");
+    const pop = document.getElementById("ludo-dice-pop");
+    if (pop) pop.classList.remove("show");
+    const badge = document.getElementById("ludo-dice-badge");
+    if (badge) badge.classList.remove("rolling");
+  }
+
   function clearTimers() {
     if (state.aiTimer) { clearTimeout(state.aiTimer); state.aiTimer = null; }
+    if (state.orientTimer) { clearTimeout(state.orientTimer); state.orientTimer = null; }
     state.timers.forEach((id) => clearTimeout(id));
     state.timers = [];
     if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = null; }
+    resetDiceOverlayUI();
   }
 
   function getTokenGridCoord(pid, tokenIdx, progress) {
@@ -240,6 +255,7 @@ export function createLudoEngine(ui) {
     state.consecutiveSixes = 0;
     state.validTokenIds = [];
     state.winnerId = null;
+    state.resultRecorded = false;
     state.activeMove = null;
     state.kickAnims = [];
     state.ripples = [];
@@ -274,16 +290,7 @@ export function createLudoEngine(ui) {
   }
 
   function computeValidTokens(player, roll) {
-    const valid = [];
-    player.tokens.forEach((prog, idx) => {
-      if (prog >= 56) return;
-      if (prog < 0) {
-        if (roll === 5 || roll === 6) valid.push(idx);
-      } else {
-        valid.push(idx);
-      }
-    });
-    return valid;
+    return computeLudoValidTokens(player.tokens, roll);
   }
 
   function renderMiniDieFace(val) {
@@ -356,7 +363,7 @@ export function createLudoEngine(ui) {
       }, 170);
       sound.playDiceDone();
       if (pop) {
-        pop.textContent = roll === 6 ? `🎉 6点!` : `${roll}点`;
+        pop.textContent = roll === 6 ? tShort("🎉 6点!", "🎉 Điểm 6!") : tShort(`${roll}点`, `${roll} điểm`);
         pop.classList.add("show");
       }
       if (badge) {
@@ -403,12 +410,13 @@ export function createLudoEngine(ui) {
     const oldProg = player.tokens[tokenIdx];
     const roll = state.diceVal;
     let bonusRoll = roll === 6;
-    let finalProg = oldProg;
     let toastMsg = "";
     const segments = [];
+    const movePlan = computeLudoDestination(oldProg, roll, { startIdx: def.startIdx });
+    if (!movePlan.valid) return;
+    let finalProg = movePlan.finalProg;
 
-    if (oldProg < 0) {
-      finalProg = 0;
+    if (movePlan.tookOff) {
       segments.push({
         from: getTokenGridCoord(player.id, tokenIdx, -1),
         to: getTokenGridCoord(player.id, tokenIdx, 0),
@@ -417,7 +425,7 @@ export function createLudoEngine(ui) {
         kind: "takeoff",
         onStart: () => {
           sound.playHop();
-          addBurst(...getTokenGridCoord(player.id, tokenIdx, 0), "🛫 起飞!", def.color);
+          addBurst(...getTokenGridCoord(player.id, tokenIdx, 0), tShort("🛫 起飞!", "🛫 Xuất quân!"), def.color);
         },
         onEnd: () => {
           const gc = getTokenGridCoord(player.id, tokenIdx, 0);
@@ -429,13 +437,7 @@ export function createLudoEngine(ui) {
     } else {
       // Build individual step-by-step hops (including smooth bounce-back past 56!)
       let cursor = oldProg;
-      let dir = 1;
-      for (let s = 0; s < roll; s++) {
-        let next = cursor + dir;
-        if (next > 56) {
-          dir = -1;
-          next = 55;
-        }
+      for (const next of movePlan.steps) {
         const fromC = getTokenGridCoord(player.id, tokenIdx, cursor);
         const toC = getTokenGridCoord(player.id, tokenIdx, next);
         segments.push({
@@ -449,13 +451,11 @@ export function createLudoEngine(ui) {
         });
         cursor = next;
       }
-      finalProg = cursor;
 
       // Check Super Flight Shortcut (+12)
-      if (finalProg === 16) {
-        const fromFlight = getTokenGridCoord(player.id, tokenIdx, 16);
-        finalProg = 28;
-        const toFlight = getTokenGridCoord(player.id, tokenIdx, 28);
+      if (movePlan.shortcut === "flight") {
+        const fromFlight = getTokenGridCoord(player.id, tokenIdx, movePlan.landedProg);
+        const toFlight = getTokenGridCoord(player.id, tokenIdx, finalProg);
         segments.push({
           from: fromFlight,
           to: toFlight,
@@ -465,7 +465,7 @@ export function createLudoEngine(ui) {
           onStart: () => {
             sound.playPlane();
             state.flightTrail = { from: fromFlight, to: toFlight, color: def.color, born: performance.now(), dur: 980 };
-            addBurst(fromFlight[0], fromFlight[1], "✈️ 超级航线 +12!", "#0288d1");
+            addBurst(fromFlight[0], fromFlight[1], tShort("✈️ 超级航线 +12!", "✈️ Bay tắt +12!"), "#0288d1");
           },
           onEnd: () => {
             addRipple(toFlight[0], toFlight[1], "#29b6f6", 1.7);
@@ -473,10 +473,9 @@ export function createLudoEngine(ui) {
           },
         });
         toastMsg = t(`✈️ ${def.zh} 触发超级航线，直飞 +12 格！`, `✈️ ${def.vi} bay tắt +12 ô!`);
-      } else if (finalProg > 0 && finalProg <= 46 && finalProg % 4 === 0 && !LUDO_SAFE_TRACK_SET.has(getTrackIdx(player.id, finalProg))) {
+      } else if (movePlan.shortcut === "boost") {
         // Same-color combo leap (+4)
-        const fromJump = getTokenGridCoord(player.id, tokenIdx, finalProg);
-        finalProg += 4;
+        const fromJump = getTokenGridCoord(player.id, tokenIdx, movePlan.landedProg);
         const toJump = getTokenGridCoord(player.id, tokenIdx, finalProg);
         segments.push({
           from: fromJump,
@@ -486,7 +485,7 @@ export function createLudoEngine(ui) {
           kind: "boost",
           onStart: () => {
             sound.playSweet();
-            addBurst(fromJump[0], fromJump[1], "⚡ 同色跳 +4!", def.color);
+            addBurst(fromJump[0], fromJump[1], tShort("⚡ 同色跳 +4!", "⚡ Nhảy màu +4!"), def.color);
           },
           onEnd: () => {
             addRipple(toJump[0], toJump[1], def.color, 1.45);
@@ -513,7 +512,7 @@ export function createLudoEngine(ui) {
       // Check kick opponents on shared outer track (non-safe tiles only)
       const landedTrack = getTrackIdx(player.id, finalProg);
       if (landedTrack >= 0 && !LUDO_SAFE_TRACK_SET.has(landedTrack)) {
-        let kickedNames = [];
+        const kickedDefs = [];
         const now = performance.now();
         state.players.forEach((other) => {
           if (other.id === player.id) return;
@@ -530,21 +529,21 @@ export function createLudoEngine(ui) {
                 dur: 620,
               });
               other.tokens[oIdx] = -1;
-              kickedNames.push(getDef(other.id).zh);
+              kickedDefs.push(getDef(other.id));
             }
           });
         });
-        if (kickedNames.length) {
+        if (kickedDefs.length) {
           bonusRoll = true;
           sound.playBuild();
-          state.boardShakeUntil = performance.now() + 340;
+          state.boardShakeUntil = prefersReducedMotion() ? 0 : performance.now() + 340;
           const gc = LUDO_TRACK[landedTrack];
-          addBurst(gc[0], gc[1], "💥 撞飞回老家!", "#d84315");
+          addBurst(gc[0], gc[1], tShort("💥 撞飞回老家!", "💥 Đá về chuồng!"), "#d84315");
           addRipple(gc[0], gc[1], "#ff5722", 1.9);
           spawnParticlesAtGrid(gc[0], gc[1], "#ff5722", 20);
           toastMsg = t(
-            `💥 ${def.zh} 把 ${kickedNames[0]} 撞回老家！奖励再掷一次！`,
-            `💥 ${def.vi} đá văng đối thủ về chuồng! Thêm lượt!`
+            `💥 ${def.zh} 把 ${kickedDefs[0].zh} 撞回老家！奖励再掷一次！`,
+            `💥 ${def.vi} đá văng ${kickedDefs[0].vi} về chuồng! Thêm lượt!`
           );
         }
       }
@@ -553,19 +552,20 @@ export function createLudoEngine(ui) {
       if (finalProg === 56) {
         sound.playCoin();
         const gc = def.goalPos;
-        addBurst(gc[0], gc[1], "👑 抵达终点!", "#ffab00");
+        addBurst(gc[0], gc[1], tShort("👑 抵达终点!", "👑 Về đích!"), "#ffab00");
         spawnParticlesAtGrid(gc[0], gc[1], "#ffca28", 22);
         toastMsg = t(`🌟 ${def.zh} 有 1 只水豚抵达终点！`, `🌟 ${def.vi} về đích 1 quân!`);
         bonusRoll = true;
       }
 
       // Check overall winner
-      if (player.tokens.every((p) => p >= 56)) {
+      if (checkLudoWin(player.tokens)) {
         state.winnerId = player.id;
         state.phase = "OVER";
         state.validTokenIds = [];
         state.statusText = t(`🏆 ${def.zh} 赢得水豚飞行棋冠军！`, `🏆 ${def.vi} vô địch Cờ Cá Ngựa!`);
         sound.playWin();
+        recordWinOnce(player.id);
         updateUI();
         later(() => showWinModal(player.id), 450);
         return;
@@ -693,6 +693,27 @@ export function createLudoEngine(ui) {
     }, 680);
   }
 
+  function recordWinOnce(winnerId) {
+    if (state.resultRecorded || winnerId === null || winnerId === undefined) return;
+    state.resultRecorded = true;
+    const winPlayer = state.players.find((p) => p.id === winnerId);
+    const isAiWinner = Boolean(winPlayer && winPlayer.isAi) || winnerId >= 2;
+    const def = getDef(winnerId);
+    const done0 = (state.players.find((p) => p.id === 0)?.tokens || []).filter((p) => p >= 56).length;
+    const done1 = (state.players.find((p) => p.id === 1)?.tokens || []).filter((p) => p >= 56).length;
+    ui.recordResult?.({
+      game: "ludo",
+      winner: isAiWinner ? 1 : winnerId,
+      scores: [done0, done1],
+      isAi: isAiWinner,
+      meta: {
+        playerCount: state.playerCount,
+        summaryZh: `${state.playerCount}人飞行棋 · ${def.zh} 4只抵达终点`,
+        summaryVi: `Cờ Cá Ngựa ${state.playerCount}P · ${def.vi} về đích`,
+      },
+    });
+  }
+
   function showWinModal(winnerId) {
     const def = getDef(winnerId);
     ui.openModal({
@@ -719,17 +740,24 @@ export function createLudoEngine(ui) {
     });
   }
 
+  function detachCanvasListeners() {
+    if (state.canvas) {
+      state.canvas.removeEventListener("pointerdown", onCanvasTap);
+    }
+  }
+
   function mountDOM() {
+    detachCanvasListeners();
     const stage = document.getElementById("arcade-stage");
     if (!stage) return;
     stage.innerHTML = `
       <div id="ludo-seats" class="ludo-seats-grid"></div>
-      <div id="ludo-status" class="arc-status-pill"></div>
+      <div id="ludo-status" class="arc-status-pill" role="status" aria-live="polite"></div>
       <div id="ludo-board-wrap" class="arc-board-wrap ludo-board-wrap">
         <div class="ludo-wooden-frame">
           <canvas id="ludo-canvas" class="arc-canvas ludo-canvas"></canvas>
         </div>
-        <div id="ludo-dice-overlay" class="ludo-dice-overlay hidden">
+        <div id="ludo-dice-overlay" class="ludo-dice-overlay hidden" aria-hidden="true">
           <div class="ludo-dice-scene">
             <div id="ludo-cube-dice" class="cube ludo-cube">
               <div class="cube-face face-1"><span class="dot red-dot"></span></div>
@@ -740,14 +768,14 @@ export function createLudoEngine(ui) {
               <div class="cube-face face-6"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
             </div>
           </div>
-          <div id="ludo-dice-pop" class="ludo-dice-pop">6点</div>
+          <div id="ludo-dice-pop" class="ludo-dice-pop">6</div>
         </div>
       </div>
       <div class="arc-footer">
-        <div id="ludo-dice-badge" class="ludo-dice-badge">🎲</div>
-        <button id="ludo-roll-btn" class="arc-btn m-btn-gold">🎲 掷骰子 • Tung</button>
-        <button id="ludo-chat-btn" class="arc-btn arc-btn-sm m-btn-teal">💬</button>
-        <button id="ludo-rules-btn" class="arc-btn arc-btn-sm m-btn-gray">📖</button>
+        <div id="ludo-dice-badge" class="ludo-dice-badge" role="button" tabindex="0" aria-label="${t("点击掷骰子", "Chạm để tung xúc xắc")}">🎲</div>
+        <button type="button" id="ludo-roll-btn" class="arc-btn m-btn-gold">${tShort("🎲 掷骰子", "🎲 Tung")}</button>
+        <button type="button" id="ludo-chat-btn" class="arc-btn arc-btn-sm m-btn-teal" aria-label="${t("双语快捷喊话", "Tin nhắn nhanh song ngữ")}">💬</button>
+        <button type="button" id="ludo-rules-btn" class="arc-btn arc-btn-sm m-btn-gray" aria-label="${t("查看飞行棋规则", "Xem luật chơi Cờ Cá Ngựa")}">📖</button>
       </div>
     `;
 
@@ -849,7 +877,15 @@ export function createLudoEngine(ui) {
     const seatsEl = document.getElementById("ludo-seats");
     const statusEl = document.getElementById("ludo-status");
     const rollBtn = document.getElementById("ludo-roll-btn");
+    const diceBadge = document.getElementById("ludo-dice-badge");
+    const chatBtn = document.getElementById("ludo-chat-btn");
+    const rulesBtn = document.getElementById("ludo-rules-btn");
     const cur = getActivePlayer();
+    const curDef = cur ? getDef(cur.id) : LUDO_PLAYER_DEFS[0];
+
+    if (diceBadge) diceBadge.setAttribute("aria-label", t("点击掷骰子", "Chạm để tung xúc xắc"));
+    if (chatBtn) chatBtn.setAttribute("aria-label", t("双语快捷喊话", "Tin nhắn nhanh song ngữ"));
+    if (rulesBtn) rulesBtn.setAttribute("aria-label", t("查看飞行棋规则", "Xem luật chơi Cờ Cá Ngựa"));
 
     if (seatsEl) {
       seatsEl.className = `ludo-seats-grid${state.playerCount === 4 ? " four-p" : ""}`;
@@ -862,7 +898,7 @@ export function createLudoEngine(ui) {
           const pips = [0, 1, 2, 3].map((k) => `<span class="ludo-goal-dot${k < homeCnt ? " done" : ""}" style="--dot-col:${def.color}"></span>`).join("");
           return `
             <div class="arc-seat ludo-seat${isCur ? " active" : ""}" style="border-color:${isCur ? def.color : "#6d3b1e"};">
-              <img src="${imgSrc}" alt="${def.zh}" />
+              <img src="${imgSrc}" alt="${tShort(def.zh, def.vi)}" />
               <div class="arc-seat-info">
                 <div class="arc-seat-name">${def.emoji} ${tShort(def.zh, def.vi)}</div>
                 <div class="ludo-goal-pips">${pips}</div>
@@ -873,12 +909,25 @@ export function createLudoEngine(ui) {
         .join("");
     }
 
+    if (state.winnerId !== null) {
+      const wDef = getDef(state.winnerId);
+      state.statusText = t(`🏆 ${wDef.zh} 赢得水豚飞行棋冠军！`, `🏆 ${wDef.vi} vô địch Cờ Cá Ngựa!`);
+    } else if (state.phase === "ROLL") {
+      state.statusText = state.consecutiveSixes > 0
+        ? t(`🎉 ${curDef.zh} 获得额外掷骰机会！`, `🎉 ${curDef.vi} được tung thêm lượt!`)
+        : t(`轮到 ${curDef.zh} 掷骰子！`, `Đến lượt ${curDef.vi} tung xúc xắc!`);
+    } else if (state.phase === "CHOOSE") {
+      state.statusText = t(
+        `${curDef.zh} 掷出 ${state.diceVal} 点！点击发光水豚前进`,
+        `${curDef.vi} ra ${state.diceVal}! Chạm vào Capybara phát sáng`
+      );
+    }
+
     if (statusEl) statusEl.textContent = state.statusText;
     if (rollBtn) {
       const canRoll = state.phase === "ROLL" && state.winnerId === null && canLocalControl(cur);
       rollBtn.disabled = !canRoll;
       rollBtn.classList.toggle("pulse-cta", canRoll);
-      const curDef = cur ? getDef(cur.id) : LUDO_PLAYER_DEFS[0];
       rollBtn.textContent = canRoll
         ? tShort(`🎲 ${curDef.zh} 掷骰子`, `🎲 ${curDef.vi} tung`)
         : state.phase === "CHOOSE" && canLocalControl(cur)
@@ -1453,7 +1502,7 @@ export function createLudoEngine(ui) {
     buildNewMatch(playerCount, firstPlayer);
     mountDOM();
     renderMiniDieFace(0);
-    sound.playBgm("arcade");
+    sound.playBgm("ludo");
     updateUI();
     startLoop();
     if (net.mode === "online" && net.role === 0) sendSync("SYNC_FULL");
@@ -1463,6 +1512,10 @@ export function createLudoEngine(ui) {
 
   function exit() {
     clearTimers();
+    detachCanvasListeners();
+    state.activeMove = null;
+    state.canvas = null;
+    state.ctx = null;
     state.active = false;
   }
 
@@ -1497,18 +1550,35 @@ export function createLudoEngine(ui) {
     state.validTokenIds = Array.isArray(data.validTokenIds) ? [...data.validTokenIds] : [];
     state.statusText = data.statusText || "";
     state.winnerId = typeof data.winnerId === "number" ? data.winnerId : null;
+    if (state.winnerId === null) state.resultRecorded = false;
     state.activeMove = null;
     renderMiniDieFace(state.diceVal);
     updateUI();
     startLoop();
     if (data.extra?.toast) ui.showToast(data.extra.toast);
-    if (state.winnerId !== null) showWinModal(state.winnerId);
+    if (state.winnerId !== null) {
+      recordWinOnce(state.winnerId);
+      showWinModal(state.winnerId);
+    }
   }
 
-  window.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
-  window.addEventListener("orientationchange", () => { if (state.active) setTimeout(resizeCanvas, 180); });
+  function handleWindowResize() {
+    if (state.active) resizeCanvas();
+  }
+
+  function handleOrientationChange() {
+    if (!state.active) return;
+    if (state.orientTimer) clearTimeout(state.orientTimer);
+    state.orientTimer = setTimeout(() => {
+      state.orientTimer = null;
+      if (state.active) resizeCanvas();
+    }, 180);
+  }
+
+  window.addEventListener("resize", handleWindowResize);
+  window.addEventListener("orientationchange", handleOrientationChange);
   if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", () => { if (state.active) resizeCanvas(); });
+    window.visualViewport.addEventListener("resize", handleWindowResize);
   }
 
   return {

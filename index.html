@@ -2,175 +2,385 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="水豚游乐园" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#ff8f00" />
-  <title>水豚情侣游乐园 • Capybara 6-in-1 Arcade</title>
+  <meta name="description" content="中越双语八合一情侣联机游乐园（支持离线畅玩）：大富翁、UNO、飞行棋、中越美食翻翻乐、五子棋、合成大水豚、闪电反应对决、橘子节拍战 • 8 Trò Chơi Đôi Trung - Việt." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="水豚情侣游乐园 • Capybara 8-in-1 Couple Arcade" />
+  <meta property="og:description" content="中越双语八合一情侣联机游乐园，支持 PWA 安装与离线畅玩！8 Trò Chơi Đôi Trung - Việt, chơi offline & online." />
+  <meta property="og:image" content="./assets/icons/og-share.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="水豚情侣游乐园 • Capybara 8-in-1 Couple Arcade" />
+  <meta name="twitter:description" content="中越双语八合一情侣联机游乐园，支持 PWA 离线畅玩 • 8 Trò Chơi Đôi Trung - Việt." />
+  <meta name="twitter:image" content="./assets/icons/og-share.png" />
+  <title>水豚情侣游乐园 • Khu Vui Chơi Capybara 8-in-1</title>
   <link rel="icon" type="image/x-icon" href="./favicon.ico" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./css/base.css?v=17" />
-  <link rel="stylesheet" href="./css/monopoly.css?v=17" />
-  <link rel="stylesheet" href="./css/uno.css?v=17" />
-  <link rel="stylesheet" href="./css/arcade.css?v=17" />
+  <link rel="preload" as="style" href="./css/base.css?v=18" />
+  <link rel="preload" as="image" href="./assets/images/lulu_classic.webp?v=18" type="image/webp" />
+  <link rel="preload" as="image" href="./assets/images/lumei_classic.webp?v=18" type="image/webp" />
+  <link rel="stylesheet" href="./css/base.css?v=18" />
+  <link rel="stylesheet" href="./css/monopoly.css?v=18" />
+  <link rel="stylesheet" href="./css/uno.css?v=18" />
+  <link rel="stylesheet" href="./css/arcade.css?v=18" />
+  <link rel="stylesheet" href="./css/a11y.css?v=18" />
+  <link rel="stylesheet" href="./css/stats.css?v=18" />
+  <link rel="stylesheet" href="./css/new_games.css?v=18" />
+  <link rel="stylesheet" href="./css/pwa.css?v=18" />
+  <link rel="stylesheet" href="./css/polish.css?v=18" />
 </head>
 <body>
   <div id="app" class="game-shell">
-    <!-- ==================== 联机与六合一游戏大厅 ==================== -->
+    <!-- ==================== 联机与八合一游戏大厅 ==================== -->
     <section id="lobby-screen" class="lobby-screen">
-      <div class="lobby-title-badge">中越双语六合一游乐园 • Capybara Arcade v17</div>
-      <h1 class="lobby-main-title">水豚情侣游乐园<br/><small>Capybara 6-in-1 • 大富翁 • UNO • 飞行棋 • 美食翻翻乐</small></h1>
+      <div class="lobby-top-bar">
+        <div
+          class="lobby-title-badge"
+          data-i18n-zh="中越双语八合一游乐园 • v18"
+          data-i18n-vi="Khu vui chơi song ngữ 8-trong-1 • v18"
+          data-i18n-bi="中越双语八合一游乐园 • Capybara 8-in-1"
+        >中越双语八合一游乐园 • Capybara 8-in-1</div>
+        <button
+          type="button"
+          id="btn-lobby-lang"
+          class="glossy-chip chip-gold lobby-lang-btn"
+          onclick="app.cycleLang()"
+          data-i18n-aria-zh="切换语言模式（双语/纯中文/越南语）"
+          data-i18n-aria-vi="Đổi ngôn ngữ (Song ngữ / Tiếng Trung / Tiếng Việt)"
+          aria-label="切换语言模式（双语/纯中文/越南语） • Đổi ngôn ngữ"
+        >中/Việt</button>
+      </div>
+
+      <h1
+        class="lobby-main-title"
+        data-i18n-html="1"
+        data-i18n-zh="水豚情侣游乐园<br/><small>八合一 • 大富翁 • UNO • 反应对决 • 节拍战</small>"
+        data-i18n-vi="Khu Vui Chơi Capybara<br/><small>8-trong-1 • Cờ Tỷ Phú • UNO • Phản Xạ • Đập Nhịp</small>"
+        data-i18n-bi="水豚情侣游乐园<br/><small>Capybara 8-in-1 • 大富翁 • UNO • Phản Xạ • Đập Nhịp</small>"
+      >水豚情侣游乐园<br/><small>Capybara 8-in-1 • 大富翁 • UNO • Phản Xạ • Đập Nhịp</small></h1>
 
       <div class="lobby-heroes">
-        <div class="hero-preview" onclick="app.openSkinModal(0)">
-          <img id="lobby-img-lulu" alt="噜噜 Lulu" />
-          <span>🇨🇳 噜噜 Lulu</span>
+        <div
+          class="hero-preview"
+          role="button"
+          tabindex="0"
+          onclick="app.openSkinModal(0)"
+          data-i18n-aria-zh="点击更换噜噜水豚皮肤"
+          data-i18n-aria-vi="Chạm để đổi trang phục Lulu"
+          aria-label="点击更换噜噜水豚皮肤 • Chạm để đổi trang phục Lulu"
+        >
+          <img id="lobby-img-lulu" alt="噜噜" data-i18n-alt-zh="噜噜水豚" data-i18n-alt-vi="Capybara Lulu" decoding="async" fetchpriority="high" />
+          <span data-i18n-zh="🇨🇳 噜噜" data-i18n-vi="🇨🇳 Lulu" data-i18n-bi="🇨🇳 噜噜 Lulu">🇨🇳 噜噜 Lulu</span>
           <div id="lobby-skin-lulu" class="hero-skin-tag">👗 经典手办</div>
         </div>
-        <div class="hero-preview" onclick="app.openSkinModal(1)">
-          <img id="lobby-img-lumei" alt="噜妹 Lumei" />
-          <span>🇻🇳 噜妹 Lumei</span>
+        <div
+          class="hero-preview"
+          role="button"
+          tabindex="0"
+          onclick="app.openSkinModal(1)"
+          data-i18n-aria-zh="点击更换噜妹水豚皮肤"
+          data-i18n-aria-vi="Chạm để đổi trang phục Lumei"
+          aria-label="点击更换噜妹水豚皮肤 • Chạm để đổi trang phục Lumei"
+        >
+          <img id="lobby-img-lumei" alt="噜妹" data-i18n-alt-zh="噜妹水豚" data-i18n-alt-vi="Capybara Lumei" decoding="async" fetchpriority="high" />
+          <span data-i18n-zh="🇻🇳 噜妹" data-i18n-vi="🇻🇳 Lumei" data-i18n-bi="🇻🇳 噜妹 Lumei">🇻🇳 噜妹 Lumei</span>
           <div id="lobby-skin-lumei" class="hero-skin-tag">👗 经典手办</div>
         </div>
       </div>
 
+      <button
+        id="btn-lobby-stats"
+        type="button"
+        class="lobby-stats-btn"
+        data-stats-zh="🏆 战绩成就"
+        data-stats-vi="🏆 Thành Tích"
+        data-i18n-aria-zh="打开战绩统计与成就徽章页面"
+        data-i18n-aria-vi="Mở trang thành tích và huy hiệu"
+        aria-label="打开战绩统计与成就徽章页面 • Mở trang thành tích và huy hiệu"
+        onclick="app.openStatsPage()"
+      >
+        <span class="lobby-stats-label">🏆 战绩成就 • Thành Tích</span>
+        <span class="lobby-stats-count">🏅 0/12 · 0局</span>
+      </button>
+
       <div class="lobby-card">
-        <div class="lobby-label">1. 选择游戏 • Chọn trò chơi (6 合 1):</div>
+        <div
+          class="lobby-label"
+          data-i18n-zh="1. 选择游戏 (8 合 1):"
+          data-i18n-vi="1. Chọn trò chơi (8 trong 1):"
+          data-i18n-bi="1. 选择游戏 • Chọn trò chơi (8 合 1):"
+        >1. 选择游戏 • Chọn trò chơi (8 合 1):</div>
+
         <div class="arcade-grid">
-          <button id="opt-game-monopoly" class="game-switch-btn active" onclick="app.selectLobbyGame('monopoly')">
-            🎲 水豚大富翁<br/><small>Cờ Tỷ Phú • 双地图</small>
-          </button>
-          <button id="opt-game-uno" class="game-switch-btn" onclick="app.selectLobbyGame('uno')">
-            🃏 水豚 UNO<br/><small>高颜值牌桌 • 2–4人</small>
-          </button>
-          <button id="opt-game-ludo" class="game-switch-btn" onclick="app.selectLobbyGame('ludo')">
-            ✈️ 水豚飞行棋<br/><small>Cờ Cá Ngựa • 撞飞</small>
-          </button>
-          <button id="opt-game-memory" class="game-switch-btn" onclick="app.selectLobbyGame('memory')">
-            🍜 美食翻翻乐<br/><small>Ẩm Thực • 3D翻牌</small>
-          </button>
-          <button id="opt-game-gomoku" class="game-switch-btn" onclick="app.selectLobbyGame('gomoku')">
-            ⚫⚪ 五子棋<br/><small>Cờ Caro • 头像棋子</small>
-          </button>
-          <button id="opt-game-suika" class="game-switch-btn" onclick="app.selectLobbyGame('suika')">
-            🍉 合成大水豚<br/><small>Ghép Capy • 丢橘子</small>
-          </button>
+          <button
+            type="button"
+            id="opt-game-monopoly"
+            class="game-switch-btn active"
+            aria-pressed="true"
+            onclick="app.selectLobbyGame('monopoly')"
+            data-i18n-html="1"
+            data-i18n-zh="🎲 水豚大富翁<br/><small>中越双地图</small>"
+            data-i18n-vi="🎲 Cờ Tỷ Phú<br/><small>2 bản đồ</small>"
+            data-i18n-bi="🎲 水豚大富翁<br/><small>Cờ Tỷ Phú • 双地图</small>"
+          >🎲 水豚大富翁<br/><small>Cờ Tỷ Phú • 双地图</small></button>
+
+          <button
+            type="button"
+            id="opt-game-uno"
+            class="game-switch-btn"
+            aria-pressed="false"
+            onclick="app.selectLobbyGame('uno')"
+            data-i18n-html="1"
+            data-i18n-zh="🃏 水豚 UNO<br/><small>高颜值牌桌 • 2–4人</small>"
+            data-i18n-vi="🃏 Bài UNO<br/><small>2–4 người chơi</small>"
+            data-i18n-bi="🃏 水豚 UNO<br/><small>Bàn đẹp • 2–4人</small>"
+          >🃏 水豚 UNO<br/><small>Bàn đẹp • 2–4人</small></button>
+
+          <button
+            type="button"
+            id="opt-game-ludo"
+            class="game-switch-btn"
+            aria-pressed="false"
+            onclick="app.selectLobbyGame('ludo')"
+            data-i18n-html="1"
+            data-i18n-zh="✈️ 水豚飞行棋<br/><small>航线直飞 • 撞飞</small>"
+            data-i18n-vi="✈️ Cờ Cá Ngựa<br/><small>Bay tắt • Đá quân</small>"
+            data-i18n-bi="✈️ 水豚飞行棋<br/><small>Cờ Cá Ngựa • 撞飞</small>"
+          >✈️ 水豚飞行棋<br/><small>Cờ Cá Ngựa • 撞飞</small></button>
+
+          <button
+            type="button"
+            id="opt-game-memory"
+            class="game-switch-btn"
+            aria-pressed="false"
+            onclick="app.selectLobbyGame('memory')"
+            data-i18n-html="1"
+            data-i18n-zh="🍜 美食翻翻乐<br/><small>中越美食 • 3D翻牌</small>"
+            data-i18n-vi="🍜 Lật Thẻ Ẩm Thực<br/><small>Món ngon • 3D</small>"
+            data-i18n-bi="🍜 美食翻翻乐<br/><small>Ẩm Thực • 3D翻牌</small>"
+          >🍜 美食翻翻乐<br/><small>Ẩm Thực • 3D翻牌</small></button>
+
+          <button
+            type="button"
+            id="opt-game-gomoku"
+            class="game-switch-btn"
+            aria-pressed="false"
+            onclick="app.selectLobbyGame('gomoku')"
+            data-i18n-html="1"
+            data-i18n-zh="⚫⚪ 五子棋<br/><small>头像棋子 • 战AI</small>"
+            data-i18n-vi="⚫⚪ Cờ Caro<br/><small>Quân cờ Capy</small>"
+            data-i18n-bi="⚫⚪ 五子棋<br/><small>Cờ Caro • 头像棋子</small>"
+          >⚫⚪ 五子棋<br/><small>Cờ Caro • 头像棋子</small></button>
+
+          <button
+            type="button"
+            id="opt-game-suika"
+            class="game-switch-btn"
+            aria-pressed="false"
+            onclick="app.selectLobbyGame('suika')"
+            data-i18n-html="1"
+            data-i18n-zh="🍉 合成大水豚<br/><small>连击丢捣蛋橘</small>"
+            data-i18n-vi="🍉 Ghép Capybara<br/><small>Ném quýt phá đám</small>"
+            data-i18n-bi="🍉 合成大水豚<br/><small>Ghép Capy • 丢橘子</small>"
+          >🍉 合成大水豚<br/><small>Ghép Capy • 丢橘子</small></button>
+
+          <button
+            type="button"
+            id="opt-game-reaction"
+            class="game-switch-btn"
+            aria-pressed="false"
+            onclick="app.selectLobbyGame('reaction')"
+            data-i18n-html="1"
+            data-i18n-zh="⚡ 闪电反应对决<br/><small>毫秒抢橘 • 陷阱PK</small>"
+            data-i18n-vi="⚡ Đấu Phản Xạ<br/><small>Chạm nhanh • Bẫy ms</small>"
+            data-i18n-bi="⚡ 闪电反应对决<br/><small>Phản Xạ • 毫秒PK</small>"
+          >⚡ 闪电反应对决<br/><small>Phản Xạ • 毫秒PK</small></button>
+
+          <button
+            type="button"
+            id="opt-game-rhythm"
+            class="game-switch-btn"
+            aria-pressed="false"
+            onclick="app.selectLobbyGame('rhythm')"
+            data-i18n-html="1"
+            data-i18n-zh="🥁 橘子节拍战<br/><small>双人音游 • 连击</small>"
+            data-i18n-vi="🥁 Đập Nhịp Quýt<br/><small>Nhịp điệu • Combo</small>"
+            data-i18n-bi="🥁 橘子节拍战<br/><small>Đập Nhịp • 双人音游</small>"
+          >🥁 橘子节拍战<br/><small>Đập Nhịp • 双人音游</small></button>
         </div>
 
         <div id="uno-lobby-config" class="lobby-sub-config" style="display:none;">
-          <div class="lobby-label">2. UNO 对战人数 • Số người chơi:</div>
+          <div class="lobby-label" data-i18n-zh="2. UNO 对战人数:" data-i18n-vi="2. Số người chơi UNO:" data-i18n-bi="2. UNO 对战人数 • Số người chơi:">2. UNO 对战人数 • Số người chơi:</div>
           <div class="mode-select-row">
-            <button id="opt-uno-p2" class="map-opt selected" onclick="app.selectUnoCount(2)">2 人对战<br/><small>双人专属</small></button>
-            <button id="opt-uno-p3" class="map-opt" onclick="app.selectUnoCount(3)">3 人局<br/><small>含1智能AI</small></button>
-            <button id="opt-uno-p4" class="map-opt" onclick="app.selectUnoCount(4)">4 人混战<br/><small>含2智能AI</small></button>
+            <button type="button" id="opt-uno-p2" class="map-opt selected" aria-pressed="true" onclick="app.selectUnoCount(2)" data-i18n-html="1" data-i18n-zh="2 人对战<br/><small>双人专属</small>" data-i18n-vi="2 Người<br/><small>Cặp đôi</small>" data-i18n-bi="2 人对战<br/><small>2 người</small>">2 人对战<br/><small>2 người</small></button>
+            <button type="button" id="opt-uno-p3" class="map-opt" aria-pressed="false" onclick="app.selectUnoCount(3)" data-i18n-html="1" data-i18n-zh="3 人局<br/><small>含1智能AI</small>" data-i18n-vi="3 Người<br/><small>Kèm 1 AI</small>" data-i18n-bi="3 人局<br/><small>1 AI</small>">3 人局<br/><small>1 AI</small></button>
+            <button type="button" id="opt-uno-p4" class="map-opt" aria-pressed="false" onclick="app.selectUnoCount(4)" data-i18n-html="1" data-i18n-zh="4 人混战<br/><small>含2智能AI</small>" data-i18n-vi="4 Người<br/><small>Kèm 2 AI</small>" data-i18n-bi="4 人混战<br/><small>2 AI</small>">4 人混战<br/><small>2 AI</small></button>
           </div>
         </div>
 
         <div id="ludo-lobby-config" class="lobby-sub-config" style="display:none;">
-          <div class="lobby-label">2. 飞行棋人数 • Chế độ Cờ Cá Ngựa:</div>
+          <div class="lobby-label" data-i18n-zh="2. 飞行棋人数:" data-i18n-vi="2. Chế độ Cờ Cá Ngựa:" data-i18n-bi="2. 飞行棋人数 • Chế độ Cờ Cá Ngựa:">2. 飞行棋人数 • Chế độ Cờ Cá Ngựa:</div>
           <div class="map-select-row">
-            <button id="opt-ludo-p2" class="map-opt selected" onclick="app.selectLudoCount(2)">2 人对决<br/><small>噜噜 vs 噜妹</small></button>
-            <button id="opt-ludo-p4" class="map-opt" onclick="app.selectLudoCount(4)">4 人混战<br/><small>含 2 名智能水豚AI</small></button>
+            <button type="button" id="opt-ludo-p2" class="map-opt selected" aria-pressed="true" onclick="app.selectLudoCount(2)" data-i18n-html="1" data-i18n-zh="2 人对决<br/><small>噜噜 vs 噜妹</small>" data-i18n-vi="2 Người đấu<br/><small>Lulu vs Lumei</small>" data-i18n-bi="2 人对决<br/><small>Lulu vs Lumei</small>">2 人对决<br/><small>Lulu vs Lumei</small></button>
+            <button type="button" id="opt-ludo-p4" class="map-opt" aria-pressed="false" onclick="app.selectLudoCount(4)" data-i18n-html="1" data-i18n-zh="4 人混战<br/><small>含 2 名智能水豚AI</small>" data-i18n-vi="4 Người chơi<br/><small>Kèm 2 Capy AI</small>" data-i18n-bi="4 人混战<br/><small>2 Capy AI</small>">4 人混战<br/><small>2 Capy AI</small></button>
           </div>
         </div>
 
         <div id="memory-lobby-config" class="lobby-sub-config" style="display:none;">
-          <div class="lobby-label">2. 美食翻翻乐设置 • Chế độ Lật Thẻ Ẩm Thực:</div>
+          <div class="lobby-label" data-i18n-zh="2. 美食翻翻乐设置:" data-i18n-vi="2. Chế độ Lật Thẻ Ẩm Thực:" data-i18n-bi="2. 美食翻翻乐设置 • Chế độ Lật Thẻ Ẩm Thực:">2. 美食翻翻乐设置 • Chế độ Lật Thẻ Ẩm Thực:</div>
           <div class="mode-select-row">
-            <button id="opt-mem-4x4" class="map-opt selected" onclick="app.selectMemoryGrid('4x4')">🍜 4×4 经典夜市<br/><small>8对招牌美食</small></button>
-            <button id="opt-mem-4x6" class="map-opt" onclick="app.selectMemoryGrid('4x6')">🍲 4×6 满汉全席<br/><small>12对豪华盛宴</small></button>
+            <button type="button" id="opt-mem-4x4" class="map-opt selected" aria-pressed="true" onclick="app.selectMemoryGrid('4x4')" data-i18n-html="1" data-i18n-zh="🍜 4×4 经典夜市<br/><small>8对招牌美食</small>" data-i18n-vi="🍜 Bàn 4×4<br/><small>8 cặp món ngon</small>" data-i18n-bi="🍜 4×4 夜市<br/><small>8 cặp món</small>">🍜 4×4 夜市<br/><small>8 cặp món</small></button>
+            <button type="button" id="opt-mem-4x6" class="map-opt" aria-pressed="false" onclick="app.selectMemoryGrid('4x6')" data-i18n-html="1" data-i18n-zh="🍲 4×6 满汉全席<br/><small>12对豪华盛宴</small>" data-i18n-vi="🍲 Bàn 4×6<br/><small>12 cặp đại tiệc</small>" data-i18n-bi="🍲 4×6 盛宴<br/><small>12 cặp món</small>">🍲 4×6 盛宴<br/><small>12 cặp món</small></button>
           </div>
           <div class="mode-select-row">
-            <button id="opt-mem-pvp" class="map-opt selected" onclick="app.selectMemoryAi(false)">👥 情侣对战<br/><small>同屏 / 联机连击</small></button>
-            <button id="opt-mem-ai" class="map-opt" onclick="app.selectMemoryAi(true)">🤖 挑战大厨 AI<br/><small>单人记忆大作战</small></button>
+            <button type="button" id="opt-mem-pvp" class="map-opt selected" aria-pressed="true" onclick="app.selectMemoryAi(false)" data-i18n-html="1" data-i18n-zh="👥 情侣对战<br/><small>同屏 / 联机连击</small>" data-i18n-vi="👥 Đấu cặp đôi<br/><small>Chung máy / Online</small>" data-i18n-bi="👥 情侣对战<br/><small>Chung / Online</small>">👥 情侣对战<br/><small>Chung / Online</small></button>
+            <button type="button" id="opt-mem-ai" class="map-opt" aria-pressed="false" onclick="app.selectMemoryAi(true)" data-i18n-html="1" data-i18n-zh="🤖 挑战大厨 AI<br/><small>单人记忆大作战</small>" data-i18n-vi="🤖 Đấu Đầu Bếp AI<br/><small>Chơi đơn trí nhớ</small>" data-i18n-bi="🤖 挑战大厨 AI<br/><small>Đấu Chef AI</small>">🤖 挑战大厨 AI<br/><small>Đấu Chef AI</small></button>
           </div>
         </div>
 
         <div id="gomoku-lobby-config" class="lobby-sub-config" style="display:none;">
-          <div class="lobby-label">2. 五子棋模式 • Chế độ Cờ Caro:</div>
+          <div class="lobby-label" data-i18n-zh="2. 五子棋模式:" data-i18n-vi="2. Chế độ Cờ Caro:" data-i18n-bi="2. 五子棋模式 • Chế độ Cờ Caro:">2. 五子棋模式 • Chế độ Cờ Caro:</div>
           <div class="map-select-row">
-            <button id="opt-gomoku-pvp" class="map-opt selected" onclick="app.selectGomokuAi(false)">👥 情侣对战<br/><small>同屏 / 联机</small></button>
-            <button id="opt-gomoku-ai" class="map-opt" onclick="app.selectGomokuAi(true)">🤖 单人战 AI<br/><small>智能水豚陪练</small></button>
+            <button type="button" id="opt-gomoku-pvp" class="map-opt selected" aria-pressed="true" onclick="app.selectGomokuAi(false)" data-i18n-html="1" data-i18n-zh="👥 情侣对战<br/><small>同屏 / 联机</small>" data-i18n-vi="👥 Đấu cặp đôi<br/><small>Chung / Online</small>" data-i18n-bi="👥 情侣对战<br/><small>Chung / Online</small>">👥 情侣对战<br/><small>Chung / Online</small></button>
+            <button type="button" id="opt-gomoku-ai" class="map-opt" aria-pressed="false" onclick="app.selectGomokuAi(true)" data-i18n-html="1" data-i18n-zh="🤖 单人战 AI<br/><small>智能水豚陪练</small>" data-i18n-vi="🤖 Đấu với AI<br/><small>Capy AI luyện tập</small>" data-i18n-bi="🤖 单人战 AI<br/><small>Đấu Capy AI</small>">🤖 单人战 AI<br/><small>Đấu Capy AI</small></button>
           </div>
         </div>
 
         <div id="suika-lobby-config" class="lobby-sub-config" style="display:none;">
-          <div class="lobby-label">2. 合成大水豚模式 • Chế độ Ghép Capybara:</div>
+          <div class="lobby-label" data-i18n-zh="2. 合成大水豚模式:" data-i18n-vi="2. Chế độ Ghép Capybara:" data-i18n-bi="2. 合成大水豚模式 • Chế độ Ghép Capybara:">2. 合成大水豚模式 • Chế độ Ghép Capybara:</div>
           <div class="map-select-row">
-            <button id="opt-suika-race" class="map-opt selected" onclick="app.selectSuikaMode('race')">⏱️ 3分钟竞速赛<br/><small>连击丢捣蛋橘子!</small></button>
-            <button id="opt-suika-endless" class="map-opt" onclick="app.selectSuikaMode('endless')">♾️ 无限冲分<br/><small>合成金冠大豚王</small></button>
+            <button type="button" id="opt-suika-race" class="map-opt selected" aria-pressed="true" onclick="app.selectSuikaMode('race')" data-i18n-html="1" data-i18n-zh="⏱️ 3分钟竞速赛<br/><small>连击丢捣蛋橘子!</small>" data-i18n-vi="⏱️ Đua 3 phút<br/><small>Combo ném quýt!</small>" data-i18n-bi="⏱️ 3分钟竞速<br/><small>Đua 3p • Ném quýt</small>">⏱️ 3分钟竞速<br/><small>Đua 3p • Ném quýt</small></button>
+            <button type="button" id="opt-suika-endless" class="map-opt" aria-pressed="false" onclick="app.selectSuikaMode('endless')" data-i18n-html="1" data-i18n-zh="♾️ 无限冲分<br/><small>合成金冠大豚王</small>" data-i18n-vi="♾️ Chơi vô tận<br/><small>Ghép Vua Capybara</small>" data-i18n-bi="♾️ 无限冲分<br/><small>Vô tận • Vua Capy</small>">♾️ 无限冲分<br/><small>Vô tận • Vua Capy</small></button>
+          </div>
+        </div>
+
+        <div id="reaction-lobby-config" class="lobby-sub-config" style="display:none;">
+          <div class="lobby-label" data-i18n-zh="2. 闪电反应赛制 (BO5/BO7):" data-i18n-vi="2. Thể thức Đấu Phản Xạ (BO5/BO7):" data-i18n-bi="2. 闪电反应赛制 • Thể thức Đấu Phản Xạ:">2. 闪电反应赛制 • Thể thức Đấu Phản Xạ:</div>
+          <div class="map-select-row">
+            <button type="button" id="opt-rx-bo5" class="map-opt selected" aria-pressed="true" onclick="app.selectReactionTarget(3)" data-i18n-html="1" data-i18n-zh="⚡ 五局三胜 BO5<br/><small>先赢 3 局称王</small>" data-i18n-vi="⚡ Thắng 3/5 (BO5)<br/><small>Chạm 3 thắng</small>" data-i18n-bi="⚡ 五局三胜 BO5<br/><small>Chạm 3 • 3局胜</small>">⚡ 五局三胜 BO5<br/><small>Chạm 3 • 3局胜</small></button>
+            <button type="button" id="opt-rx-bo7" class="map-opt" aria-pressed="false" onclick="app.selectReactionTarget(4)" data-i18n-html="1" data-i18n-zh="🔥 七局四胜 BO7<br/><small>先赢 4 局加冕</small>" data-i18n-vi="🔥 Thắng 4/7 (BO7)<br/><small>Chạm 4 thắng</small>" data-i18n-bi="🔥 七局四胜 BO7<br/><small>Chạm 4 • 4局胜</small>">🔥 七局四胜 BO7<br/><small>Chạm 4 • 4局胜</small></button>
+          </div>
+          <div class="map-select-row">
+            <button type="button" id="opt-rx-pvp" class="map-opt selected" aria-pressed="true" onclick="app.selectReactionAi(false)" data-i18n-html="1" data-i18n-zh="👥 情侣同屏/联机<br/><small>双区抢橘子 PK</small>" data-i18n-vi="👥 Đấu Đôi / Online<br/><small>Thi phản xạ 2 vùng</small>" data-i18n-bi="👥 情侣对战<br/><small>Chung / Online</small>">👥 情侣对战<br/><small>Chung / Online</small></button>
+            <button type="button" id="opt-rx-ai" class="map-opt" aria-pressed="false" onclick="app.selectReactionAi(true)" data-i18n-html="1" data-i18n-zh="🤖 挑战水豚 AI<br/><small>单人练手速</small>" data-i18n-vi="🤖 Đấu Capy AI<br/><small>Luyện tốc độ tay</small>" data-i18n-bi="🤖 挑战水豚 AI<br/><small>Đấu Capy AI</small>">🤖 挑战水豚 AI<br/><small>Đấu Capy AI</small></button>
+          </div>
+        </div>
+
+        <div id="rhythm-lobby-config" class="lobby-sub-config" style="display:none;">
+          <div class="lobby-label" data-i18n-zh="2. 选择节拍曲目:" data-i18n-vi="2. Chọn bản nhạc Đập Nhịp Quýt:" data-i18n-bi="2. 选择节拍曲目 • Chọn bản nhạc:">2. 选择节拍曲目 • Chọn bản nhạc:</div>
+          <div class="map-select-row">
+            <button type="button" id="opt-rhy-chill" class="map-opt selected" aria-pressed="true" onclick="app.selectRhythmTrack('chill')" data-i18n-html="1" data-i18n-zh="♨️ 温泉慢摇<br/><small>105 BPM · 约 35 秒</small>" data-i18n-vi="♨️ Onsen Chill<br/><small>105 BPM · ~35 giây</small>" data-i18n-bi="♨️ 温泉慢摇<br/><small>105 BPM · 35s</small>">♨️ 温泉慢摇<br/><small>105 BPM · 35s</small></button>
+            <button type="button" id="opt-rhy-party" class="map-opt" aria-pressed="false" onclick="app.selectRhythmTrack('party')" data-i18n-html="1" data-i18n-zh="🏮 夜市狂欢<br/><small>132 BPM · 约 40 秒</small>" data-i18n-vi="🏮 Chợ Đêm Sôi Động<br/><small>132 BPM · ~40 giây</small>" data-i18n-bi="🏮 夜市狂欢<br/><small>132 BPM · 40s</small>">🏮 夜市狂欢<br/><small>132 BPM · 40s</small></button>
+          </div>
+          <div class="map-select-row">
+            <button type="button" id="opt-rhy-pvp" class="map-opt selected" aria-pressed="true" onclick="app.selectRhythmAi(false)" data-i18n-html="1" data-i18n-zh="👥 双人节拍对决<br/><small>同屏 4 轨 / 联机竞速</small>" data-i18n-vi="👥 Đấu Nhịp 2 Người<br/><small>4 làn / Đua Online</small>" data-i18n-bi="👥 双人节拍对决<br/><small>4 làn / Online</small>">👥 双人节拍对决<br/><small>4 làn / Online</small></button>
+            <button type="button" id="opt-rhy-ai" class="map-opt" aria-pressed="false" onclick="app.selectRhythmAi(true)" data-i18n-html="1" data-i18n-zh="🤖 伴奏战 AI<br/><small>噜噜双轨 vs AI</small>" data-i18n-vi="🤖 Đấu cùng AI<br/><small>Lulu 2 làn vs AI</small>" data-i18n-bi="🤖 伴奏战 AI<br/><small>Lulu vs AI</small>">🤖 伴奏战 AI<br/><small>Lulu vs AI</small></button>
           </div>
         </div>
 
         <div id="monopoly-lobby-config" class="lobby-sub-config" style="display:flex;">
-          <div class="lobby-label">2. 选择出发地图 • Chọn bản đồ:</div>
+          <div class="lobby-label" data-i18n-zh="2. 选择出发地图:" data-i18n-vi="2. Chọn bản đồ:" data-i18n-bi="2. 选择出发地图 • Chọn bản đồ:">2. 选择出发地图 • Chọn bản đồ:</div>
           <div class="map-select-row">
-            <button id="opt-map-cn" class="map-opt selected" onclick="app.selectLobbyMap('cn')">
-              🇨🇳 中国锦绣大地图<br/><small>36格 • 24座名城</small>
-            </button>
-            <button id="opt-map-vn" class="map-opt" onclick="app.selectLobbyMap('vn')">
-              🇻🇳 越南风情大地图<br/><small>40格 • 28座名城</small>
-            </button>
+            <button type="button" id="opt-map-cn" class="map-opt selected" aria-pressed="true" onclick="app.selectLobbyMap('cn')" data-i18n-html="1" data-i18n-zh="🇨🇳 中国锦绣大地图<br/><small>36格 • 24座名城</small>" data-i18n-vi="🇨🇳 Bản đồ Trung Quốc<br/><small>36 ô • 24 thành phố</small>" data-i18n-bi="🇨🇳 中国锦绣大地图<br/><small>Trung Quốc • 36 ô</small>">🇨🇳 中国锦绣大地图<br/><small>Trung Quốc • 36 ô</small></button>
+            <button type="button" id="opt-map-vn" class="map-opt" aria-pressed="false" onclick="app.selectLobbyMap('vn')" data-i18n-html="1" data-i18n-zh="🇻🇳 越南风情大地图<br/><small>40格 • 28座名城</small>" data-i18n-vi="🇻🇳 Bản đồ Việt Nam<br/><small>40 ô • 28 thành phố</small>" data-i18n-bi="🇻🇳 越南风情大地图<br/><small>Việt Nam • 40 ô</small>">🇻🇳 越南风情大地图<br/><small>Việt Nam • 40 ô</small></button>
           </div>
 
-          <div class="lobby-label">3. 胜利条件 • Chế độ thắng:</div>
+          <div class="lobby-label" data-i18n-zh="3. 胜利条件:" data-i18n-vi="3. Điều kiện thắng:" data-i18n-bi="3. 胜利条件 • Điều kiện thắng:">3. 胜利条件 • Điều kiện thắng:</div>
           <div class="mode-select-row">
-            <button id="opt-win-bankrupt" class="map-opt selected" onclick="app.selectLobbyWinMode('bankrupt')">
-              ♾️ 破产决胜<br/><small>含抵押自救</small>
-            </button>
-            <button id="opt-win-rounds25" class="map-opt" onclick="app.selectLobbyWinMode('rounds25')">
-              ⏱️ 25回合<br/><small>总资产称王</small>
-            </button>
-            <button id="opt-win-target40k" class="map-opt" onclick="app.selectLobbyWinMode('target40k')">
-              🏆 4万冲刺<br/><small>Đạt 40k</small>
-            </button>
+            <button type="button" id="opt-win-bankrupt" class="map-opt selected" aria-pressed="true" onclick="app.selectLobbyWinMode('bankrupt')" data-i18n-html="1" data-i18n-zh="♾️ 破产决胜<br/><small>含抵押自救</small>" data-i18n-vi="♾️ Phá sản<br/><small>Có thế chấp</small>" data-i18n-bi="♾️ 破产决胜<br/><small>Phá sản</small>">♾️ 破产决胜<br/><small>Phá sản</small></button>
+            <button type="button" id="opt-win-rounds25" class="map-opt" aria-pressed="false" onclick="app.selectLobbyWinMode('rounds25')" data-i18n-html="1" data-i18n-zh="⏱️ 25回合<br/><small>总资产称王</small>" data-i18n-vi="⏱️ 25 vòng<br/><small>Tổng tài sản</small>" data-i18n-bi="⏱️ 25回合<br/><small>25 vòng</small>">⏱️ 25回合<br/><small>25 vòng</small></button>
+            <button type="button" id="opt-win-target40k" class="map-opt" aria-pressed="false" onclick="app.selectLobbyWinMode('target40k')" data-i18n-html="1" data-i18n-zh="🏆 4万冲刺<br/><small>资产达4万</small>" data-i18n-vi="🏆 Đua 40k<br/><small>Đạt 40k xu</small>" data-i18n-bi="🏆 4万冲刺<br/><small>Đạt 40k</small>">🏆 4万冲刺<br/><small>Đạt 40k</small></button>
           </div>
         </div>
 
         <div id="first-turn-config" class="lobby-sub-config" style="display:flex;">
-          <div class="lobby-label">先手顺序 • Ai đi trước:</div>
+          <div class="lobby-label" data-i18n-zh="先手顺序:" data-i18n-vi="Ai đi trước:" data-i18n-bi="先手顺序 • Ai đi trước:">先手顺序 • Ai đi trước:</div>
           <div class="first-turn-row">
-            <button id="opt-first-dice" class="map-opt selected" onclick="app.selectFirstTurnMode('dice')">
-              🎲 掷骰决定<br/><small>拼点数</small>
-            </button>
-            <button id="opt-first-random" class="map-opt" onclick="app.selectFirstTurnMode('random')">
-              🔀 随机先手<br/><small>50/50</small>
-            </button>
-            <button id="opt-first-lulu" class="map-opt" onclick="app.selectFirstTurnMode('lulu')">
-              🧡 噜噜先<br/><small>Lulu</small>
-            </button>
-            <button id="opt-first-lumei" class="map-opt" onclick="app.selectFirstTurnMode('lumei')">
-              💖 噜妹先<br/><small>Lumei</small>
-            </button>
+            <button type="button" id="opt-first-dice" class="map-opt selected" aria-pressed="true" onclick="app.selectFirstTurnMode('dice')" data-i18n-html="1" data-i18n-zh="🎲 掷骰决定<br/><small>拼点数</small>" data-i18n-vi="🎲 Tung xúc xắc<br/><small>Đọ điểm</small>" data-i18n-bi="🎲 掷骰决定<br/><small>Đọ điểm</small>">🎲 掷骰决定<br/><small>Đọ điểm</small></button>
+            <button type="button" id="opt-first-random" class="map-opt" aria-pressed="false" onclick="app.selectFirstTurnMode('random')" data-i18n-html="1" data-i18n-zh="🔀 随机先手<br/><small>50/50</small>" data-i18n-vi="🔀 Ngẫu nhiên<br/><small>50/50</small>" data-i18n-bi="🔀 随机先手<br/><small>50/50</small>">🔀 随机先手<br/><small>50/50</small></button>
+            <button type="button" id="opt-first-lulu" class="map-opt" aria-pressed="false" onclick="app.selectFirstTurnMode('lulu')" data-i18n-html="1" data-i18n-zh="🧡 噜噜先<br/><small>先手</small>" data-i18n-vi="🧡 Lulu<br/><small>Đi trước</small>" data-i18n-bi="🧡 噜噜先<br/><small>Lulu</small>">🧡 噜噜先<br/><small>Lulu</small></button>
+            <button type="button" id="opt-first-lumei" class="map-opt" aria-pressed="false" onclick="app.selectFirstTurnMode('lumei')" data-i18n-html="1" data-i18n-zh="💖 噜妹先<br/><small>先手</small>" data-i18n-vi="💖 Lumei<br/><small>Đi trước</small>" data-i18n-bi="💖 噜妹先<br/><small>Lumei</small>">💖 噜妹先<br/><small>Lumei</small></button>
           </div>
         </div>
 
-        <button class="lobby-btn-big btn-orange" onclick="app.startLocalGame()">
-          🎮 双人同屏直接开玩 • Chơi ngay
-        </button>
+        <button
+          type="button"
+          class="lobby-btn-big btn-orange"
+          onclick="app.startLocalGame()"
+          data-i18n-zh="🎮 双人同屏直接开玩"
+          data-i18n-vi="🎮 Chơi ngay trên cùng máy"
+          data-i18n-bi="🎮 双人同屏直接开玩 • Chơi ngay"
+        >🎮 双人同屏直接开玩 • Chơi ngay</button>
 
-        <div class="lobby-label" style="margin-top:2px;">异地联机 (安卓+苹果/5G跨国秒连 • 零外链三线路):</div>
-        <button class="lobby-btn-big btn-pink" onclick="app.createOnlineRoom()">
-          🏠 创建房间 (当噜噜 P1) • Tạo phòng
-        </button>
+        <div
+          class="lobby-label"
+          style="margin-top:2px;"
+          data-i18n-zh="异地联机 (安卓+苹果/5G跨国秒连 • 零外链三线路):"
+          data-i18n-vi="Chơi Online từ xa (Android + iOS / 5G kết nối nhanh):"
+          data-i18n-bi="异地联机 (Android+iOS / 5G) • Chơi Online:"
+        >异地联机 (Android+iOS / 5G) • Chơi Online:</div>
+
+        <button
+          type="button"
+          class="lobby-btn-big btn-pink"
+          onclick="app.createOnlineRoom()"
+          data-i18n-zh="🏠 创建房间 (当噜噜 P1)"
+          data-i18n-vi="🏠 Tạo phòng Online (Lulu P1)"
+          data-i18n-bi="🏠 创建房间 (噜噜 P1) • Tạo phòng"
+        >🏠 创建房间 (噜噜 P1) • Tạo phòng</button>
 
         <div class="room-join-row">
-          <input id="input-room-code" class="room-input" maxlength="32" inputmode="numeric" placeholder="输入4位房号 Mã phòng" />
-          <button class="lobby-btn-big btn-teal" style="width:auto;padding:9px 15px;" onclick="app.joinOnlineRoom()">
-            加入噜妹 P2
-          </button>
+          <input
+            id="input-room-code"
+            class="room-input"
+            maxlength="32"
+            inputmode="numeric"
+            placeholder="输入4位房号 • Mã phòng"
+            data-i18n-placeholder-zh="输入4位房号"
+            data-i18n-placeholder-vi="Nhập mã phòng 4 số"
+            data-i18n-placeholder-bi="输入4位房号 • Mã phòng"
+            data-i18n-aria-zh="输入4位联机房间号"
+            data-i18n-aria-vi="Nhập mã phòng Online 4 số"
+            aria-label="输入4位联机房间号 • Nhập mã phòng Online 4 số"
+          />
+          <button
+            type="button"
+            class="lobby-btn-big btn-teal"
+            style="width:auto;padding:9px 14px;"
+            onclick="app.joinOnlineRoom()"
+            data-i18n-zh="加入噜妹 P2"
+            data-i18n-vi="Vào phòng P2"
+            data-i18n-bi="加入 P2 • Vào"
+          >加入 P2 • Vào</button>
         </div>
 
-        <div id="room-status-box" class="room-status-box">
-          ✨ 六合一情侣游乐园：大富翁 + UNO + 飞行棋 + 中越美食翻翻乐 + 五子棋 + 合成大水豚！全套 3D 动效与零外链跨网联机！
-        </div>
-        <button id="btn-pwa-install" class="pwa-install-btn hidden" onclick="app.promptPwaInstall()">
-          📲 添加到手机桌面 (当 App 全屏玩 • Thêm vào màn hình chính)
-        </button>
+        <div
+          id="room-status-box"
+          class="room-status-box"
+          role="status"
+          aria-live="polite"
+          data-i18n-zh="✨ 八合一情侣游乐园：大富翁 + UNO + 飞行棋 + 美食翻翻乐 + 五子棋 + 合成大水豚 + 闪电反应对决 + 橘子节拍战！全套动效与跨网联机！"
+          data-i18n-vi="✨ Khu vui chơi 8-trong-1: Cờ Tỷ Phú + UNO + Cờ Cá Ngựa + Ẩm Thực + Cờ Caro + Ghép Capy + Đấu Phản Xạ + Đập Nhịp Quýt! Hiệu ứng 3D & Online!"
+          data-i18n-bi="✨ 八合一情侣游乐园 • 8-trong-1: 大富翁 + UNO + 飞行棋 + 美食翻翻乐 + 五子棋 + 合成大水豚 + 反应对决 + 节拍战!"
+        >✨ 八合一情侣游乐园 • 8-trong-1: 大富翁 + UNO + 飞行棋 + 美食翻翻乐 + 五子棋 + 合成大水豚 + 反应对决 + 节拍战!</div>
+
+        <button
+          type="button"
+          id="btn-pwa-install"
+          class="pwa-install-btn hidden"
+          onclick="app.promptPwaInstall()"
+          data-i18n-zh="📲 添加到手机桌面 (当 App 全屏玩)"
+          data-i18n-vi="📲 Thêm vào màn hình chính (Chơi toàn màn hình)"
+          data-i18n-bi="📲 添加到手机桌面 • Thêm vào màn hình chính"
+        >📲 添加到手机桌面 • Thêm vào màn hình chính</button>
       </div>
     </section>
 
@@ -178,85 +388,205 @@
     <header class="top-hud">
       <div class="hud-row-top">
         <div class="brand-group">
-          <button class="brand-pill" onclick="app.backToLobby()" title="返回大厅">
-            <span>🏠</span>
+          <button
+            type="button"
+            class="brand-pill"
+            onclick="app.backToLobby()"
+            title="返回大厅"
+            data-i18n-title-zh="返回大厅"
+            data-i18n-title-vi="Quay về sảnh"
+            data-i18n-aria-zh="返回游乐园大厅"
+            data-i18n-aria-vi="Quay về sảnh chính"
+            aria-label="返回游乐园大厅 • Quay về sảnh chính"
+          >
+            <span aria-hidden="true">🏠</span>
           </button>
-          <button class="brand-pill room-pill-btn" onclick="app.openInviteModal()" title="联机房间状态">
-            <span id="net-status-dot" class="net-dot dot-offline"></span>
+          <button
+            type="button"
+            class="brand-pill room-pill-btn"
+            onclick="app.openInviteModal()"
+            title="联机房间状态"
+            data-i18n-title-zh="联机房间状态"
+            data-i18n-title-vi="Trạng thái phòng Online"
+            data-i18n-aria-zh="查看联机房间状态与邀请码"
+            data-i18n-aria-vi="Xem trạng thái phòng và mã mời Online"
+            aria-label="查看联机房间状态与邀请码 • Xem trạng thái phòng Online"
+          >
+            <span id="net-status-dot" class="net-dot dot-offline" aria-hidden="true"></span>
             <span id="ui-room-badge" class="brand-text">同屏 • 大厅</span>
           </button>
         </div>
 
         <div class="control-group">
-          <button id="btn-audio" class="glossy-chip chip-green" onclick="app.openAudioModal()">🎵 音乐</button>
-          <button id="btn-skin" class="glossy-chip chip-pink" onclick="app.openSkinModal()">👗 换装</button>
-          <button id="btn-map" class="glossy-chip chip-teal" onclick="app.toggleMapOrBackMonopoly()">🇨🇳 中国图</button>
-          <button id="btn-lang" class="glossy-chip chip-gold" onclick="app.cycleLang()">中/Việt</button>
+          <button
+            type="button"
+            id="btn-stats-hud"
+            class="glossy-chip chip-amber"
+            onclick="app.openStatsPage()"
+            data-i18n-mode="short"
+            data-i18n-zh="🏆 战绩"
+            data-i18n-vi="🏆 Kỷ lục"
+            data-i18n-aria-zh="打开战绩与成就徽章页面"
+            data-i18n-aria-vi="Mở trang thành tích và huy hiệu"
+            aria-label="打开战绩与成就徽章页面 • Mở trang thành tích và huy hiệu"
+          >🏆 战绩</button>
+          <button
+            type="button"
+            id="btn-audio"
+            class="glossy-chip chip-green"
+            onclick="app.openAudioModal()"
+            data-i18n-aria-zh="音乐与音效设置"
+            data-i18n-aria-vi="Cài đặt nhạc và âm thanh"
+            aria-label="音乐与音效设置 • Cài đặt nhạc và âm thanh"
+          >🎵 音乐</button>
+          <button
+            type="button"
+            id="btn-skin"
+            class="glossy-chip chip-pink"
+            onclick="app.openSkinModal()"
+            data-i18n-mode="short"
+            data-i18n-zh="👗 换装"
+            data-i18n-vi="👗 Đồ"
+            data-i18n-aria-zh="更换角色皮肤"
+            data-i18n-aria-vi="Đổi trang phục nhân vật"
+            aria-label="更换角色皮肤 • Đổi trang phục nhân vật"
+          >👗 换装</button>
+          <button
+            type="button"
+            id="btn-map"
+            class="glossy-chip chip-teal"
+            onclick="app.toggleMapOrBackMonopoly()"
+            data-i18n-aria-zh="切换地图或更换游戏"
+            data-i18n-aria-vi="Đổi bản đồ hoặc đổi trò chơi"
+            aria-label="切换地图或更换游戏 • Đổi bản đồ hoặc đổi trò chơi"
+          >🇨🇳 中国图</button>
+          <button
+            type="button"
+            id="btn-lang"
+            class="glossy-chip chip-gold"
+            onclick="app.cycleLang()"
+            data-i18n-aria-zh="切换语言模式（双语/纯中文/越南语）"
+            data-i18n-aria-vi="Đổi ngôn ngữ (Song ngữ / Tiếng Trung / Tiếng Việt)"
+            aria-label="切换语言模式 • Đổi ngôn ngữ"
+          >中/Việt</button>
         </div>
       </div>
 
       <div class="players-bar">
         <div id="card-p1" class="player-card p1-card active-turn">
-          <div class="avatar-ring p1-ring" onclick="app.openSkinModal(0)" title="点击换装">
-            <img id="avatar-p1" alt="Lulu" />
+          <div
+            class="avatar-ring p1-ring"
+            role="button"
+            tabindex="0"
+            onclick="app.openSkinModal(0)"
+            title="点击换装"
+            data-i18n-title-zh="点击更换噜噜皮肤"
+            data-i18n-title-vi="Chạm để đổi trang phục Lulu"
+            data-i18n-aria-zh="更换噜噜水豚皮肤"
+            data-i18n-aria-vi="Đổi trang phục Capybara Lulu"
+            aria-label="更换噜噜水豚皮肤 • Đổi trang phục Capybara Lulu"
+          >
+            <img id="avatar-p1" alt="Lulu" data-i18n-alt-zh="噜噜头像" data-i18n-alt-vi="Ảnh đại diện Lulu" loading="lazy" decoding="async" />
           </div>
           <div class="player-info">
             <div class="player-name-row">
-              <span class="p-name">噜噜 Lulu</span>
-              <span class="turn-badge" id="badge-p1">行动中</span>
+              <span class="p-name" data-i18n-zh="噜噜" data-i18n-vi="Lulu" data-i18n-bi="噜噜 Lulu">噜噜 Lulu</span>
+              <span class="turn-badge" id="badge-p1" data-i18n-mode="short" data-i18n-zh="行动中" data-i18n-vi="Lượt">行动中</span>
             </div>
             <div class="player-money">
-              💰 <span id="money-p1">18,000</span>
+              <span aria-hidden="true">💰</span> <span id="money-p1">18,000</span>
               <span id="buff-p1" class="buff-pill">×2</span>
             </div>
             <div class="player-props">
-              <span>🏠 <span id="props-p1">0处</span></span>
-              <span>💎 <span id="asset-p1">18k</span></span>
+              <span><span aria-hidden="true">🏠</span> <span id="props-p1">0处</span></span>
+              <span><span aria-hidden="true">💎</span> <span id="asset-p1">18k</span></span>
             </div>
           </div>
         </div>
 
         <div id="card-p2" class="player-card p2-card">
-          <div class="avatar-ring p2-ring" onclick="app.openSkinModal(1)" title="点击换装">
-            <img id="avatar-p2" alt="Lumei" />
+          <div
+            class="avatar-ring p2-ring"
+            role="button"
+            tabindex="0"
+            onclick="app.openSkinModal(1)"
+            title="点击换装"
+            data-i18n-title-zh="点击更换噜妹皮肤"
+            data-i18n-title-vi="Chạm để đổi trang phục Lumei"
+            data-i18n-aria-zh="更换噜妹水豚皮肤"
+            data-i18n-aria-vi="Đổi trang phục Capybara Lumei"
+            aria-label="更换噜妹水豚皮肤 • Đổi trang phục Capybara Lumei"
+          >
+            <img id="avatar-p2" alt="Lumei" data-i18n-alt-zh="噜妹头像" data-i18n-alt-vi="Ảnh đại diện Lumei" loading="lazy" decoding="async" />
           </div>
           <div class="player-info">
             <div class="player-name-row">
-              <span class="p-name">噜妹 Lumei</span>
-              <span class="turn-badge" id="badge-p2">行动中</span>
+              <span class="p-name" data-i18n-zh="噜妹" data-i18n-vi="Lumei" data-i18n-bi="噜妹 Lumei">噜妹 Lumei</span>
+              <span class="turn-badge" id="badge-p2" data-i18n-mode="short" data-i18n-zh="行动中" data-i18n-vi="Lượt">行动中</span>
             </div>
             <div class="player-money">
-              💰 <span id="money-p2">18,000</span>
+              <span aria-hidden="true">💰</span> <span id="money-p2">18,000</span>
               <span id="buff-p2" class="buff-pill">×2</span>
             </div>
             <div class="player-props">
-              <span>🏠 <span id="props-p2">0处</span></span>
-              <span>💎 <span id="asset-p2">18k</span></span>
+              <span><span aria-hidden="true">🏠</span> <span id="props-p2">0处</span></span>
+              <span><span aria-hidden="true">💎</span> <span id="asset-p2">18k</span></span>
             </div>
           </div>
         </div>
       </div>
 
       <div class="status-strip">
-        <div id="weather-pill" class="weather-pill" onclick="app.openWeather()">🌸 春分花朝 (4轮)</div>
+        <div
+          id="weather-pill"
+          class="weather-pill"
+          role="button"
+          tabindex="0"
+          onclick="app.openWeather()"
+          data-i18n-aria-zh="查看当前节气与天气效果"
+          data-i18n-aria-vi="Xem hiệu ứng thời tiết hiện tại"
+          aria-label="查看当前节气与天气效果 • Xem hiệu ứng thời tiết hiện tại"
+        >🌸 春分花朝 (4轮)</div>
         <div class="status-right-group">
-          <button id="btn-cam-toggle" class="cam-pill" onclick="app.toggleCam()">🔍 全图</button>
+          <button
+            type="button"
+            id="btn-cam-toggle"
+            class="cam-pill"
+            onclick="app.toggleCam()"
+            data-i18n-aria-zh="切换全图或跟随视角"
+            data-i18n-aria-vi="Chuyển góc nhìn toàn bản đồ hoặc theo dõi"
+            aria-label="切换全图或跟随视角 • Chuyển góc nhìn bản đồ"
+          >🔍 全图</button>
           <div id="round-pill" class="round-pill">第 1 回合</div>
         </div>
       </div>
     </header>
 
     <!-- 放置路障提示横幅 -->
-    <div id="place-banner" class="place-banner hidden">
-      <span id="place-banner-text">🍊 点击地图任意城市/功能格放置橘子路障</span>
-      <button class="place-cancel-btn" onclick="app.cancelRoadblock()">取消</button>
+    <div id="place-banner" class="place-banner hidden" role="status" aria-live="polite">
+      <span
+        id="place-banner-text"
+        data-i18n-zh="🍊 点击地图任意城市/功能格放置橘子路障"
+        data-i18n-vi="🍊 Chạm ô bất kỳ trên bản đồ để đặt Rào chắn cam"
+      >🍊 点击地图任意城市/功能格放置橘子路障</span>
+      <button
+        type="button"
+        class="place-cancel-btn"
+        onclick="app.cancelRoadblock()"
+        data-i18n-mode="short"
+        data-i18n-zh="取消"
+        data-i18n-vi="Hủy"
+        data-i18n-aria-zh="取消放置橘子路障"
+        data-i18n-aria-vi="Hủy đặt rào chắn cam"
+        aria-label="取消放置橘子路障 • Hủy đặt rào chắn cam"
+      >取消</button>
     </div>
 
     <!-- ==================== 核心 2.5D 棋盘画布与动效层 ==================== -->
     <main class="board-stage">
       <canvas id="board-canvas"></canvas>
 
-      <div id="dice-overlay" class="dice-overlay hidden">
+      <div id="dice-overlay" class="dice-overlay hidden" aria-hidden="true">
         <div class="dice-scene">
           <div id="cube-dice" class="cube">
             <div class="cube-face face-1"><span class="dot red-dot"></span></div>
@@ -270,108 +600,241 @@
         <div id="dice-result-pop" class="dice-result-pop">+6</div>
       </div>
 
-      <div id="toast-banner" class="toast-banner hidden"></div>
+      <div id="toast-banner" class="toast-banner hidden" role="status" aria-live="polite" aria-atomic="true"></div>
     </main>
 
     <!-- ==================== 独立高颜值水豚 UNO 牌桌舞台 ==================== -->
     <section id="uno-stage" class="uno-stage hidden">
-      <div id="uno-fx-layer" class="uno-fx-layer"></div>
+      <div id="uno-fx-layer" class="uno-fx-layer" aria-hidden="true"></div>
       <div id="uno-seats-row" class="uno-seats-row"></div>
 
       <div id="uno-table-felt" class="uno-table-felt">
-        <div id="uno-color-wave" class="uno-color-wave"></div>
-        <div id="uno-dir-ring" class="uno-dir-ring"></div>
-        <div id="uno-table-burst" class="uno-table-burst"></div>
-        <div id="uno-status-line" class="uno-status-line"></div>
+        <div id="uno-color-wave" class="uno-color-wave" aria-hidden="true"></div>
+        <div id="uno-dir-ring" class="uno-dir-ring" aria-hidden="true"></div>
+        <div id="uno-table-burst" class="uno-table-burst" aria-hidden="true"></div>
+        <div id="uno-status-line" class="uno-status-line" role="status" aria-live="polite"></div>
 
         <div class="uno-piles-row">
-          <button type="button" id="uno-draw-pile" class="uno-card-ui uno-card-back" onclick="app.unoDraw()">
+          <button
+            type="button"
+            id="uno-draw-pile"
+            class="uno-card-ui uno-card-back"
+            onclick="app.unoDraw()"
+            data-i18n-aria-zh="从牌堆摸一张牌"
+            data-i18n-aria-vi="Rút 1 lá bài từ bộ bài"
+            aria-label="从牌堆摸一张牌 • Rút 1 lá bài từ bộ bài"
+          >
             <div class="uno-back-oval">UNO</div>
-            <div class="uno-deck-pill">剩余 <span id="uno-deck-count">90</span></div>
+            <div class="uno-deck-pill"><span data-i18n-mode="short" data-i18n-zh="剩余" data-i18n-vi="Còn">剩余</span> <span id="uno-deck-count">90</span></div>
           </button>
           <div class="uno-discard-stack">
-            <div id="uno-discard-under" class="uno-card-ui uno-discard-under hidden"></div>
-            <div id="uno-discard-shock" class="uno-discard-shock"></div>
+            <div id="uno-discard-under" class="uno-card-ui uno-discard-under hidden" aria-hidden="true"></div>
+            <div id="uno-discard-shock" class="uno-discard-shock" aria-hidden="true"></div>
             <div id="uno-discard-pile" class="uno-card-ui"></div>
           </div>
         </div>
 
         <div class="uno-action-bar">
-          <button id="btn-uno-pass" class="m-btn m-btn-gray" style="display:none;" onclick="app.unoPass()">
-            ⏭️ 过牌
-          </button>
-          <button id="btn-uno-call" class="m-btn m-btn-pink" onclick="app.unoCall()">
-            📣 喊 UNO!
-          </button>
-          <button id="btn-uno-catch" class="m-btn m-btn-gold" onclick="app.unoCatch()">
-            🚨 抓未喊
-          </button>
-          <button class="m-btn m-btn-teal" onclick="app.openQuickChatModal()">
-            💬 喊话
-          </button>
+          <button
+            type="button"
+            id="btn-uno-pass"
+            class="m-btn m-btn-gray"
+            style="display:none;"
+            onclick="app.unoPass()"
+            data-i18n-mode="short"
+            data-i18n-zh="⏭️ 过牌"
+            data-i18n-vi="⏭️ Bỏ qua"
+            data-i18n-aria-zh="过牌并结束本回合"
+            data-i18n-aria-vi="Bỏ qua lượt đánh"
+            aria-label="过牌并结束本回合 • Bỏ qua lượt đánh"
+          >⏭️ 过牌</button>
+          <button
+            type="button"
+            id="btn-uno-call"
+            class="m-btn m-btn-pink"
+            onclick="app.unoCall()"
+            data-i18n-mode="short"
+            data-i18n-zh="📣 喊 UNO!"
+            data-i18n-vi="📣 Hô UNO!"
+            data-i18n-aria-zh="喊出 UNO"
+            data-i18n-aria-vi="Hô UNO"
+            aria-label="喊出 UNO • Hô UNO"
+          >📣 喊 UNO!</button>
+          <button
+            type="button"
+            id="btn-uno-catch"
+            class="m-btn m-btn-gold"
+            onclick="app.unoCatch()"
+            data-i18n-mode="short"
+            data-i18n-zh="🚨 抓未喊"
+            data-i18n-vi="🚨 Bắt quên"
+            data-i18n-aria-zh="抓未喊 UNO 的对手"
+            data-i18n-aria-vi="Bắt đối thủ quên hô UNO"
+            aria-label="抓未喊 UNO 的对手 • Bắt đối thủ quên hô UNO"
+          >🚨 抓未喊</button>
+          <button
+            type="button"
+            class="m-btn m-btn-teal"
+            onclick="app.openQuickChatModal()"
+            data-i18n-mode="short"
+            data-i18n-zh="💬 喊话"
+            data-i18n-vi="💬 Chat"
+            data-i18n-aria-zh="打开双语快捷喊话"
+            data-i18n-aria-vi="Mở tin nhắn nhanh song ngữ"
+            aria-label="打开双语快捷喊话 • Mở tin nhắn nhanh song ngữ"
+          >💬 喊话</button>
         </div>
       </div>
 
       <div id="uno-hand-panel" class="uno-hand-panel">
         <div class="uno-hand-top">
           <span id="uno-hand-title" class="uno-hand-title"></span>
-          <button id="btn-uno-hide-toggle" class="glossy-chip chip-teal" onclick="app.unoPrivacy()">
-            🙈 防偷看
-          </button>
+          <button
+            type="button"
+            id="btn-uno-hide-toggle"
+            class="glossy-chip chip-teal"
+            aria-pressed="false"
+            onclick="app.unoPrivacy()"
+            data-i18n-aria-zh="切换同屏防偷看手牌遮罩"
+            data-i18n-aria-vi="Bật/tắt chế độ ẩn bài chống nhìn trộm"
+            aria-label="切换同屏防偷看手牌遮罩 • Bật/tắt chế độ ẩn bài"
+          >🙈 防偷看</button>
         </div>
         <div id="uno-hand-scroll" class="uno-hand-scroll"></div>
       </div>
     </section>
 
-    <!-- ==================== 通用迷你游戏舞台（飞行棋/海战/五子棋/合成大水豚） ==================== -->
+    <!-- ==================== 通用迷你游戏舞台（飞行棋/美食翻翻乐/五子棋/合成大水豚） ==================== -->
     <section id="arcade-stage" class="arcade-stage hidden"></section>
 
     <!-- ==================== 底部操作台（大富翁模式） ==================== -->
     <footer class="bottom-dock">
       <div class="ticker-emote-row">
-        <div class="log-ticker" id="log-ticker">
-          请噜噜掷骰子 • 轻点城市查地契/抵押，双指自由缩放或点「🔍 全图」看全局！
-        </div>
+        <div
+          class="log-ticker"
+          id="log-ticker"
+          role="status"
+          aria-live="polite"
+          data-i18n-zh="请噜噜掷骰子 • 轻点城市查地契/抵押，双指自由缩放或点「🔍 全图」看全局！"
+          data-i18n-vi="Mời Lulu tung xúc xắc • Chạm vào ô xem đất, kéo 2 ngón phóng to hoặc bấm Toàn cảnh!"
+        >请噜噜掷骰子 • 轻点城市查地契/抵押，双指自由缩放或点「🔍 全图」看全局！</div>
         <div class="emote-bar">
-          <button class="emote-btn chat-trigger-btn" onclick="app.openQuickChatModal()" title="双语快捷喊话">💬</button>
-          <button class="emote-btn" onclick="app.sendEmote('❤️')">❤️</button>
-          <button class="emote-btn" onclick="app.sendEmote('😂')">😂</button>
-          <button class="emote-btn" onclick="app.sendEmote('🧋')">🧋</button>
+          <button
+            type="button"
+            class="emote-btn chat-trigger-btn"
+            onclick="app.openQuickChatModal()"
+            title="双语快捷喊话"
+            data-i18n-title-zh="双语快捷喊话"
+            data-i18n-title-vi="Tin nhắn nhanh song ngữ"
+            data-i18n-aria-zh="打开双语快捷喊话"
+            data-i18n-aria-vi="Mở tin nhắn nhanh song ngữ"
+            aria-label="打开双语快捷喊话 • Mở tin nhắn nhanh song ngữ"
+          >💬</button>
+          <button
+            type="button"
+            class="emote-btn"
+            onclick="app.sendEmote('❤️')"
+            data-i18n-title-zh="发送爱心表情"
+            data-i18n-title-vi="Gửi biểu cảm trái tim"
+            data-i18n-aria-zh="发送爱心表情"
+            data-i18n-aria-vi="Gửi biểu cảm trái tim"
+            aria-label="发送爱心表情 • Gửi biểu cảm trái tim"
+          >❤️</button>
+          <button
+            type="button"
+            class="emote-btn"
+            onclick="app.sendEmote('😂')"
+            data-i18n-title-zh="发送大笑表情"
+            data-i18n-title-vi="Gửi biểu cảm cười vui"
+            data-i18n-aria-zh="发送大笑表情"
+            data-i18n-aria-vi="Gửi biểu cảm cười vui"
+            aria-label="发送大笑表情 • Gửi biểu cảm cười vui"
+          >😂</button>
+          <button
+            type="button"
+            class="emote-btn"
+            onclick="app.sendEmote('🧋')"
+            data-i18n-title-zh="发送奶茶表情"
+            data-i18n-title-vi="Gửi biểu cảm trà sữa"
+            data-i18n-aria-zh="发送奶茶表情"
+            data-i18n-aria-vi="Gửi biểu cảm trà sữa"
+            aria-label="发送奶茶表情 • Gửi biểu cảm trà sữa"
+          >🧋</button>
         </div>
       </div>
 
       <div class="action-buttons">
-        <button id="btn-bag" class="dock-btn btn-bag" onclick="app.openBag()">
+        <button
+          type="button"
+          id="btn-bag"
+          class="dock-btn btn-bag"
+          onclick="app.openBag()"
+          data-i18n-aria-zh="打开道具背包"
+          data-i18n-aria-vi="Mở túi đạo cụ"
+          aria-label="打开道具背包 • Mở túi đạo cụ"
+        >
           <span id="bag-count-dot" class="bag-count-dot">1</span>
-          <span class="btn-ico">🎒</span>
-          <span class="btn-lbl">道具 Thẻ</span>
+          <span class="btn-ico" aria-hidden="true">🎒</span>
+          <span class="btn-lbl" data-i18n-zh="道具" data-i18n-vi="Thẻ" data-i18n-bi="道具 Thẻ">道具 Thẻ</span>
         </button>
 
-        <button id="btn-roll" class="dock-btn btn-primary" onclick="app.rollDice()">
-          <span class="dice-mini">🎲</span>
+        <button
+          type="button"
+          id="btn-roll"
+          class="dock-btn btn-primary"
+          onclick="app.rollDice()"
+          data-i18n-aria-zh="掷骰子前进"
+          data-i18n-aria-vi="Tung xúc xắc di chuyển"
+          aria-label="掷骰子前进 • Tung xúc xắc di chuyển"
+        >
+          <span class="dice-mini" aria-hidden="true">🎲</span>
           <div class="roll-text-wrap">
             <span id="lbl-roll-main" class="roll-main">掷骰子</span>
             <span id="lbl-roll-sub" class="roll-sub">Tung xúc xắc</span>
           </div>
         </button>
 
-        <button id="btn-props" class="dock-btn btn-secondary" onclick="app.openAssets()">
-          <span class="btn-ico">🗺️</span>
-          <span class="btn-lbl">地产 Đất</span>
+        <button
+          type="button"
+          id="btn-props"
+          class="dock-btn btn-secondary"
+          onclick="app.openAssets()"
+          data-i18n-aria-zh="查看双方地产总览"
+          data-i18n-aria-vi="Xem tổng quan bất động sản"
+          aria-label="查看双方地产总览 • Xem tổng quan bất động sản"
+        >
+          <span class="btn-ico" aria-hidden="true">🗺️</span>
+          <span class="btn-lbl" data-i18n-zh="地产" data-i18n-vi="Đất" data-i18n-bi="地产 Đất">地产 Đất</span>
         </button>
 
-        <button id="btn-rules" class="dock-btn btn-secondary" onclick="app.openRules()">
-          <span class="btn-ico">📖</span>
-          <span class="btn-lbl">规则 Luật</span>
+        <button
+          type="button"
+          id="btn-rules"
+          class="dock-btn btn-secondary"
+          onclick="app.openRules()"
+          data-i18n-aria-zh="查看大富翁游戏规则"
+          data-i18n-aria-vi="Xem luật chơi Cờ Tỷ Phú"
+          aria-label="查看大富翁游戏规则 • Xem luật chơi Cờ Tỷ Phú"
+        >
+          <span class="btn-ico" aria-hidden="true">📖</span>
+          <span class="btn-lbl" data-i18n-zh="规则" data-i18n-vi="Luật" data-i18n-bi="规则 Luật">规则 Luật</span>
         </button>
       </div>
     </footer>
 
     <!-- ==================== 通用立体弹窗 ==================== -->
-    <div id="modal-backdrop" class="modal-backdrop hidden">
-      <div id="modal-card" class="modal-card">
+    <div id="modal-backdrop" class="modal-backdrop hidden" role="presentation" aria-hidden="true">
+      <div
+        id="modal-card"
+        class="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title"
+        aria-describedby="modal-desc"
+        tabindex="-1"
+      >
         <div id="modal-ribbon" class="modal-ribbon"></div>
-        <div id="modal-icon" class="modal-icon"></div>
+        <div id="modal-icon" class="modal-icon" aria-hidden="true"></div>
         <h2 id="modal-title" class="modal-title"></h2>
         <p id="modal-desc" class="modal-desc"></p>
         <div id="modal-custom" class="modal-custom hidden"></div>
@@ -384,18 +847,32 @@
     <div id="cuddle-overlay" class="cuddle-overlay hidden">
       <div class="cuddle-header">
         <div class="cuddle-heroes">
-          <img id="cuddle-img-lulu" alt="Lulu" />
-          <span style="font-size:28px;">💖</span>
-          <img id="cuddle-img-lumei" alt="Lumei" />
+          <img id="cuddle-img-lulu" alt="Lulu" data-i18n-alt-zh="噜噜" data-i18n-alt-vi="Lulu" loading="lazy" decoding="async" />
+          <span style="font-size:28px;" aria-hidden="true">💖</span>
+          <img id="cuddle-img-lumei" alt="Lumei" data-i18n-alt-zh="噜妹" data-i18n-alt-vi="Lumei" loading="lazy" decoding="async" />
         </div>
-        <div class="cuddle-title-txt" id="cuddle-title">💖 水豚同格红包雨触发！</div>
-        <div class="cuddle-sub-txt" id="cuddle-sub">5 秒内狂点掉落的橘子和红包，双方共享收益！</div>
+        <div
+          class="cuddle-title-txt"
+          id="cuddle-title"
+          data-i18n-zh="💖 水豚同格红包雨触发！"
+          data-i18n-vi="💖 Kích hoạt Mưa Lì Xì Capybara!"
+        >💖 水豚同格红包雨触发！</div>
+        <div
+          class="cuddle-sub-txt"
+          id="cuddle-sub"
+          data-i18n-zh="5 秒内狂点掉落的橘子和红包，双方共享收益！"
+          data-i18n-vi="Chạm nhanh vào cam & lì xì trong 5 giây, cả hai cùng nhận thưởng!"
+        >5 秒内狂点掉落的橘子和红包，双方共享收益！</div>
       </div>
       <div id="cuddle-arena" class="cuddle-arena"></div>
-      <div id="cuddle-score-pill" class="cuddle-score-pill">⏱️ 5s • 💰 +300</div>
+      <div id="cuddle-score-pill" class="cuddle-score-pill" role="status" aria-live="polite">⏱️ 5s • 💰 +300</div>
     </div>
+
+    <!-- ==================== 战绩与成就全屏层 ==================== -->
+    <section id="stats-screen" class="stats-screen hidden" aria-hidden="true"></section>
+    <div id="achievement-toast-layer" class="ach-toast-layer" aria-live="polite"></div>
   </div>
 
-  <script type="module" src="./js/main.js?v=17"></script>
+  <script type="module" src="./js/main.js?v=18"></script>
 </body>
 </html>
