@@ -495,11 +495,12 @@
             </div>
             <div class="player-money">
               <span aria-hidden="true">💰</span> <span id="money-p1">18,000</span>
+              <span id="delta-p1" class="money-delta-pill" aria-hidden="true"></span>
               <span id="buff-p1" class="buff-pill">×2</span>
             </div>
             <div class="player-props">
-              <span><span aria-hidden="true">🏠</span> <span id="props-p1">0处</span></span>
-              <span><span aria-hidden="true">💎</span> <span id="asset-p1">18k</span></span>
+              <span class="prop-chip"><span aria-hidden="true">🏠</span> <span id="props-p1">0处</span></span>
+              <span class="prop-chip asset-chip"><span aria-hidden="true">💎</span> <span id="asset-p1">18k</span></span>
             </div>
           </div>
         </div>
@@ -526,14 +527,20 @@
             </div>
             <div class="player-money">
               <span aria-hidden="true">💰</span> <span id="money-p2">18,000</span>
+              <span id="delta-p2" class="money-delta-pill" aria-hidden="true"></span>
               <span id="buff-p2" class="buff-pill">×2</span>
             </div>
             <div class="player-props">
-              <span><span aria-hidden="true">🏠</span> <span id="props-p2">0处</span></span>
-              <span><span aria-hidden="true">💎</span> <span id="asset-p2">18k</span></span>
+              <span class="prop-chip"><span aria-hidden="true">🏠</span> <span id="props-p2">0处</span></span>
+              <span class="prop-chip asset-chip"><span aria-hidden="true">💎</span> <span id="asset-p2">18k</span></span>
             </div>
           </div>
         </div>
+      </div>
+
+      <div id="asset-compare-bar" class="asset-compare-bar" aria-hidden="true">
+        <div id="asset-bar-p1" class="asset-bar-fill p1" style="width:50%"></div>
+        <div id="asset-bar-p2" class="asset-bar-fill p2" style="width:50%"></div>
       </div>
 
       <div class="status-strip">
@@ -585,21 +592,28 @@
     <!-- ==================== 核心 2.5D 棋盘画布与动效层 ==================== -->
     <main class="board-stage">
       <canvas id="board-canvas"></canvas>
+      <div id="mono-fx-layer" class="mono-fx-layer" aria-hidden="true"></div>
+      <div id="mono-turn-banner" class="mono-turn-banner hidden" aria-hidden="true"></div>
 
       <div id="dice-overlay" class="dice-overlay hidden" aria-hidden="true">
-        <div class="dice-scene">
-          <div id="cube-dice" class="cube">
-            <div class="cube-face face-1"><span class="dot red-dot"></span></div>
-            <div class="cube-face face-2"><span class="dot"></span><span class="dot"></span></div>
-            <div class="cube-face face-3"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
-            <div class="cube-face face-4"><span class="dot red-dot"></span><span class="dot red-dot"></span><span class="dot red-dot"></span><span class="dot red-dot"></span></div>
-            <div class="cube-face face-5"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
-            <div class="cube-face face-6"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+        <div class="dice-toss-wrap" id="dice-toss-wrap">
+          <div class="dice-land-ring" id="dice-land-ring"></div>
+          <div class="dice-scene">
+            <div id="cube-dice" class="cube">
+              <div class="cube-face face-1"><span class="dot red-dot"></span></div>
+              <div class="cube-face face-2"><span class="dot"></span><span class="dot"></span></div>
+              <div class="cube-face face-3"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+              <div class="cube-face face-4"><span class="dot red-dot"></span><span class="dot red-dot"></span><span class="dot red-dot"></span><span class="dot red-dot"></span></div>
+              <div class="cube-face face-5"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+              <div class="cube-face face-6"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+            </div>
           </div>
+          <div class="dice-ground-shadow" id="dice-ground-shadow"></div>
         </div>
         <div id="dice-result-pop" class="dice-result-pop">+6</div>
       </div>
 
+      <div id="mono-settle-overlay" class="mono-settle-overlay hidden" role="presentation" aria-hidden="true"></div>
       <div id="toast-banner" class="toast-banner hidden" role="status" aria-live="polite" aria-atomic="true"></div>
     </main>
 
@@ -610,7 +624,11 @@
 
       <div id="uno-table-felt" class="uno-table-felt">
         <div id="uno-color-wave" class="uno-color-wave" aria-hidden="true"></div>
-        <div id="uno-dir-ring" class="uno-dir-ring" aria-hidden="true"></div>
+        <div id="uno-dir-ring" class="uno-dir-ring" aria-hidden="true">
+          <span class="uno-dir-arrow top" aria-hidden="true">➤</span>
+          <span class="uno-dir-arrow bottom" aria-hidden="true">➤</span>
+        </div>
+        <div id="uno-penalty-banner" class="uno-penalty-banner hidden" aria-hidden="true"></div>
         <div id="uno-table-burst" class="uno-table-burst" aria-hidden="true"></div>
         <div id="uno-status-line" class="uno-status-line" role="status" aria-live="polite"></div>
 
@@ -628,6 +646,7 @@
             <div class="uno-deck-pill"><span data-i18n-mode="short" data-i18n-zh="剩余" data-i18n-vi="Còn">剩余</span> <span id="uno-deck-count">90</span></div>
           </button>
           <div class="uno-discard-stack">
+            <div id="uno-discard-under-2" class="uno-card-ui uno-discard-under-2 hidden" aria-hidden="true"></div>
             <div id="uno-discard-under" class="uno-card-ui uno-discard-under hidden" aria-hidden="true"></div>
             <div id="uno-discard-shock" class="uno-discard-shock" aria-hidden="true"></div>
             <div id="uno-discard-pile" class="uno-card-ui"></div>
@@ -700,8 +719,8 @@
             aria-label="切换同屏防偷看手牌遮罩 • Bật/tắt chế độ ẩn bài"
           >🙈 防偷看</button>
         </div>
-        <div id="uno-hand-scroll" class="uno-hand-scroll"></div>
-      </div>
+      <div id="uno-wheel-overlay" class="uno-wheel-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true"></div>
+      <div id="uno-settle-overlay" class="uno-settle-overlay hidden" role="presentation" aria-hidden="true"></div>
     </section>
 
     <!-- ==================== 通用迷你游戏舞台（飞行棋/美食翻翻乐/五子棋/合成大水豚） ==================== -->

@@ -637,6 +637,172 @@ class SoundManager {
       this.playTone(f * shift, "sine", 0.18, i * 0.055, 0.12);
     });
   }
+
+  // ============== Layered Monopoly & UNO Dedicated SFX Hooks (Wave D Ready) ==============
+  // Automatically prefer Colab-generated dedicated SFX once imported into SFX_PATHS;
+  // until then, deliver crisp, warm, volume-balanced multi-layered tactile audio that never masks BGM.
+
+  playMonopolyDiceRoll() {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.mono_dice_roll && this._playSample("mono_dice_roll", 0.92, { rateJitter: 0.04 })) return;
+    this._playSample("dice", 0.85, { rateJitter: 0.06 });
+    // Subtle wooden cup rattle layer for tactile depth
+    [
+      [0.02, 1950, 0.11],
+      [0.10, 1680, 0.15],
+      [0.21, 1480, 0.14],
+      [0.33, 1820, 0.10],
+    ].forEach(([d, f, v]) => this._playWoodClick(d, f, v));
+  }
+
+  playMonopolyDiceLand(steps = 1) {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.mono_dice_land && this._playSample("mono_dice_land", 0.9)) return;
+    this._playWoodClick(0, 1180, 0.19);
+    const root = steps >= 5 ? 783.99 : 659.25;
+    this.playTone(root, "triangle", 0.09, 0.015, 0.085);
+    this.playTone(root * 1.25, "sine", 0.14, 0.055, 0.075);
+  }
+
+  playMonopolyHop(stepIdx = 0) {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.mono_hop && this._playSample("mono_hop", 0.78, { rateJitter: 0.05 })) return;
+    try {
+      const ctx = this._ensureCtx();
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      const scaleNotes = [392, 440, 493.88, 523.25, 587.33, 659.25];
+      const base = scaleNotes[Math.max(0, stepIdx) % scaleNotes.length];
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const peak = Math.min(0.32, 0.064 * this._sfxScale());
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(base * 0.88, t0);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.26, t0 + 0.06);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(peak, t0 + 0.009);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.078);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.085);
+      this._playWoodClick(0.045, 1420 + (stepIdx % 4) * 90, 0.075);
+    } catch (e) {}
+  }
+
+  playMonopolyCoin(isGain = true) {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.mono_coin_fly && this._playSample("mono_coin_fly", 0.84, { rateJitter: 0.04 })) return;
+    if (isGain) {
+      this._playSample("coin", 0.78, { rateJitter: 0.03 });
+      this.playTone(1046.5, "sine", 0.09, 0.03, 0.065);
+      this.playTone(1567.98, "sine", 0.16, 0.085, 0.07);
+    } else {
+      this._playWoodClick(0, 1240, 0.12);
+      this.playTone(587.33, "triangle", 0.09, 0, 0.07);
+      this.playTone(440, "triangle", 0.13, 0.055, 0.065);
+    }
+  }
+
+  playMonopolyCardFlip() {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.mono_card_flip && this._playSample("mono_card_flip", 0.88)) return;
+    this._playSample("flip", 0.82);
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      this.playTone(f, "sine", 0.13, 0.04 + i * 0.045, 0.06);
+    });
+  }
+
+  playMonopolyBuyBuild(level = 1) {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.mono_buy_build && this._playSample("mono_buy_build", 0.9)) return;
+    this._playSample("build", 0.85);
+    const notes = level >= 3
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.51]
+      : level === 2
+        ? [440, 554.37, 659.25, 880]
+        : [392, 493.88, 587.33];
+    notes.forEach((f, i) => this.playTone(f, "triangle", 0.16, 0.03 + i * 0.055, 0.075));
+  }
+
+  playMonopolyBankrupt() {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.mono_bankrupt && this._playSample("mono_bankrupt", 0.92)) return;
+    this._playSample("lose", 0.85);
+    [329.63, 293.66, 246.94, 196.0].forEach((f, i) => {
+      this.playTone(f, "triangle", 0.24, i * 0.11, 0.095);
+    });
+  }
+
+  playMonopolyVictory() {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.mono_victory && this._playSample("mono_victory", 0.94)) return;
+    this._playSample("win", 0.9);
+    [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((f, i) => {
+      this.playTone(f, i % 2 === 0 ? "triangle" : "sine", 0.26, 0.04 + i * 0.068, 0.085);
+    });
+  }
+
+  playUnoPlay() {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.uno_play && this._playSample("uno_play", 0.88, { rateJitter: 0.05 })) return;
+    this._playSample("card", 0.88, { rateJitter: 0.05 });
+    this._playWoodClick(0.012, 1380, 0.11);
+  }
+
+  playUnoDraw() {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.uno_draw && this._playSample("uno_draw", 0.84, { rateJitter: 0.06 })) return;
+    this._playSample("flip", 0.86, { rateJitter: 0.06 });
+  }
+
+  playUnoPenalty(count = 2) {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.uno_penalty && this._playSample("uno_penalty", 0.92)) return;
+    const hits = count >= 4 ? [311.13, 277.18, 233.08, 185.0] : [349.23, 277.18, 220.0];
+    this._playWoodClick(0, 880, 0.2);
+    hits.forEach((f, i) => {
+      this.playTone(f, "triangle", 0.16, i * 0.075, 0.105);
+    });
+  }
+
+  playUnoWild() {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.uno_wild && this._playSample("uno_wild", 0.9)) return;
+    [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((f, i) => {
+      this.playTone(f, "sine", 0.19, i * 0.045, 0.085);
+    });
+  }
+
+  playUnoCall() {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.uno_call && this._playSample("uno_call", 0.94)) return;
+    this._playSample("achievement", 0.72);
+    [659.25, 880, 1046.5, 1318.51].forEach((f, i) => {
+      this.playTone(f, "triangle", 0.18, i * 0.05, 0.095);
+    });
+  }
+
+  playUnoAction(kind = "skip") {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.uno_action && this._playSample("uno_action", 0.9)) return;
+    if (kind === "reverse") {
+      [523.25, 698.46, 587.33, 880].forEach((f, i) => this.playTone(f, "sine", 0.11, i * 0.045, 0.085));
+    } else {
+      this._playWoodClick(0, 1040, 0.18);
+      this.playTone(440, "triangle", 0.1, 0, 0.09);
+      this.playTone(311.13, "triangle", 0.15, 0.07, 0.085);
+    }
+  }
+
+  playUnoVictory() {
+    if (this.sfxMuted || !this.unlocked || this.sfxVolume <= 0) return;
+    if (SFX_PATHS.uno_victory && this._playSample("uno_victory", 0.94)) return;
+    this._playSample("win", 0.9);
+    [587.33, 739.99, 880, 1174.66, 1479.98].forEach((f, i) => {
+      this.playTone(f, "triangle", 0.24, 0.03 + i * 0.065, 0.085);
+    });
+  }
 }
 
 export const sound = new SoundManager();

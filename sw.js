@@ -30,6 +30,7 @@ const CORE_ASSETS = [
   "./js/skins.js?v=18",
   "./js/network.js?v=18",
   "./js/core/rules.js?v=18",
+  "./js/core/sync_queue.js?v=18",
   "./js/stats.js?v=18",
   "./js/stats_ui.js?v=18",
   "./js/pwa.js?v=18",

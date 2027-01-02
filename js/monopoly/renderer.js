@@ -117,9 +117,10 @@ export class BoardRenderer {
     this.state = state;
     this.helpers = helpers; // { getMapKey, getWeather, hasMonopoly, getTileRent, getBuyPrice, onTileTap, onCameraChange }
     this.lastViewport = { drawX: 0, drawY: 0, drawW: 1, drawH: 1, labelScale: 1 };
-    this.floatingTexts = []; // { nx, ny, text, color, life, vy }
+    this.floatingTexts = []; // { nx, ny, text, color, life, offsetY }
+    this.tileRipples = [];   // { tileIdx, t0, dur, color, isFinal }
     this.flightAnim = null;  // { playerId, fromX, fromY, toX, toY, t0, dur }
-    this.buildPops = {};     // tileIdx -> t0 (bounce scale animation when bought/upgraded)
+    this.buildPops = {};     // tileIdx -> t0 (bounce scale + golden beam animation when bought/upgraded)
     this.headStickerCache = {}; // "ownerId_skinId" -> offscreen die-cut head sticker canvas
     this.hoveredTile = -1;
     this.running = false;
@@ -214,6 +215,33 @@ export class BoardRenderer {
 
   triggerBuildPop(tileIdx) {
     this.buildPops[tileIdx] = performance.now();
+  }
+
+  triggerTileRipple(tileIdx, color = "#ffca28", { isFinal = false } = {}) {
+    this.tileRipples.push({
+      tileIdx,
+      t0: performance.now(),
+      dur: isFinal ? 720 : 420,
+      color,
+      isFinal,
+    });
+    if (this.tileRipples.length > 18) {
+      this.tileRipples.splice(0, this.tileRipples.length - 18);
+    }
+  }
+
+  tileToClientPos(tileIdx) {
+    const mapObj = MAPS[this.helpers.getMapKey()];
+    const c = mapObj && mapObj.coords[tileIdx];
+    const rect = this.canvas.getBoundingClientRect();
+    if (!c || !rect || rect.width <= 0) {
+      return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    }
+    const { drawX, drawY, drawW, drawH } = this.lastViewport;
+    return {
+      x: rect.left + drawX + c.x * drawW,
+      y: rect.top + drawY + c.y * drawH,
+    };
   }
 
   spawnFloatingText(nx, ny, text, color = "#ffeb3b") {
@@ -801,11 +829,121 @@ export class BoardRenderer {
     ctx.translate(x, y);
     ctx.rotate((rotDeg * Math.PI) / 180);
     if (isMortgaged) ctx.globalAlpha = 0.62;
-    ctx.shadowColor = "rgba(42, 18, 6, 0.34)";
-    ctx.shadowBlur = 4.5 * scale;
-    ctx.shadowOffsetY = 2.2 * scale;
-    // Anchor bottom-center of head cleanly right on the pedestal surface
+    // Anchor bottom-center of head cleanly right on the pedestal surface (zero expensive shadowBlur)
     ctx.drawImage(sticker, -w / 2, -h + 3.2 * scale, w, h);
+    ctx.restore();
+  }
+
+  // Progressive 2.5D architectural landmark silhouettes behind the Capybara crest:
+  // Lv.1 Cozy Cottage -> Lv.2 Twin-Story Villa -> Lv.3 Golden Crown Grand Hotel
+  _drawMiniArchitecture(ctx, lvl, ownerId, isMortgaged, scale) {
+    const isP1 = ownerId === 0;
+    const wallLight = isMortgaged ? "#e0dcd5" : isP1 ? "#fff8e7" : "#fff4f8";
+    const wallShade = isMortgaged ? "#bcb4aa" : isP1 ? "#f2d6a6" : "#f2c6d8";
+    const roofTop   = isMortgaged ? "#9e9e9e" : lvl === 3 ? "#ffd54f" : isP1 ? "#ff8a3d" : "#ec407a";
+    const roofDark  = isMortgaged ? "#6d6d6d" : lvl === 3 ? "#d48806" : isP1 ? "#c44200" : "#9c104c";
+    const outline   = "rgba(74, 37, 17, 0.84)";
+    const winColor  = isMortgaged ? "#b0bec5" : "#ffe57f";
+
+    ctx.save();
+    if (isMortgaged) ctx.globalAlpha = 0.72;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(0.8, 1.05 * scale);
+    ctx.strokeStyle = outline;
+
+    if (lvl === 1) {
+      // Lv.1 Cozy Cottage: pitched gable house behind pedestal
+      const w = 22 * scale, h = 13 * scale, baseY = -2 * scale;
+      // Front & side shaded wall
+      ctx.fillStyle = wallLight;
+      ctx.fillRect(-w * 0.5, baseY - h, w * 0.65, h);
+      ctx.fillStyle = wallShade;
+      ctx.fillRect(w * 0.15, baseY - h, w * 0.35, h);
+      ctx.strokeRect(-w * 0.5, baseY - h, w, h);
+      // Chimney
+      ctx.fillStyle = roofDark;
+      ctx.fillRect(w * 0.18, baseY - h - 7.5 * scale, 4.2 * scale, 6 * scale);
+      ctx.strokeRect(w * 0.18, baseY - h - 7.5 * scale, 4.2 * scale, 6 * scale);
+      // Pitched roof
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.64, baseY - h + 0.5 * scale);
+      ctx.lineTo(0, baseY - h - 9.5 * scale);
+      ctx.lineTo(w * 0.64, baseY - h + 0.5 * scale);
+      ctx.closePath();
+      ctx.fillStyle = roofTop;
+      ctx.fill();
+      ctx.stroke();
+      // Warm little window
+      ctx.fillStyle = winColor;
+      ctx.fillRect(-w * 0.34, baseY - h * 0.68, 4.5 * scale, 4.5 * scale);
+      ctx.strokeRect(-w * 0.34, baseY - h * 0.68, 4.5 * scale, 4.5 * scale);
+    } else if (lvl === 2) {
+      // Lv.2 Twin-Story Villa: two-floor wide house + balcony + dual roof eaves
+      const w = 31 * scale, h = 21 * scale, baseY = -2 * scale;
+      ctx.fillStyle = wallLight;
+      ctx.fillRect(-w * 0.5, baseY - h, w * 0.66, h);
+      ctx.fillStyle = wallShade;
+      ctx.fillRect(w * 0.16, baseY - h, w * 0.34, h);
+      ctx.strokeRect(-w * 0.5, baseY - h, w, h);
+      // Mid-floor balcony ledge
+      ctx.fillStyle = roofDark;
+      ctx.fillRect(-w * 0.54, baseY - h * 0.52, w * 1.08, 2.4 * scale);
+      // Dual pitched roof
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.6, baseY - h + 0.5 * scale);
+      ctx.lineTo(-w * 0.18, baseY - h - 10 * scale);
+      ctx.lineTo(w * 0.28, baseY - h - 10 * scale);
+      ctx.lineTo(w * 0.6, baseY - h + 0.5 * scale);
+      ctx.closePath();
+      ctx.fillStyle = roofTop;
+      ctx.fill();
+      ctx.stroke();
+      // Four glowing villa windows (2x2)
+      ctx.fillStyle = winColor;
+      [-0.36, -0.06, 0.22].forEach((rx) => {
+        ctx.fillRect(w * rx, baseY - h * 0.85, 4.2 * scale, 4.4 * scale);
+        ctx.strokeRect(w * rx, baseY - h * 0.85, 4.2 * scale, 4.4 * scale);
+      });
+    } else {
+      // Lv.3 Golden Crown Grand Hotel: 3-tier towering hotel with side wings & golden dome
+      const wingW = 36 * scale, wingH = 18 * scale;
+      const coreW = 24 * scale, coreH = 31 * scale;
+      const baseY = -2 * scale;
+      // Side wings
+      ctx.fillStyle = wallShade;
+      ctx.fillRect(-wingW * 0.5, baseY - wingH, wingW, wingH);
+      ctx.strokeRect(-wingW * 0.5, baseY - wingH, wingW, wingH);
+      // Central grand tower
+      const towerGrad = ctx.createLinearGradient(-coreW * 0.5, baseY - coreH, coreW * 0.5, baseY);
+      towerGrad.addColorStop(0, isMortgaged ? "#e0e0e0" : "#fffdf2");
+      towerGrad.addColorStop(0.55, wallLight);
+      towerGrad.addColorStop(1, wallShade);
+      ctx.fillStyle = towerGrad;
+      ctx.fillRect(-coreW * 0.5, baseY - coreH, coreW, coreH);
+      ctx.strokeRect(-coreW * 0.5, baseY - coreH, coreW, coreH);
+      // Golden stepped roof + dome
+      ctx.beginPath();
+      ctx.moveTo(-coreW * 0.58, baseY - coreH);
+      ctx.lineTo(-coreW * 0.36, baseY - coreH - 7 * scale);
+      ctx.lineTo(coreW * 0.36, baseY - coreH - 7 * scale);
+      ctx.lineTo(coreW * 0.58, baseY - coreH);
+      ctx.closePath();
+      ctx.fillStyle = roofTop;
+      ctx.fill();
+      ctx.stroke();
+      // Multi-story golden hotel window grid
+      ctx.fillStyle = winColor;
+      for (let row = 0; row < 3; row++) {
+        const wy = baseY - coreH + (4 + row * 7.2) * scale;
+        [-7.6, -2.0, 3.6].forEach((wx) => {
+          ctx.fillRect(wx * scale, wy, 3.8 * scale, 4.4 * scale);
+        });
+      }
+      // Wing roofs
+      ctx.fillStyle = roofDark;
+      ctx.fillRect(-wingW * 0.54, baseY - wingH - 2.4 * scale, wingW * 0.18, 2.6 * scale);
+      ctx.fillRect(wingW * 0.36, baseY - wingH - 2.4 * scale, wingW * 0.18, 2.6 * scale);
+    }
     ctx.restore();
   }
 
@@ -816,10 +954,15 @@ export class BoardRenderer {
     const now = performance.now();
 
     let popScale = 1;
+    let beamAlpha = 0;
     if (this.buildPops[tileIdx]) {
-      const elapsed = (now - this.buildPops[tileIdx]) / 420;
+      const elapsed = (now - this.buildPops[tileIdx]) / 560;
       if (elapsed < 1) {
-        popScale = 0.38 + 0.62 * (1 + Math.sin(elapsed * Math.PI * 1.45) * (1 - elapsed) * 0.48);
+        if (elapsed < 0.72) {
+          const p = elapsed / 0.72;
+          popScale = 0.36 + 0.64 * (1 + Math.sin(p * Math.PI * 1.45) * (1 - p) * 0.48);
+        }
+        beamAlpha = Math.sin(elapsed * Math.PI) * 0.78;
       } else {
         delete this.buildPops[tileIdx];
       }
@@ -829,10 +972,23 @@ export class BoardRenderer {
 
     ctx.save();
     ctx.translate(px, py - 2 * scale);
+
+    // Golden rising construction beam on purchase / upgrade!
+    if (beamAlpha > 0.02) {
+      const bw = (18 + lvl * 5) * scale;
+      const bh = (52 + lvl * 12) * scale;
+      const bg = ctx.createLinearGradient(0, 4 * scale, 0, -bh);
+      bg.addColorStop(0, `rgba(255, 224, 102, ${beamAlpha})`);
+      bg.addColorStop(0.65, `rgba(255, 245, 190, ${beamAlpha * 0.45})`);
+      bg.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = bg;
+      ctx.fillRect(-bw * 0.5, -bh, bw, bh + 4 * scale);
+    }
+
     ctx.scale(popScale, popScale);
     ctx.lineJoin = "round";
 
-    // Delicate rising golden stardust motes for regional monopolies (replaces flat yellow halo)
+    // Delicate rising golden stardust motes for regional monopolies
     if (isMono && !isMortgaged) {
       for (let m = 0; m < 3; m++) {
         const phase = ((now / 1900) + tileIdx * 0.27 + m * 0.33) % 1;
@@ -842,6 +998,9 @@ export class BoardRenderer {
         this._drawSparkle(ctx, mx, my, (2.1 + (m % 2) * 0.8) * scale, mAlpha);
       }
     }
+
+    // 0. Distinct Progressive 2.5D Architecture (Cottage -> Villa -> Grand Hotel)
+    this._drawMiniArchitecture(ctx, lvl, ownerId, isMortgaged, scale);
 
     // 1. Sculpted 2.5D miniature blind-box pedestal
     const pedRx = (lvl === 1 ? 11.5 : lvl === 2 ? 15.5 : 17.5) * scale;
@@ -854,28 +1013,24 @@ export class BoardRenderer {
 
     if (sticker) {
       if (lvl === 1) {
-        // Lv.1: 1 crisp sculpted hero head
-        this._drawHeadSprite(ctx, sticker, 0, 0.2 * scale + gentleBob, 31.0, 0, isMortgaged, scale);
+        this._drawHeadSprite(ctx, sticker, 0, 1.2 * scale + gentleBob, 25.5, 0, isMortgaged, scale);
       } else if (lvl === 2) {
-        // Lv.2: 2 affectionate tilted heads with natural front/back depth
-        this._drawHeadSprite(ctx, sticker, -7.8 * scale, -1.0 * scale + gentleBob * 0.7, 26.5, -10, isMortgaged, scale);
-        this._drawHeadSprite(ctx, sticker, 7.6 * scale, 0.8 * scale - gentleBob * 0.6, 27.5, 9, isMortgaged, scale);
+        this._drawHeadSprite(ctx, sticker, -7.2 * scale, 0.2 * scale + gentleBob * 0.7, 22.5, -10, isMortgaged, scale);
+        this._drawHeadSprite(ctx, sticker, 7.2 * scale, 1.4 * scale - gentleBob * 0.6, 23.0, 9, isMortgaged, scale);
       } else {
-        // Lv.3: 3 heads tiered bouquet/pyramid + custom vector golden crown!
-        this._drawHeadSprite(ctx, sticker, -9.8 * scale, -0.4 * scale + gentleBob * 0.5, 24.5, -14, isMortgaged, scale);
-        this._drawHeadSprite(ctx, sticker, 9.8 * scale, -0.4 * scale - gentleBob * 0.5, 24.5, 14, isMortgaged, scale);
-        this._drawHeadSprite(ctx, sticker, 0, -11.5 * scale + gentleBob, 29.0, 0, isMortgaged, scale);
+        this._drawHeadSprite(ctx, sticker, -9.2 * scale, 0.6 * scale + gentleBob * 0.5, 21.5, -14, isMortgaged, scale);
+        this._drawHeadSprite(ctx, sticker, 9.2 * scale, 0.6 * scale - gentleBob * 0.5, 21.5, 14, isMortgaged, scale);
+        this._drawHeadSprite(ctx, sticker, 0, -9.2 * scale + gentleBob, 24.5, 0, isMortgaged, scale);
 
-        // Vector golden crown perched delicately above the top head
-        const crownY = -31.0 * scale + gentleBob * 1.15;
-        this._drawVectorCrown(ctx, 0, crownY, 13.0, scale);
+        // Vector golden crown perched above the Grand Hotel dome
+        const crownY = -39.5 * scale + gentleBob * 1.15;
+        this._drawVectorCrown(ctx, 0, crownY, 13.5, scale);
 
-        // Delicate twinkling sparkles around Lv.3 landmark
         if (!isMortgaged) {
           const sp1 = 0.45 + 0.55 * Math.abs(Math.sin(now / 360 + tileIdx));
           const sp2 = 0.45 + 0.55 * Math.abs(Math.cos(now / 420 + tileIdx));
-          this._drawSparkle(ctx, -13.5 * scale, -26 * scale, 3.8 * scale, sp1);
-          this._drawSparkle(ctx, 14.0 * scale, -23 * scale, 3.2 * scale, sp2);
+          this._drawSparkle(ctx, -14.5 * scale, -32 * scale, 3.8 * scale, sp1);
+          this._drawSparkle(ctx, 14.8 * scale, -28 * scale, 3.2 * scale, sp2);
         }
       }
     } else {
@@ -883,6 +1038,26 @@ export class BoardRenderer {
       ctx.textAlign = "center";
       ctx.fillText(ownerId === 0 ? "🍊" : "🎀", 0, -8 * scale);
     }
+
+    // Crisp Level Tag Pill (Lv1 / Lv2 / 🏨Lv3) for instant readability even zoomed out
+    const lvlText = lvl === 3 ? "🏨Lv3" : lvl === 2 ? "🏡Lv2" : "🏠Lv1";
+    const tFs = Math.max(5.4, 6.2 * scale);
+    ctx.font = `900 ${tFs.toFixed(1)}px "PingFang SC","Microsoft YaHei",sans-serif`;
+    const tagW = ctx.measureText(lvlText).width + 6.5 * scale;
+    const tagH = Math.max(8, tFs * 1.48);
+    const tagY = pedDepth + pedRy + 4.2 * scale;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-tagW / 2, tagY - tagH / 2, tagW, tagH, tagH / 2);
+    else ctx.rect(-tagW / 2, tagY - tagH / 2, tagW, tagH);
+    ctx.fillStyle = isMortgaged ? "#757575" : lvl === 3 ? "#c77800" : ownerId === 0 ? "#d84315" : "#ad1457";
+    ctx.fill();
+    ctx.lineWidth = Math.max(0.7, 0.9 * scale);
+    ctx.strokeStyle = "#fff8dc";
+    ctx.stroke();
+    ctx.fillStyle = "#fffef6";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(lvlText, 0, tagY + 0.3 * scale);
 
     // Mortgage small badge pill on right edge of pedestal
     if (isMortgaged) {
@@ -914,19 +1089,23 @@ export class BoardRenderer {
     const atlasMeta = TILE_ATLAS_META[mapKey] || { cols: 6, cell: 224 };
     const citySlots = CITY_ATLAS_INDEX[mapKey] || {};
 
-    // 1. Sculpted 3-Tier 3D Mahogany-Amber-Gold Board Rim & Drop Shadow
+    // 1. Sculpted 3-Tier 3D Mahogany-Amber-Gold Board Rim & Fast Layered Drop Shadow (zero expensive 40x shadowBlur!)
     ctx.save();
-    ctx.shadowColor = "rgba(22, 10, 3, 0.56)";
-    ctx.shadowBlur = 20 * scale;
-    ctx.shadowOffsetY = 10 * scale;
+    coords.forEach((c) => {
+      tracePoly(ctx, c.pts, toScreenX, toScreenY, rimDepth + 9 * scale);
+      ctx.fillStyle = "rgba(22, 10, 3, 0.16)";
+      ctx.fill();
+    });
+    coords.forEach((c) => {
+      tracePoly(ctx, c.pts, toScreenX, toScreenY, rimDepth + 4.5 * scale);
+      ctx.fillStyle = "rgba(22, 10, 3, 0.28)";
+      ctx.fill();
+    });
     coords.forEach((c) => {
       tracePoly(ctx, c.pts, toScreenX, toScreenY, rimDepth);
       ctx.fillStyle = "#5a2710";
       ctx.fill();
     });
-    ctx.restore();
-
-    ctx.save();
     coords.forEach((c) => {
       tracePoly(ctx, c.pts, toScreenX, toScreenY, rimDepth * 0.56);
       ctx.fillStyle = "#9c4b22";
@@ -1650,6 +1829,50 @@ export class BoardRenderer {
     // 1. Base tiles
     this._drawBoardBase(ctx, mapObj, toScreenX, toScreenY, labelScale);
 
+    // 1.25. Step-hop & Final-landing Tile Highlight Ripples
+    const nowRip = performance.now();
+    for (let i = this.tileRipples.length - 1; i >= 0; i--) {
+      const rp = this.tileRipples[i];
+      const p = (nowRip - rp.t0) / rp.dur;
+      if (p >= 1) {
+        this.tileRipples.splice(i, 1);
+        continue;
+      }
+      const rc = coords[rp.tileIdx];
+      if (!rc) continue;
+      const alpha = (1 - p) * (rp.isFinal ? 0.72 : 0.45);
+      ctx.save();
+      if (rc.pts) {
+        tracePoly(ctx, rc.pts, toScreenX, toScreenY, 0);
+        ctx.fillStyle = rp.isFinal ? `rgba(255, 235, 110, ${alpha * 0.55})` : `rgba(255, 255, 255, ${alpha * 0.48})`;
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.5, (rp.isFinal ? 3.4 : 2.2) * labelScale);
+        ctx.strokeStyle = rp.color;
+        ctx.globalAlpha = Math.max(0, 1 - p);
+        ctx.stroke();
+      }
+      const rx = toScreenX(rc.x);
+      const ry = toScreenY(rc.y);
+      const ringR = (10 + p * (rp.isFinal ? 44 : 24)) * labelScale;
+      ctx.beginPath();
+      ctx.ellipse(rx, ry, ringR, ringR * 0.52, 0, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(1.4, (rp.isFinal ? 3.2 : 2.0) * labelScale);
+      ctx.strokeStyle = rp.isFinal ? "#ffd54f" : rp.color;
+      ctx.globalAlpha = Math.max(0, 1 - p);
+      ctx.stroke();
+      if (rp.isFinal && p > 0.14) {
+        const p2 = (p - 0.14) / 0.86;
+        const ringR2 = (8 + p2 * 34) * labelScale;
+        ctx.beginPath();
+        ctx.ellipse(rx, ry, ringR2, ringR2 * 0.52, 0, 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(1.1, 2.1 * labelScale);
+        ctx.strokeStyle = "#fffef2";
+        ctx.globalAlpha = Math.max(0, (1 - p2) * 0.85);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // 1.5. Exquisite regional monopoly golden silk territory ribbons
     const monopolyCrests = this._drawMonopolyTerritories(ctx, mapObj, toScreenX, toScreenY, labelScale, langMode);
 
@@ -1804,24 +2027,36 @@ export class BoardRenderer {
       ctx.restore();
     }
 
-    // 6. Floating Coin Popups (+1,500 / -800)
+    // 6. Floating Coin Popups (+1,500 / -800) with crisp pill badge & bounce scale
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const ft = this.floatingTexts[i];
-      ft.offsetY -= 0.85 * labelScale;
-      ft.life -= 0.015;
+      ft.offsetY -= 0.95 * labelScale;
+      ft.life -= 0.014;
       if (ft.life <= 0) { this.floatingTexts.splice(i, 1); continue; }
       const fx = toScreenX(ft.nx);
-      const fy = toScreenY(ft.ny) - 34 * labelScale + ft.offsetY;
+      const fy = toScreenY(ft.ny) - 36 * labelScale + ft.offsetY;
+      const pop = ft.life > 0.86 ? 0.72 + ((1 - ft.life) / 0.14) * 0.42 : 1;
+      const fontSize = Math.round(15 * labelScale);
       ctx.save();
-      ctx.globalAlpha = Math.min(1, ft.life * 1.4);
-      ctx.font = `900 ${Math.round(16 * labelScale)}px "PingFang SC","Microsoft YaHei",sans-serif`;
+      ctx.translate(fx, fy);
+      ctx.scale(pop, pop);
+      ctx.globalAlpha = Math.min(1, ft.life * 1.5);
+      ctx.font = `900 ${fontSize}px "PingFang SC","Microsoft YaHei",sans-serif`;
+      const tw = ctx.measureText(ft.text).width;
+      const pw = tw + 14 * labelScale;
+      const ph = fontSize * 1.48;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
+      else ctx.rect(-pw / 2, -ph / 2, pw, ph);
+      ctx.fillStyle = "rgba(48, 22, 8, 0.86)";
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.4, 1.8 * labelScale);
+      ctx.strokeStyle = ft.color;
+      ctx.stroke();
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.lineWidth = Math.max(2.5, 3.5 * labelScale);
-      ctx.strokeStyle = "#4a2511";
-      ctx.strokeText(ft.text, fx, fy);
       ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, fx, fy);
+      ctx.fillText(ft.text, 0, 0.5 * labelScale);
       ctx.restore();
     }
   }

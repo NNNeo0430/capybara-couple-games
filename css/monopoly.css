@@ -26,21 +26,39 @@
 }
 
 .player-card {
+  position: relative;
   background: linear-gradient(180deg, rgba(255,253,246,0.94) 0%, rgba(246,225,190,0.95) 100%);
   border: 2.5px solid var(--wood-border);
   border-radius: 16px;
-  padding: 5px 7px;
+  padding: 5px 8px;
   display: flex;
   align-items: center;
   gap: 7px;
   box-shadow: 0 3px 0 var(--wood-border);
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  opacity: 0.86;
+  transition: transform 0.22s cubic-bezier(0.22, 1.28, 0.36, 1), box-shadow 0.22s ease, opacity 0.22s ease, border-color 0.22s ease;
 }
 
 .player-card.active-turn {
-  background: linear-gradient(180deg, #fffef5 0%, #ffe082 100%);
+  opacity: 1;
+  background: linear-gradient(180deg, #fffef6 0%, #ffe394 100%);
   border-color: #ef6c00;
-  box-shadow: 0 3px 0 #b84a00, 0 0 12px rgba(255, 193, 7, 0.72);
+  transform: translateY(-1.5px);
+  box-shadow: 0 4px 0 #b84a00, 0 0 16px rgba(255, 193, 7, 0.82);
+  animation: monoTurnGlow 1.9s ease-in-out infinite;
+}
+.player-card.p2-card.active-turn {
+  background: linear-gradient(180deg, #fffafc 0%, #ffd2e3 100%);
+  border-color: #d81b60;
+  box-shadow: 0 4px 0 #8e0e3d, 0 0 16px rgba(236, 64, 122, 0.65);
+}
+@keyframes monoTurnGlow {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.045); }
+}
+
+.player-card.active-turn .avatar-ring {
+  box-shadow: 0 0 0 2.5px rgba(255, 235, 59, 0.92), 0 0 10px rgba(255, 152, 0, 0.68);
 }
 
 .avatar-ring {
@@ -52,6 +70,7 @@
   overflow: hidden;
   flex-shrink: 0;
   cursor: pointer;
+  transition: box-shadow 0.22s ease, transform 0.2s ease;
 }
 .p1-ring { border-color: #f57c00; }
 .p2-ring { border-color: #d81b60; }
@@ -59,7 +78,7 @@
 
 .player-info { flex: 1; min-width: 0; }
 .player-name-row { display: flex; align-items: center; justify-content: space-between; gap: 3px; }
-.p-name { font-size: 11px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-name { font-size: 11.5px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .turn-badge {
   display: none;
@@ -67,13 +86,65 @@
   font-weight: 900;
   background: #e65100;
   color: #fff;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 999px;
+  flex-shrink: 0;
 }
+.player-card.p2-card.active-turn .turn-badge { background: #ad1457; }
 .player-card.active-turn .turn-badge { display: inline-block; animation: pulseBadge 1.1s infinite; }
 @keyframes pulseBadge { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 
-.player-money { font-size: 13px; font-weight: 900; color: #bf360c; display: flex; align-items: center; gap: 4px; }
+.player-money {
+  position: relative;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #a62c00;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.player-money.bump-gain { animation: monoMoneyBump 0.42s cubic-bezier(0.22, 1.45, 0.36, 1); color: #1b5e20; }
+.player-money.bump-loss { animation: monoMoneyShake 0.42s ease; color: #c62828; }
+@keyframes monoMoneyBump {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+@keyframes monoMoneyShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  65% { transform: translateX(4px); }
+}
+
+.money-delta-pill {
+  display: none;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 0 5px;
+  border-radius: 999px;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.money-delta-pill.show-gain {
+  display: inline-block;
+  background: #2e7d32;
+  color: #fff;
+  animation: monoDeltaPop 1.25s ease-out forwards;
+}
+.money-delta-pill.show-loss {
+  display: inline-block;
+  background: #c62828;
+  color: #fff;
+  animation: monoDeltaPop 1.25s ease-out forwards;
+}
+@keyframes monoDeltaPop {
+  0%   { opacity: 0; transform: translateY(5px) scale(0.75); }
+  18%  { opacity: 1; transform: translateY(0) scale(1.08); }
+  75%  { opacity: 1; transform: translateY(-2px) scale(1); }
+  100% { opacity: 0; transform: translateY(-8px) scale(0.92); }
+}
+
 .buff-pill {
   display: none;
   font-size: 9px;
@@ -85,7 +156,40 @@
 }
 .buff-pill.show { display: inline-block; }
 
-.player-props { display: flex; gap: 8px; font-size: 10px; font-weight: 800; color: #6d4c41; }
+.player-props { display: flex; gap: 5px; font-size: 10px; font-weight: 800; color: #5e3a20; margin-top: 1px; }
+.prop-chip {
+  background: rgba(109, 59, 30, 0.1);
+  border-radius: 999px;
+  padding: 0.5px 5.5px;
+  white-space: nowrap;
+}
+.prop-chip.asset-chip {
+  background: rgba(230, 81, 0, 0.13);
+  color: #7c2d00;
+}
+
+/* Dual-Player Asset Tug-of-War Progress Bar (Monopoly-only) */
+.asset-compare-bar {
+  display: none;
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1.5px solid var(--wood-border);
+  background: #3d1d0c;
+  box-shadow: 0 1.5px 0 rgba(58, 24, 6, 0.65);
+}
+.game-shell.monopoly-active .asset-compare-bar { display: flex; }
+.asset-bar-fill {
+  height: 100%;
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.asset-bar-fill.p1 { background: linear-gradient(90deg, #ff9800 0%, #ffca28 100%); }
+.asset-bar-fill.p2 { background: linear-gradient(90deg, #f06292 0%, #c2185b 100%); }
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .game-shell.monopoly-active .asset-compare-bar { display: none; }
+}
 
 .status-strip {
   display: flex;
@@ -151,16 +255,143 @@
 }
 #board-canvas:active { cursor: grabbing; }
 
+.mono-fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.mono-coin-token {
+  position: fixed;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #fff8c4 0%, #ffd54f 45%, #f57f17 100%);
+  border: 2px solid #7a3e00;
+  box-shadow: inset 0 2px 3px rgba(255,255,255,0.85), 0 3px 8px rgba(42,18,6,0.45);
+  color: #7a3200;
+  font-size: 12px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.mono-spark-dot {
+  position: fixed;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.mono-turn-banner {
+  position: absolute;
+  top: 136px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 38;
+  background: linear-gradient(180deg, #fffdf4 0%, #ffe082 100%);
+  color: #4a2008;
+  border: 2.5px solid #c65300;
+  border-radius: 999px;
+  padding: 5px 16px;
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 4px 0 #7a3200, 0 8px 18px rgba(0, 0, 0, 0.34);
+  pointer-events: none;
+}
+.mono-turn-banner.p2 {
+  background: linear-gradient(180deg, #fff7fa 0%, #f8bbd0 100%);
+  border-color: #ad1457;
+  color: #6b0933;
+  box-shadow: 0 4px 0 #6b0933, 0 8px 18px rgba(0, 0, 0, 0.34);
+}
+.mono-turn-banner.show {
+  animation: monoTurnBannerIn 0.85s cubic-bezier(0.22, 1.28, 0.36, 1) forwards;
+}
+@keyframes monoTurnBannerIn {
+  0%   { opacity: 0; transform: translate(-50%, -14px) scale(0.84); }
+  22%  { opacity: 1; transform: translate(-50%, 0) scale(1.04); }
+  74%  { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -10px) scale(0.95); }
+}
+
 .dice-overlay {
   position: absolute;
   top: 0; right: 0; bottom: 0; left: 0;
   inset: 0;
-  z-index: 30;
+  z-index: 36;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  pointer-events: auto;
+  cursor: pointer;
+  background: radial-gradient(circle at center, rgba(35, 16, 6, 0.24) 0%, rgba(35, 16, 6, 0) 64%);
+}
+
+.dice-toss-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.dice-toss-wrap.tossing .dice-scene {
+  animation: diceParabolicToss 0.62s cubic-bezier(0.26, 0.84, 0.44, 1) forwards;
+}
+@keyframes diceParabolicToss {
+  0%   { transform: translateY(34px) scale(0.72); }
+  36%  { transform: translateY(-44px) scale(1.24); }
+  72%  { transform: translateY(4px) scale(0.96); }
+  86%  { transform: translateY(-10px) scale(1.05); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+.dice-ground-shadow {
+  width: 68px;
+  height: 18px;
+  margin-top: 10px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(38, 16, 5, 0.52) 0%, rgba(38, 16, 5, 0) 72%);
+  transition: transform 0.25s ease, opacity 0.25s ease;
+}
+.dice-toss-wrap.tossing .dice-ground-shadow {
+  animation: diceShadowBounce 0.62s ease-out forwards;
+}
+@keyframes diceShadowBounce {
+  0%   { transform: scale(0.8); opacity: 0.45; }
+  36%  { transform: scale(0.45); opacity: 0.22; }
+  72%  { transform: scale(1.12); opacity: 0.68; }
+  86%  { transform: scale(0.88); opacity: 0.48; }
+  100% { transform: scale(1); opacity: 0.6; }
+}
+
+.dice-land-ring {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 4px solid #ffd54f;
+  transform: translate(-50%, -50%) scale(0.5);
+  opacity: 0;
   pointer-events: none;
+}
+.dice-land-ring.burst {
+  animation: diceImpactRing 0.48s cubic-bezier(0.16, 0.9, 0.3, 1) forwards;
+}
+@keyframes diceImpactRing {
+  0%   { transform: translate(-50%, -50%) scale(0.65); opacity: 0.95; }
+  100% { transform: translate(-50%, -50%) scale(2.05); opacity: 0; }
 }
 
 .dice-scene {
@@ -170,11 +401,11 @@
   filter: drop-shadow(0 12px 18px rgba(42, 18, 6, 0.38));
 }
 .cube { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; }
-.cube.rolling { animation: spinDice 0.38s linear infinite; }
+.cube.rolling { animation: spinDice 0.3s linear infinite; }
 @keyframes spinDice {
-  0%   { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1.12); }
-  50%  { transform: rotateX(180deg) rotateY(220deg) rotateZ(90deg) scale(1.26); }
-  100% { transform: rotateX(360deg) rotateY(360deg) rotateZ(360deg) scale(1.12); }
+  0%   { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1.08); }
+  50%  { transform: rotateX(210deg) rotateY(240deg) rotateZ(120deg) scale(1.18); }
+  100% { transform: rotateX(360deg) rotateY(360deg) rotateZ(360deg) scale(1.08); }
 }
 
 .cube-face {
@@ -433,3 +664,243 @@
 .voucher-title { font-size: 13px; font-weight: 900; color: #bf360c; margin-bottom: 4px; }
 .voucher-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .voucher-stat-card { background: #fffef9; border: 2px solid var(--wood-border); border-radius: 12px; padding: 7px; font-size: 11px; font-weight: 800; line-height: 1.45; }
+.voucher-ratio-bar {
+  margin-top: 8px;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 2px solid var(--wood-border);
+  display: flex;
+  background: #3d1d0c;
+}
+.voucher-ratio-p1 { background: linear-gradient(90deg, #ff9800 0%, #ffca28 100%); height: 100%; }
+.voucher-ratio-p2 { background: linear-gradient(90deg, #f06292 0%, #c2185b 100%); height: 100%; }
+
+/* ================= 3D Opportunity / Fate Card Flip Stage ================= */
+.mono-flip-stage {
+  perspective: 960px;
+  width: 100%;
+  margin: 2px auto 6px;
+  cursor: pointer;
+}
+
+.mono-flip-card {
+  position: relative;
+  width: 100%;
+  min-height: 192px;
+  transform-style: preserve-3d;
+  transition: transform 0.56s cubic-bezier(0.22, 1.24, 0.36, 1);
+}
+.mono-flip-card.flipped {
+  transform: rotateY(180deg);
+}
+
+.mono-card-face {
+  position: relative;
+  width: 100%;
+  min-height: 192px;
+  border-radius: 18px;
+  border: 3px solid var(--wood-border);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: inset 0 2px 0 rgba(255,255,255,0.65), 0 5px 0 rgba(92,47,20,0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 12px;
+  text-align: center;
+}
+
+.mono-card-back {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 224, 130, 0.14) 0 10px, transparent 10px 20px),
+    linear-gradient(145deg, #b83b6e 0%, #7b1fa2 55%, #4a148c 100%);
+  color: #fff8e1;
+  border-color: #ffca28;
+}
+.mono-card-back-crest {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff8dc 0%, #ffd54f 75%, #ef6c00 100%);
+  border: 3px solid #fffef6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 36px;
+  box-shadow: 0 0 22px rgba(255, 213, 79, 0.72);
+  margin-bottom: 8px;
+}
+.mono-card-back-label {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  text-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.45);
+}
+
+.mono-card-front {
+  transform: rotateY(180deg);
+  gap: 6px;
+}
+.mono-card-front.theme-good {
+  background: linear-gradient(180deg, #f3fff6 0%, #dcf7e4 62%, #ffe9b8 100%);
+  border-color: #2e7d32;
+}
+.mono-card-front.theme-risk {
+  background: linear-gradient(180deg, #fff5f6 0%, #ffdce1 65%, #ffe6c7 100%);
+  border-color: #c62828;
+}
+.mono-card-front.theme-special {
+  background: linear-gradient(180deg, #f7f2ff 0%, #e6d8ff 65%, #fff0c7 100%);
+  border-color: #6a1b9a;
+}
+
+.mono-card-front-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  border: 2.5px solid var(--wood-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+  box-shadow: 0 3px 8px rgba(74, 37, 17, 0.2);
+}
+.mono-card-front-title {
+  font-size: 15.5px;
+  font-weight: 900;
+  color: var(--text-dark);
+  line-height: 1.25;
+}
+.mono-card-front-pill {
+  display: inline-block;
+  background: #fff3cd;
+  color: #7a3100;
+  border: 2px solid #c97a00;
+  border-radius: 999px;
+  padding: 2px 12px;
+  font-size: 12px;
+  font-weight: 900;
+}
+.mono-card-front-desc {
+  font-size: 11.8px;
+  font-weight: 700;
+  color: #4f2c16;
+  line-height: 1.45;
+  white-space: pre-line;
+}
+
+/* ================= Skippable Bankruptcy / Victory Cinematic Overlay ================= */
+.mono-settle-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 76;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  cursor: pointer;
+  background: radial-gradient(circle at center, rgba(45, 20, 8, 0.72) 0%, rgba(16, 7, 3, 0.88) 100%);
+  backdrop-filter: blur(4px);
+}
+.mono-settle-overlay.bankrupt {
+  background: radial-gradient(circle at center, rgba(130, 18, 18, 0.72) 0%, rgba(28, 6, 6, 0.92) 100%);
+}
+
+.mono-settle-card {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+  border-radius: 26px;
+  border: 3.5px solid #ffd54f;
+  background: linear-gradient(180deg, #fffdf5 0%, #ffe39b 100%);
+  padding: 20px 16px 16px;
+  text-align: center;
+  box-shadow: 0 0 42px rgba(255, 202, 40, 0.75), 0 8px 0 #7a3e00;
+  animation: monoSettlePop 0.42s cubic-bezier(0.22, 1.38, 0.36, 1) forwards;
+}
+.mono-settle-overlay.bankrupt .mono-settle-card {
+  border-color: #ff5252;
+  background: linear-gradient(180deg, #fff5f5 0%, #ffcdd2 100%);
+  box-shadow: 0 0 40px rgba(244, 67, 54, 0.75), 0 8px 0 #8e0000;
+  animation: monoBankruptShake 0.48s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes monoSettlePop {
+  0%   { opacity: 0; transform: scale(0.55) translateY(20px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes monoBankruptShake {
+  0%   { opacity: 0; transform: scale(0.7); }
+  20%  { opacity: 1; transform: translate(-8px, 3px) rotate(-3deg); }
+  40%  { transform: translate(8px, -3px) rotate(3deg); }
+  60%  { transform: translate(-5px, 2px) rotate(-1.5deg); }
+  80%  { transform: translate(4px, -1px) rotate(1deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+.mono-settle-avatar-wrap {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  margin: 0 auto 8px;
+}
+.mono-settle-avatar {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  border: 3.5px solid #e65100;
+  background: #fffef9;
+  object-fit: contain;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+}
+.mono-settle-crown {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 32px;
+  filter: drop-shadow(0 3px 4px rgba(0,0,0,0.35));
+}
+.mono-settle-title {
+  font-size: 20px;
+  font-weight: 900;
+  color: #4a2008;
+  margin-bottom: 4px;
+}
+.mono-settle-overlay.bankrupt .mono-settle-title { color: #9c0d0d; }
+.mono-settle-sub {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #6d3b1e;
+  margin-bottom: 10px;
+}
+.mono-settle-skip {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #6d3b1e;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1.5px solid rgba(109, 59, 30, 0.4);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-card.active-turn,
+  .player-money.bump-gain,
+  .player-money.bump-loss,
+  .money-delta-pill.show-gain,
+  .money-delta-pill.show-loss,
+  .mono-turn-banner.show,
+  .dice-toss-wrap.tossing .dice-scene,
+  .dice-toss-wrap.tossing .dice-ground-shadow,
+  .dice-land-ring.burst,
+  .mono-settle-card {
+    animation: none !important;
+  }
+  .mono-flip-card.flipped { transform: rotateY(180deg) !important; }
+}
