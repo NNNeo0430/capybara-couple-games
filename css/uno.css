@@ -776,6 +776,12 @@
   text-align: center;
 }
 
+.uno-wheel-panel .m-btn {
+  flex: 0 0 auto;
+  min-width: 132px;
+  padding: 8px 20px;
+}
+
 .uno-wheel-disc {
   position: relative;
   width: 226px;
