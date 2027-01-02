@@ -1,9 +1,9 @@
 // Capybara Orange Rhythm Tap (🥁 橘子节拍大作战 • Đập Nhịp Quýt)
 // Same-screen 2P 4-lane rhythm battle (2 lanes Lulu P1 + 2 lanes Lumei P2), AI Rival, Online Race & Live WebAudio Pentatonic Synth!
-import { t, tShort } from "../i18n.js?v=18";
-import { sound } from "../audio.js?v=18";
-import { net } from "../network.js?v=18";
-import { getSkinSrc, getArcadeImg } from "../skins.js?v=18";
+import { t, tShort } from "../i18n.js?v=22";
+import { sound } from "../audio.js?v=22";
+import { net } from "../network.js?v=22";
+import { getSkinSrc, getArcadeImg } from "../skins.js?v=22";
 
 const RHY_WIN_PERFECT = 0.07;  // ±70ms -> +100
 const RHY_WIN_GREAT   = 0.135; // ±135ms -> +65

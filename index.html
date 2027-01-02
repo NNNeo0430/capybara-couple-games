@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="水豚游乐园" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#ff8f00" />
+  <meta name="app-version" content="v22" />
   <meta name="description" content="中越双语八合一情侣联机游乐园（支持离线畅玩）：大富翁、UNO、飞行棋、中越美食翻翻乐、五子棋、合成大水豚、闪电反应对决、橘子节拍战 • 8 Trò Chơi Đôi Trung - Việt." />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="水豚情侣游乐园 • Capybara 8-in-1 Couple Arcade" />
@@ -24,18 +25,18 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="preload" as="style" href="./css/base.css?v=18" />
-  <link rel="preload" as="image" href="./assets/images/lulu_classic.webp?v=18" type="image/webp" />
-  <link rel="preload" as="image" href="./assets/images/lumei_classic.webp?v=18" type="image/webp" />
-  <link rel="stylesheet" href="./css/base.css?v=18" />
-  <link rel="stylesheet" href="./css/monopoly.css?v=18" />
-  <link rel="stylesheet" href="./css/uno.css?v=18" />
-  <link rel="stylesheet" href="./css/arcade.css?v=18" />
-  <link rel="stylesheet" href="./css/a11y.css?v=18" />
-  <link rel="stylesheet" href="./css/stats.css?v=18" />
-  <link rel="stylesheet" href="./css/new_games.css?v=18" />
-  <link rel="stylesheet" href="./css/pwa.css?v=18" />
-  <link rel="stylesheet" href="./css/polish.css?v=18" />
+  <link rel="preload" as="style" href="./css/base.css?v=22" />
+  <link rel="preload" as="image" href="./assets/images/lulu_classic.webp?v=22" type="image/webp" />
+  <link rel="preload" as="image" href="./assets/images/lumei_classic.webp?v=22" type="image/webp" />
+  <link rel="stylesheet" href="./css/base.css?v=22" />
+  <link rel="stylesheet" href="./css/monopoly.css?v=22" />
+  <link rel="stylesheet" href="./css/uno.css?v=22" />
+  <link rel="stylesheet" href="./css/arcade.css?v=22" />
+  <link rel="stylesheet" href="./css/a11y.css?v=22" />
+  <link rel="stylesheet" href="./css/stats.css?v=22" />
+  <link rel="stylesheet" href="./css/new_games.css?v=22" />
+  <link rel="stylesheet" href="./css/pwa.css?v=22" />
+  <link rel="stylesheet" href="./css/polish.css?v=22" />
 </head>
 <body>
   <div id="app" class="game-shell">
@@ -44,10 +45,10 @@
       <div class="lobby-top-bar">
         <div
           class="lobby-title-badge"
-          data-i18n-zh="中越双语八合一游乐园 • v18"
-          data-i18n-vi="Khu vui chơi song ngữ 8-trong-1 • v18"
-          data-i18n-bi="中越双语八合一游乐园 • Capybara 8-in-1"
-        >中越双语八合一游乐园 • Capybara 8-in-1</div>
+          data-i18n-zh="中越双语八合一游乐园 • v22"
+          data-i18n-vi="Khu vui chơi song ngữ 8-trong-1 • v22"
+          data-i18n-bi="中越双语八合一游乐园 • Capybara 8-in-1 • v22"
+        >中越双语八合一游乐园 • Capybara 8-in-1 • v22</div>
         <button
           type="button"
           id="btn-lobby-lang"
@@ -495,11 +496,12 @@
             </div>
             <div class="player-money">
               <span aria-hidden="true">💰</span> <span id="money-p1">18,000</span>
+              <span id="delta-p1" class="money-delta-pill" aria-hidden="true"></span>
               <span id="buff-p1" class="buff-pill">×2</span>
             </div>
             <div class="player-props">
-              <span><span aria-hidden="true">🏠</span> <span id="props-p1">0处</span></span>
-              <span><span aria-hidden="true">💎</span> <span id="asset-p1">18k</span></span>
+              <span class="prop-chip"><span aria-hidden="true">🏠</span> <span id="props-p1">0处</span></span>
+              <span class="prop-chip asset-chip"><span aria-hidden="true">💎</span> <span id="asset-p1">18k</span></span>
             </div>
           </div>
         </div>
@@ -526,14 +528,20 @@
             </div>
             <div class="player-money">
               <span aria-hidden="true">💰</span> <span id="money-p2">18,000</span>
+              <span id="delta-p2" class="money-delta-pill" aria-hidden="true"></span>
               <span id="buff-p2" class="buff-pill">×2</span>
             </div>
             <div class="player-props">
-              <span><span aria-hidden="true">🏠</span> <span id="props-p2">0处</span></span>
-              <span><span aria-hidden="true">💎</span> <span id="asset-p2">18k</span></span>
+              <span class="prop-chip"><span aria-hidden="true">🏠</span> <span id="props-p2">0处</span></span>
+              <span class="prop-chip asset-chip"><span aria-hidden="true">💎</span> <span id="asset-p2">18k</span></span>
             </div>
           </div>
         </div>
+      </div>
+
+      <div id="asset-compare-bar" class="asset-compare-bar" aria-hidden="true">
+        <div id="asset-bar-p1" class="asset-bar-fill p1" style="width:50%"></div>
+        <div id="asset-bar-p2" class="asset-bar-fill p2" style="width:50%"></div>
       </div>
 
       <div class="status-strip">
@@ -585,21 +593,28 @@
     <!-- ==================== 核心 2.5D 棋盘画布与动效层 ==================== -->
     <main class="board-stage">
       <canvas id="board-canvas"></canvas>
+      <div id="mono-fx-layer" class="mono-fx-layer" aria-hidden="true"></div>
+      <div id="mono-turn-banner" class="mono-turn-banner hidden" aria-hidden="true"></div>
 
       <div id="dice-overlay" class="dice-overlay hidden" aria-hidden="true">
-        <div class="dice-scene">
-          <div id="cube-dice" class="cube">
-            <div class="cube-face face-1"><span class="dot red-dot"></span></div>
-            <div class="cube-face face-2"><span class="dot"></span><span class="dot"></span></div>
-            <div class="cube-face face-3"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
-            <div class="cube-face face-4"><span class="dot red-dot"></span><span class="dot red-dot"></span><span class="dot red-dot"></span><span class="dot red-dot"></span></div>
-            <div class="cube-face face-5"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
-            <div class="cube-face face-6"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+        <div class="dice-toss-wrap" id="dice-toss-wrap">
+          <div class="dice-land-ring" id="dice-land-ring"></div>
+          <div class="dice-scene">
+            <div id="cube-dice" class="cube">
+              <div class="cube-face face-1"><span class="dot red-dot"></span></div>
+              <div class="cube-face face-2"><span class="dot"></span><span class="dot"></span></div>
+              <div class="cube-face face-3"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+              <div class="cube-face face-4"><span class="dot red-dot"></span><span class="dot red-dot"></span><span class="dot red-dot"></span><span class="dot red-dot"></span></div>
+              <div class="cube-face face-5"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+              <div class="cube-face face-6"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+            </div>
           </div>
+          <div class="dice-ground-shadow" id="dice-ground-shadow"></div>
         </div>
         <div id="dice-result-pop" class="dice-result-pop">+6</div>
       </div>
 
+      <div id="mono-settle-overlay" class="mono-settle-overlay hidden" role="presentation" aria-hidden="true"></div>
       <div id="toast-banner" class="toast-banner hidden" role="status" aria-live="polite" aria-atomic="true"></div>
     </main>
 
@@ -610,7 +625,11 @@
 
       <div id="uno-table-felt" class="uno-table-felt">
         <div id="uno-color-wave" class="uno-color-wave" aria-hidden="true"></div>
-        <div id="uno-dir-ring" class="uno-dir-ring" aria-hidden="true"></div>
+        <div id="uno-dir-ring" class="uno-dir-ring" aria-hidden="true">
+          <span class="uno-dir-arrow top" aria-hidden="true">➤</span>
+          <span class="uno-dir-arrow bottom" aria-hidden="true">➤</span>
+        </div>
+        <div id="uno-penalty-banner" class="uno-penalty-banner hidden" aria-hidden="true"></div>
         <div id="uno-table-burst" class="uno-table-burst" aria-hidden="true"></div>
         <div id="uno-status-line" class="uno-status-line" role="status" aria-live="polite"></div>
 
@@ -628,6 +647,7 @@
             <div class="uno-deck-pill"><span data-i18n-mode="short" data-i18n-zh="剩余" data-i18n-vi="Còn">剩余</span> <span id="uno-deck-count">90</span></div>
           </button>
           <div class="uno-discard-stack">
+            <div id="uno-discard-under-2" class="uno-card-ui uno-discard-under-2 hidden" aria-hidden="true"></div>
             <div id="uno-discard-under" class="uno-card-ui uno-discard-under hidden" aria-hidden="true"></div>
             <div id="uno-discard-shock" class="uno-discard-shock" aria-hidden="true"></div>
             <div id="uno-discard-pile" class="uno-card-ui"></div>
@@ -702,6 +722,8 @@
         </div>
         <div id="uno-hand-scroll" class="uno-hand-scroll"></div>
       </div>
+      <div id="uno-wheel-overlay" class="uno-wheel-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true"></div>
+      <div id="uno-settle-overlay" class="uno-settle-overlay hidden" role="presentation" aria-hidden="true"></div>
     </section>
 
     <!-- ==================== 通用迷你游戏舞台（飞行棋/美食翻翻乐/五子棋/合成大水豚） ==================== -->
@@ -873,6 +895,6 @@
     <div id="achievement-toast-layer" class="ach-toast-layer" aria-live="polite"></div>
   </div>
 
-  <script type="module" src="./js/main.js?v=18"></script>
+  <script type="module" src="./js/main.js?v=22"></script>
 </body>
 </html>

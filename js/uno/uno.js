@@ -4,11 +4,12 @@
 // - Wild color flood wave, Reverse orbital spin, Skip seat slam, +2/+4 screen shake & sparkles
 // - Authoritative host WSS online sync with hand privacy isolation & remote move animation replay
 
-import { t, tShort, getLangMode, prefersReducedMotion } from "../i18n.js?v=18";
-import { isUnoCardPlayable, computeNextUnoTurn, evaluateUnoWinner } from "../core/rules.js?v=18";
-import { sound } from "../audio.js?v=18";
-import { net } from "../network.js?v=18";
-import { getSkinSrc } from "../skins.js?v=18";
+import { t, tShort, getLangMode, prefersReducedMotion } from "../i18n.js?v=22";
+import { isUnoCardPlayable, computeNextUnoTurn, evaluateUnoWinner } from "../core/rules.js?v=22";
+import { createAnimationSyncQueue } from "../core/sync_queue.js?v=22";
+import { sound } from "../audio.js?v=22";
+import { net } from "../network.js?v=22";
+import { getSkinSrc } from "../skins.js?v=22";
 
 const UNO_COLORS = ["red", "yellow", "green", "blue"];
 const UNO_COLOR_META = {
@@ -102,6 +103,7 @@ export function createUnoEngine(ui) {
     currentColor: "red",
     topCard: null,
     prevTopCard: null,
+    prevTopCard2: null,
     deck: [],
     discard: [],
     players: [],
@@ -116,11 +118,13 @@ export function createUnoEngine(ui) {
     resultRecorded: false,
   };
 
+  const syncQueue = createAnimationSyncQueue({ maxQueue: 24 });
   let aiTimer = null;
   let animTimers = [];
   let guestActionLock = false;
   let guestLockTimer = null;
   let pendingGuestActions = [];
+  let settleSkipResolver = null;
 
   function unlockGuestAction() {
     if (guestLockTimer) { clearTimeout(guestLockTimer); guestLockTimer = null; }
@@ -139,6 +143,29 @@ export function createUnoEngine(ui) {
   function clearFxLayer() {
     const layer = document.getElementById("uno-fx-layer");
     if (layer) layer.innerHTML = "";
+    const wheel = document.getElementById("uno-wheel-overlay");
+    if (wheel) {
+      wheel.classList.add("hidden");
+      wheel.setAttribute("aria-hidden", "true");
+      wheel.innerHTML = "";
+    }
+    const pen = document.getElementById("uno-penalty-banner");
+    if (pen) {
+      pen.classList.add("hidden");
+      pen.className = "uno-penalty-banner hidden";
+      pen.textContent = "";
+    }
+    if (settleSkipResolver) {
+      const r = settleSkipResolver;
+      settleSkipResolver = null;
+      r();
+    }
+    const settle = document.getElementById("uno-settle-overlay");
+    if (settle) {
+      settle.classList.add("hidden");
+      settle.innerHTML = "";
+      settle.onclick = null;
+    }
   }
 
   function flushPendingGuestActions() {
@@ -163,6 +190,7 @@ export function createUnoEngine(ui) {
     animTimers = [];
     unlockGuestAction();
     pendingGuestActions = [];
+    syncQueue.reset();
     clearFxLayer();
     state.animBusy = false;
   }
@@ -261,6 +289,30 @@ export function createUnoEngine(ui) {
     later(() => chip.classList.remove("hit-shake"), 500);
   }
 
+  function showSeatStamp(playerIdx, text, cls = "") {
+    const chip = document.querySelector(`.uno-seat-chip[data-seat="${playerIdx}"]`);
+    if (!chip) return;
+    chip.querySelectorAll(".uno-seat-stamp").forEach((el) => el.remove());
+    const stamp = document.createElement("div");
+    stamp.className = `uno-seat-stamp${cls ? ` ${cls}` : ""}`;
+    stamp.textContent = text;
+    chip.appendChild(stamp);
+    later(() => stamp.remove(), 1000);
+  }
+
+  function showPenaltyBanner(text, variant = "draw2") {
+    const el = document.getElementById("uno-penalty-banner");
+    if (!el) return;
+    el.textContent = text;
+    el.className = `uno-penalty-banner ${variant}`;
+    void el.offsetWidth;
+    el.classList.add("show");
+    later(() => {
+      el.classList.remove("show");
+      el.classList.add("hidden");
+    }, 1080);
+  }
+
   function bounceDeck() {
     const deck = document.getElementById("uno-draw-pile");
     if (!deck) return;
@@ -356,23 +408,28 @@ export function createUnoEngine(ui) {
       return;
     }
 
+    const fast = prefersReducedMotion() || syncQueue.hasPending();
     for (let i = 0; i < count; i++) {
-      const delay = i * 95;
+      const delay = fast ? i * 35 : i * 95;
       later(() => {
         bounceDeck();
-        if (sound.playFlip) sound.playFlip();
-        else sound.playCard();
+        sound.playUnoDraw();
       }, delay);
       spawnFlyingCard({
         faceDown: true,
         fromRect: deckRect,
         toRect: targetRect,
-        duration: 310,
+        duration: fast ? 120 : 290,
         delay,
-        onLand: i === count - 1 ? () => {
-          if (count >= 2) shakeSeat(targetIdx);
-          if (onAllLanded) onAllLanded();
-        } : null,
+        onLand: () => {
+          if (count >= 2) {
+            showSeatStamp(targetIdx, `+${i + 1}`, "penalty-plus");
+          }
+          if (i === count - 1) {
+            if (count >= 2) shakeSeat(targetIdx);
+            if (onAllLanded) onAllLanded();
+          }
+        },
       });
     }
   }
@@ -430,6 +487,7 @@ export function createUnoEngine(ui) {
       currentColor: state.currentColor,
       topCard: state.topCard,
       prevTopCard: state.prevTopCard,
+      prevTopCard2: state.prevTopCard2,
       deckCount: state.deck.length,
       winnerIdx: state.winnerIdx,
       drewThisTurn: state.drewThisTurn,
@@ -458,9 +516,60 @@ export function createUnoEngine(ui) {
     net.send({ gameType: "uno", eventType: "UNO_GUEST_ACTION", action, detail });
   }
 
-  function openWinModal(winner) {
-    sound.playWin();
+  function buildUnoRosterHtml(winner) {
+    return `<div class="uno-settle-roster">${state.players
+      .map((pl) => {
+        const isWin = winner && pl.id === winner.id;
+        const cnt = Array.isArray(pl.hand) ? pl.hand.length : 0;
+        return `<div class="uno-roster-row${isWin ? " winner" : ""}">
+          <span>${isWin ? "👑" : "🃏"} ${pName(pl)}</span>
+          <span>${isWin ? tShort("已清空！", "Hết bài!") : `${cnt} ${tShort("张", "lá")}`}</span>
+        </div>`;
+      })
+      .join("")}</div>`;
+  }
+
+  function playUnoVictoryCinematic(winner) {
+    const ov = document.getElementById("uno-settle-overlay");
+    if (!ov || !state.active || !winner) return Promise.resolve();
+    const dur = prefersReducedMotion() ? 180 : 1050;
+    const avatarSrc = getSkinSrc(winner.id % 2);
+    ov.classList.remove("hidden");
+    ov.innerHTML = `
+      <div class="uno-settle-card">
+        <div class="uno-settle-avatar-wrap">
+          <div class="uno-settle-crown">👑</div>
+          <img class="uno-settle-avatar" src="${avatarSrc}" alt="${pName(winner)}" />
+        </div>
+        <div class="uno-settle-title">${t(`🏆 ${winner.nameZh} UNO 夺冠！`, `🏆 ${winner.nameVi} Vô Địch UNO!`)}</div>
+        ${buildUnoRosterHtml(winner)}
+        <div class="uno-settle-skip">${t("点击跳过 • Chạm để bỏ qua", "Chạm để bỏ qua")}</div>
+      </div>
+    `;
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        settleSkipResolver = null;
+        ov.classList.add("hidden");
+        ov.innerHTML = "";
+        ov.onclick = null;
+        resolve();
+      };
+      settleSkipResolver = finish;
+      ov.onclick = finish;
+      later(finish, dur);
+    });
+  }
+
+  async function openWinModal(winner, { skipCinematic = false } = {}) {
+    sound.playUnoVictory();
     triggerShockAndParticles("#ffca28", 24);
+    if (!skipCinematic) {
+      await playUnoVictoryCinematic(winner);
+      if (!state.active) return;
+    }
     if (!state.resultRecorded && winner) {
       state.resultRecorded = true;
       const winnerIdx = state.players.findIndex((p) => p.id === winner.id);
@@ -479,11 +588,15 @@ export function createUnoEngine(ui) {
         },
       });
     }
+    const customEl = document.getElementById("modal-custom");
+    if (customEl) customEl.innerHTML = buildUnoRosterHtml(winner);
     ui.openModal({
       ribbon: t("🏆 水豚 UNO 决出胜负", "🏆 Kết thúc UNO"),
       icon: "👑",
       title: t(`${winner.nameZh} 率先出完手牌夺冠！`, `${winner.nameVi} thắng ván UNO!`),
       desc: t("精彩的一局！点击下方立刻再来一局，或切回大厅玩其他小游戏～", "Ván đấu quá đỉnh! Chơi tiếp hoặc quay về sảnh nhé!"),
+      customHtmlReady: true,
+      celebrate: true,
       buttons: [
         {
           text: t("再来一局", "Chơi lại"),
@@ -500,32 +613,64 @@ export function createUnoEngine(ui) {
   }
 
   function openColorPicker(playerIdx, handIdx, sourceRect) {
-    const customEl = document.getElementById("modal-custom");
-    customEl.innerHTML = "";
-    const grid = document.createElement("div");
-    grid.className = "uno-color-picker-grid";
-    UNO_COLORS.forEach((col) => {
-      const meta = UNO_COLOR_META[col];
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "uno-color-pick-btn";
-      btn.style.background = meta.hex;
-      btn.textContent = t(meta.zh, meta.vi);
+    const wheelOverlay = document.getElementById("uno-wheel-overlay");
+    if (!wheelOverlay) {
+      playCardAt(playerIdx, handIdx, "red", sourceRect);
+      return;
+    }
+
+    const wheelOrder = ["red", "yellow", "blue", "green"];
+    const closeWheel = () => {
+      wheelOverlay.classList.add("hidden");
+      wheelOverlay.setAttribute("aria-hidden", "true");
+      wheelOverlay.innerHTML = "";
+    };
+
+    wheelOverlay.innerHTML = `
+      <div class="uno-wheel-panel">
+        <div class="uno-wheel-title">${t("🌈 万能换色转盘 • 选择颜色", "🌈 Vòng Quay Đổi Màu")}</div>
+        <div id="uno-wheel-disc" class="uno-wheel-disc">
+          ${wheelOrder
+            .map((col) => {
+              const meta = UNO_COLOR_META[col];
+              const mainLbl = getLangMode() === "vi" ? meta.vi : meta.zh;
+              const subLbl = getLangMode() === "bilingual" ? `<small>${meta.vi}</small>` : "";
+              return `<button type="button" class="uno-wheel-seg seg-${col}" data-color="${col}" aria-label="${t(`切换为${meta.zh}色`, `Đổi sang màu ${meta.vi}`)}">
+                <span>${mainLbl}</span>${subLbl}
+              </button>`;
+            })
+            .join("")}
+          <div class="uno-wheel-hub" aria-hidden="true">🌈</div>
+        </div>
+        <button type="button" id="uno-wheel-cancel" class="m-btn m-btn-gray" style="min-width:120px;">${t("取消", "Hủy")}</button>
+      </div>
+    `;
+    wheelOverlay.classList.remove("hidden");
+    wheelOverlay.setAttribute("aria-hidden", "false");
+
+    let picked = false;
+    const disc = document.getElementById("uno-wheel-disc");
+    wheelOverlay.querySelectorAll(".uno-wheel-seg").forEach((btn) => {
       btn.onclick = () => {
-        ui.closeModal();
-        playCardAt(playerIdx, handIdx, col, sourceRect);
+        if (picked) return;
+        picked = true;
+        const col = btn.dataset.color || "red";
+        btn.classList.add("picked");
+        sound.playUnoWild();
+        const reduced = prefersReducedMotion();
+        if (disc && !reduced) disc.classList.add("spinning-out");
+        later(() => {
+          closeWheel();
+          playCardAt(playerIdx, handIdx, col, sourceRect);
+        }, reduced ? 20 : 250);
       };
-      grid.appendChild(btn);
     });
-    customEl.appendChild(grid);
-    ui.openModal({
-      ribbon: t("🌈 万能变色", "🌈 Chọn màu"),
-      icon: "🌈",
-      title: t("选择接下来生效的颜色", "Chọn màu tiếp theo"),
-      desc: "",
-      customHtmlReady: true,
-      buttons: [{ text: t("取消", "Hủy"), cls: "m-btn-gray", onClick: ui.closeModal }],
-    });
+
+    const cancelBtn = document.getElementById("uno-wheel-cancel");
+    if (cancelBtn) cancelBtn.onclick = closeWheel;
+    wheelOverlay.onclick = (ev) => {
+      if (ev.target === wheelOverlay && !picked) closeWheel();
+    };
   }
 
   function playCardAt(playerIdx, handIdx, chosenWildColor = null, sourceRect = null) {
@@ -547,8 +692,8 @@ export function createUnoEngine(ui) {
       // Launch immediate tactile flight preview on Guest too while Host validates!
       const discRect = document.getElementById("uno-discard-pile")?.getBoundingClientRect();
       if (sourceRect && discRect) {
-        sound.playCard();
-        spawnFlyingCard({ card, fromRect: sourceRect, toRect: discRect, duration: 300 });
+        sound.playUnoPlay();
+        spawnFlyingCard({ card, fromRect: sourceRect, toRect: discRect, duration: 280 });
       }
       sendGuestAction("play", { cardId: card.id, wildColor: chosenWildColor });
       return;
@@ -565,20 +710,21 @@ export function createUnoEngine(ui) {
     // Remove from actor's hand right away so they visibly release the card
     p.hand.splice(handIdx, 1);
     const oldTop = state.topCard;
+    const oldPrevTop = state.prevTopCard;
     state.animBusy = true;
     render(false);
 
-    if (sound.playFlip) sound.playFlip();
-    else sound.playCard();
+    sound.playUnoDraw();
 
     // Fly the played card onto the discard pile, THEN trigger impact + action effects!
     spawnFlyingCard({
       card,
       fromRect,
       toRect: discRect,
-      duration: 330,
+      duration: 310,
       midFlip: isFromOpponentSeat,
       onLand: () => {
+        state.prevTopCard2 = oldPrevTop;
         state.prevTopCard = oldTop;
         state.topCard = card;
         state.discard.push(card);
@@ -588,10 +734,11 @@ export function createUnoEngine(ui) {
         if (p.hand.length > 1) p.calledUno = false;
 
         const colMeta = UNO_COLOR_META[state.currentColor] || UNO_COLOR_META.red;
-        sound.playCard();
+        sound.playUnoPlay();
         triggerShockAndParticles(colMeta.hex, card.color === "wild" ? 20 : 12);
         if (card.color === "wild" || (oldTop && oldTop.color !== state.currentColor)) {
           triggerColorWave(colMeta.hex);
+          if (card.color === "wild") sound.playUnoWild();
         }
 
         const winIdx = evaluateUnoWinner(state.players);
@@ -604,7 +751,7 @@ export function createUnoEngine(ui) {
           const winMsg = t(`🏆 ${p.nameZh} 赢得了水豚 UNO！`, `🏆 ${p.nameVi} thắng UNO!`);
           ui.showToast(winMsg);
           syncHostToGuest("UNO_WIN", { toast: winMsg, actorIdx: playerIdx, playedCard: card });
-          later(() => openWinModal(p), 380);
+          later(() => openWinModal(p), 320);
           return;
         }
 
@@ -628,11 +775,13 @@ export function createUnoEngine(ui) {
           state.lastEffectText = tShort("🚫 跳过!", "🚫 Bỏ lượt!");
           showTableBurst(tShort("🚫 跳过!", "🚫 Bỏ lượt!"), "#ff7043");
           shakeSeat(turnOutcome.skippedIdx);
-          sound.playAlert();
+          showSeatStamp(turnOutcome.skippedIdx, tShort("🚫 跳过", "🚫 Bỏ lượt"));
+          sound.playUnoAction("skip");
           extraZh = "（跳过下家）";
           extraVi = " (Bỏ lượt)";
         } else if (card.kind === "reverse") {
           triggerDirectionBoost();
+          sound.playUnoAction("reverse");
           if (turnOutcome.actedAsSkip) {
             state.lastEffectText = tShort("🔁 连打!", "🔁 Đánh tiếp!");
             showTableBurst(tShort("🔁 连打!", "🔁 Đánh tiếp!"), "#29b6f6");
@@ -649,9 +798,9 @@ export function createUnoEngine(ui) {
           target.hand.push(...drawCards(2));
           target.calledUno = false;
           state.lastEffectText = `+2 → ${pName(target)}`;
-          showTableBurst(`💥 ${pName(target)} +2!`, "#ff5252");
+          showPenaltyBanner(`💥 ${pName(target)} +2!`, "draw2");
           triggerTableShake();
-          sound.playAlert();
+          sound.playUnoPenalty(2);
           extraZh = `（${target.nameZh} 罚抽2张）`;
           extraVi = ` (${target.nameVi} +2)`;
         } else if (card.kind === "wild4") {
@@ -659,9 +808,9 @@ export function createUnoEngine(ui) {
           target.hand.push(...drawCards(4));
           target.calledUno = false;
           state.lastEffectText = `+4 → ${pName(target)}`;
-          showTableBurst(`🌈💥 ${pName(target)} +4!`, "#ffca28");
+          showPenaltyBanner(`🌈💥 ${pName(target)} +4!`, "wild4");
           triggerTableShake();
-          sound.playAlert();
+          sound.playUnoPenalty(4);
           extraZh = `（${target.nameZh} 罚抽4张）`;
           extraVi = ` (${target.nameVi} +4)`;
         }
@@ -775,9 +924,10 @@ export function createUnoEngine(ui) {
     if (!p) return;
     if (p.hand.length <= 2) {
       p.calledUno = true;
-      sound.playSweet();
+      sound.playUnoCall();
       showTableBurst(`📣 ${pName(p)} UNO!`, "#ffeb3b");
-      triggerShockAndParticles("#ffeb3b", 18);
+      triggerShockAndParticles("#ffeb3b", 20);
+      showSeatStamp(viewerIdx, "📣 UNO!");
       const msg = t(`📣 ${p.nameZh} 喊出了 UNO！`, `📣 ${p.nameVi} hô UNO!`);
       ui.showToast(msg);
       render(false);
@@ -805,8 +955,8 @@ export function createUnoEngine(ui) {
     state.animBusy = true;
     off.hand.push(...drawCards(2));
     off.calledUno = false;
-    sound.playAlert();
-    showTableBurst(tShort("🚨 抓包 +2!", "🚨 Phạt +2!"), "#ff5252");
+    sound.playUnoPenalty(2);
+    showPenaltyBanner(tShort(`🚨 抓包 ${pName(off)} +2!`, `🚨 Bắt ${pName(off)} +2!`), "catch");
     triggerTableShake();
     const msg = t(`🚨 抓包成功！${off.nameZh} 忘了喊 UNO，罚抽 2 张！`, `🚨 ${off.nameVi} quên hô UNO, phạt +2 lá!`);
     ui.showToast(msg);
@@ -882,18 +1032,22 @@ export function createUnoEngine(ui) {
   function render(animateDiscard = false) {
     if (!state.active) return;
 
+    const viewerIdxForSeats = getViewerIdx();
     const seatsEl = document.getElementById("uno-seats-row");
     seatsEl.innerHTML = "";
+    let hasCatchableOffender = false;
     state.players.forEach((p, idx) => {
+      const isCatchable = idx !== viewerIdxForSeats && p.hand.length === 1 && !p.calledUno && state.winnerIdx === -1;
+      if (isCatchable) hasCatchableOffender = true;
       const chip = document.createElement("div");
-      chip.className = `uno-seat-chip${idx === state.currentIdx ? " active" : ""}`;
+      chip.className = `uno-seat-chip${idx === state.currentIdx ? " active" : ""}${isCatchable ? " catchable-target" : ""}`;
       chip.dataset.seat = String(idx);
       const avatarSrc = getSkinSrc(p.id % 2);
       const unoTag =
         p.hand.length === 1
           ? p.calledUno
             ? `<span class="uno-tag-safe">UNO!</span>`
-            : `<span class="uno-tag-warn">${tShort("⚠️1张", "⚠️1 lá")}</span>`
+            : `<span class="uno-tag-warn">${tShort("🚨未喊!", "🚨Quên!")}</span>`
           : "";
       chip.innerHTML = `
         <img class="uno-seat-avatar" src="${avatarSrc}" alt="${pName(p)}" />
@@ -902,6 +1056,10 @@ export function createUnoEngine(ui) {
           <div class="uno-seat-count">🃏 ${p.hand.length} ${unoTag}</div>
         </div>
       `;
+      if (isCatchable) {
+        chip.title = t("点击抓包罚摸 2 张！", "Chạm để bắt phạt +2 lá!");
+        chip.onclick = () => catchPenaltyAction();
+      }
       seatsEl.appendChild(chip);
     });
 
@@ -930,7 +1088,17 @@ export function createUnoEngine(ui) {
     `;
     document.getElementById("uno-deck-count").textContent = `${state.deck.length}`;
 
-    // Under-card for authentic physical discard pile feel
+    // Multi-layer physical discard stack (up to 3 visible cards for tactile depth)
+    const underEl2 = document.getElementById("uno-discard-under-2");
+    if (underEl2) {
+      if (state.prevTopCard2) {
+        underEl2.className = `uno-card-ui uno-discard-under-2 uno-c-${state.prevTopCard2.color}`;
+        underEl2.innerHTML = unoRenderCardInner(state.prevTopCard2);
+      } else {
+        underEl2.className = "uno-card-ui uno-discard-under-2 hidden";
+      }
+    }
+
     const underEl = document.getElementById("uno-discard-under");
     if (underEl) {
       if (state.prevTopCard) {
@@ -961,6 +1129,16 @@ export function createUnoEngine(ui) {
 
     const passBtn = document.getElementById("btn-uno-pass");
     if (passBtn) passBtn.style.display = isMyTurn && state.drewThisTurn ? "inline-flex" : "none";
+
+    const callBtn = document.getElementById("btn-uno-call");
+    if (callBtn && viewer) {
+      const canCallNow = state.winnerIdx === -1 && !viewer.isAI && viewer.hand.length <= 2 && !viewer.calledUno;
+      callBtn.classList.toggle("uno-cta-ready", canCallNow);
+    }
+    const catchBtn = document.getElementById("btn-uno-catch");
+    if (catchBtn) {
+      catchBtn.classList.toggle("uno-catch-alert", hasCatchableOffender);
+    }
 
     const hideToggle = document.getElementById("btn-uno-hide-toggle");
     if (hideToggle) {
@@ -1062,6 +1240,7 @@ export function createUnoEngine(ui) {
     state.handHidden = false;
     state.lastEffectText = "";
     state.prevTopCard = null;
+    state.prevTopCard2 = null;
     state.justDrawnCardId = null;
     state.dealAnimPending = true;
     state.resultRecorded = false;
@@ -1193,6 +1372,7 @@ export function createUnoEngine(ui) {
     state.currentColor = u.currentColor || "red";
     state.topCard = u.topCard || null;
     state.prevTopCard = u.prevTopCard || null;
+    state.prevTopCard2 = u.prevTopCard2 || null;
     state.winnerIdx = typeof u.winnerIdx === "number" ? u.winnerIdx : -1;
     state.drewThisTurn = !!u.drewThisTurn;
     state.deck = new Array(u.deckCount || 0).fill(null);
@@ -1216,7 +1396,18 @@ export function createUnoEngine(ui) {
     if (u.lastEffectText) showTableBurst(u.lastEffectText, "#ffca28");
     if (eventType === "UNO_PLAY" || eventType === "UNO_WIN") {
       triggerShockAndParticles(colMeta.hex, 12);
-      if (extra?.penaltyCount >= 2) triggerTableShake();
+      if (extra?.penaltyCount >= 2) {
+        triggerTableShake();
+        sound.playUnoPenalty(extra.penaltyCount);
+        const tgt = state.players[extra.penaltyTargetIdx];
+        showPenaltyBanner(`${extra.penaltyCount >= 4 ? "🌈💥" : "💥"} ${tgt ? pName(tgt) : ""} +${extra.penaltyCount}!`, extra.penaltyCount >= 4 ? "wild4" : "draw2");
+      }
+    } else if (eventType === "UNO_CATCH") {
+      triggerTableShake();
+      sound.playUnoPenalty(2);
+      showPenaltyBanner(tShort("🚨 抓包 +2!", "🚨 Bắt +2!"), "catch");
+    } else if (eventType === "UNO_CALL") {
+      sound.playUnoCall();
     }
     render(eventType === "UNO_PLAY" || eventType === "UNO_INIT" || eventType === "UNO_WIN");
     if (extra && extra.toast) ui.showToast(extra.toast);
@@ -1238,33 +1429,51 @@ export function createUnoEngine(ui) {
 
     const u = data.uno;
     const extra = data.extra || {};
-    // Replay opponent flight animation smoothly on Guest before slamming discard!
-    if (data.eventType === "UNO_PLAY" && extra.playedCard && extra.actorIdx !== net.role) {
-      const fromRect = getSeatCenterRect(extra.actorIdx);
-      const discRect = document.getElementById("uno-discard-pile")?.getBoundingClientRect();
-      if (fromRect && discRect) {
-        if (sound.playFlip) sound.playFlip();
-        else sound.playCard();
-        spawnFlyingCard({
-          card: extra.playedCard,
-          fromRect,
-          toRect: discRect,
-          duration: 310,
-          midFlip: true,
-          onLand: () => {
-            sound.playCard();
-            applyGuestState(u, data.eventType, extra);
-          },
-        });
-        return;
+    const msgId = data._mid || null;
+
+    syncQueue.enqueue(
+      async () => {
+        if (!state.active) return;
+        const fast = prefersReducedMotion() || syncQueue.hasPending();
+        if (data.eventType === "UNO_PLAY" && extra.playedCard && extra.actorIdx !== net.role) {
+          const fromRect = getSeatCenterRect(extra.actorIdx);
+          const discRect = document.getElementById("uno-discard-pile")?.getBoundingClientRect();
+          if (fromRect && discRect) {
+            sound.playUnoDraw();
+            await new Promise((resolve) => {
+              spawnFlyingCard({
+                card: extra.playedCard,
+                fromRect,
+                toRect: discRect,
+                duration: fast ? 110 : 290,
+                midFlip: true,
+                onLand: () => {
+                  sound.playUnoPlay();
+                  applyGuestState(u, data.eventType, extra);
+                  resolve();
+                },
+              });
+            });
+            return;
+          }
+        }
+        if ((data.eventType === "UNO_DRAW" || data.eventType === "UNO_AI_DRAW") && extra.actorIdx >= 0) {
+          await new Promise((resolve) => {
+            flyDrawPenalty(extra.actorIdx, extra.drawCount || 1, () => {
+              applyGuestState(u, data.eventType, extra);
+              resolve();
+            });
+          });
+          return;
+        }
+        sound.playUnoPlay();
+        applyGuestState(u, data.eventType, extra);
+      },
+      {
+        id: msgId,
+        coalescingKey: data.eventType === "UNO_SYNC_FULL" ? "UNO_SYNC_FULL" : null,
       }
-    }
-    if ((data.eventType === "UNO_DRAW" || data.eventType === "UNO_AI_DRAW") && extra.actorIdx >= 0) {
-      flyDrawPenalty(extra.actorIdx, extra.drawCount || 1, () => applyGuestState(u, data.eventType, extra));
-      return;
-    }
-    sound.playCard();
-    applyGuestState(u, data.eventType, extra);
+    );
   }
 
   return {
@@ -1274,12 +1483,16 @@ export function createUnoEngine(ui) {
     enterAsGuest() { state.active = true; sound.playBgm("uno"); },
     exit() { clearAllTimers(); state.active = false; },
     syncFull() { syncHostToGuest("UNO_SYNC_FULL"); },
+    getSyncStats: () => syncQueue.getStats(),
     handleRemoteMessage,
     drawCardAction,
     passAfterDrawAction,
     callUnoAction,
     catchPenaltyAction,
     togglePrivacy,
+    openColorPicker,
+    openWinModal,
+    playCardAt,
     render,
   };
 }
