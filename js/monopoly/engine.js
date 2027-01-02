@@ -6,8 +6,8 @@
 // - Synchronized Online Lucky Wheel, Cuddle Rain, Emotes/Bilingual Chat, and Game Over Modal
 // - Complete Dice settle timing (no premature hide)
 
-import { MAPS, REGIONS } from "../data/maps.js?v=18";
-import { ITEM_DEFS, ITEM_KEYS, WEATHER_EVENTS, WHEEL_SLICES, EVENT_CARDS } from "../data/events.js?v=18";
+import { MAPS, REGIONS } from "../data/maps.js?v=22";
+import { ITEM_DEFS, ITEM_KEYS, WEATHER_EVENTS, WHEEL_SLICES, EVENT_CARDS } from "../data/events.js?v=22";
 import {
   calcTileRent,
   calcBuyPrice,
@@ -17,13 +17,13 @@ import {
   calcTotalAssets,
   hasRegionMonopoly,
   evaluateMonopolyWinner,
-} from "../core/rules.js?v=18";
-import { t, tShort, getLangMode, prefersReducedMotion } from "../i18n.js?v=18";
-import { createAnimationSyncQueue } from "../core/sync_queue.js?v=18";
-import { sound } from "../audio.js?v=18";
-import { net } from "../network.js?v=18";
-import { activeSkins, setSkin, getSkinSrc, ensureMapAssetsLoaded } from "../skins.js?v=18";
-import { BoardRenderer } from "./renderer.js?v=18";
+} from "../core/rules.js?v=22";
+import { t, tShort, getLangMode, prefersReducedMotion } from "../i18n.js?v=22";
+import { createAnimationSyncQueue } from "../core/sync_queue.js?v=22";
+import { sound } from "../audio.js?v=22";
+import { net } from "../network.js?v=22";
+import { activeSkins, setSkin, getSkinSrc, ensureMapAssetsLoaded } from "../skins.js?v=22";
+import { BoardRenderer } from "./renderer.js?v=22";
 
 const DICE_ROTATIONS = {
   1: "rotateX(0deg) rotateY(0deg)",

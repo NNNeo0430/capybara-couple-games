@@ -1,5 +1,5 @@
 // Unified Motion & Celebration FX: Lightweight Confetti Victory Burst + Tactile Spring/Ripple Button Feedback
-import { sound } from "./audio.js?v=18";
+import { sound } from "./audio.js?v=22";
 
 const FEEDBACK_SELECTOR =
   ".lobby-btn-big, .m-btn, .dock-btn, .arc-btn, .game-switch-btn, .map-opt, .glossy-chip";
