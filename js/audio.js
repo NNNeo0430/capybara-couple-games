@@ -1,5 +1,5 @@
 // Hybrid Audio Engine: Dual .ogg/.mp3 preference, persistent volume controls, strict autoplay compliance & WebAudio fallback
-import { createSafeStorage } from "./core/rules.js?v=22";
+import { createSafeStorage } from "./core/rules.js?v=23";
 
 const STORAGE_KEY = "capy_audio_prefs_v2";
 const audioStorage = createSafeStorage();

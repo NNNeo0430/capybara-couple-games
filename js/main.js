@@ -10,34 +10,34 @@ import {
   prefersReducedMotion,
   QUICK_CHATS,
   QUICK_EMOTES,
-} from "./i18n.js?v=22";
-import { createSafeStorage } from "./core/rules.js?v=22";
-import { sound } from "./audio.js?v=22";
+} from "./i18n.js?v=23";
+import { createSafeStorage } from "./core/rules.js?v=23";
+import { sound } from "./audio.js?v=23";
 import {
   celebrateVictory,
   attachButtonFeedback,
   playStageTransition,
   dismissUnifiedSettlement,
-} from "./fx.js?v=22";
-import { net } from "./network.js?v=22";
-import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, activeSkins, getSkinSrc } from "./skins.js?v=22";
-import { initPwa, promptPwaInstall, previewUpdateBanner, warmOfflineCache, refreshPwaBannerLang } from "./pwa.js?v=22";
-import { createMonopolyEngine } from "./monopoly/engine.js?v=22";
-import { createUnoEngine } from "./uno/uno.js?v=22";
-import { createLudoEngine } from "./games/ludo.js?v=22";
-import { createMemoryEngine } from "./games/memory.js?v=22";
-import { createGomokuEngine } from "./games/gomoku.js?v=22";
-import { createSuikaEngine } from "./games/suika.js?v=22";
-import { createReactionEngine } from "./games/reaction.js?v=22";
-import { createRhythmEngine } from "./games/rhythm.js?v=22";
-import { recordGameResult, getStatsSummary } from "./stats.js?v=22";
+} from "./fx.js?v=23";
+import { net } from "./network.js?v=23";
+import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, activeSkins, getSkinSrc } from "./skins.js?v=23";
+import { initPwa, promptPwaInstall, previewUpdateBanner, warmOfflineCache, refreshPwaBannerLang } from "./pwa.js?v=23";
+import { createMonopolyEngine } from "./monopoly/engine.js?v=23";
+import { createUnoEngine } from "./uno/uno.js?v=23";
+import { createLudoEngine } from "./games/ludo.js?v=23";
+import { createMemoryEngine } from "./games/memory.js?v=23";
+import { createGomokuEngine } from "./games/gomoku.js?v=23";
+import { createSuikaEngine } from "./games/suika.js?v=23";
+import { createReactionEngine } from "./games/reaction.js?v=23";
+import { createRhythmEngine } from "./games/rhythm.js?v=23";
+import { recordGameResult, getStatsSummary } from "./stats.js?v=23";
 import {
   initStatsUI,
   openStatsPage,
   closeStatsPage,
   showAchievementToasts,
   refreshStatsUI,
-} from "./stats_ui.js?v=22";
+} from "./stats_ui.js?v=23";
 
 const ALL_LOBBY_GAMES = ["monopoly", "uno", "ludo", "memory", "gomoku", "suika", "reaction", "rhythm"];
 const SIMULTANEOUS_GAMES = ["suika", "reaction", "rhythm"];

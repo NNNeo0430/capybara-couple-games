@@ -6,18 +6,18 @@
 // - Comic Cross-Starburst Knockback with Dizzy Halo & High-Spin Return Arc
 // - Multi-Wave Goal Fireworks, Lotus Star Pulse & Unified Skippable Victory Coronation
 // - Non-Blocking Online Animation Sync Queue (ordered, deduplicated, coalesced, adaptive fast-forward)
-import { t, tShort, getLangMode, prefersReducedMotion } from "../i18n.js?v=22";
-import { computeLudoValidTokens, computeLudoDestination, checkLudoWin, LUDO_SAFE_TRACK_SET } from "../core/rules.js?v=22";
-import { createAnimationSyncQueue } from "../core/sync_queue.js?v=22";
-import { sound } from "../audio.js?v=22";
-import { net } from "../network.js?v=22";
-import { getSkinSprite, getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=22";
+import { t, tShort, getLangMode, prefersReducedMotion } from "../i18n.js?v=23";
+import { computeLudoValidTokens, computeLudoDestination, checkLudoWin, LUDO_SAFE_TRACK_SET } from "../core/rules.js?v=23";
+import { createAnimationSyncQueue } from "../core/sync_queue.js?v=23";
+import { sound } from "../audio.js?v=23";
+import { net } from "../network.js?v=23";
+import { getSkinSprite, getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=23";
 import {
   celebrateVictory,
   showUnifiedSettlement,
   dismissUnifiedSettlement,
   spawnFloatingBadge,
-} from "../fx.js?v=22";
+} from "../fx.js?v=23";
 
 // Exact 52-cell clockwise outer perimeter track on 15x15 grid [col, row]
 const LUDO_TRACK = [

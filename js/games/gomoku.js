@@ -1,18 +1,18 @@
 // Capybara Gomoku (水豚五子棋 • Cờ Caro Capybara v22 Wave 2)
 // Zen Luxury Kaya Wood Goban, Dual-Layer Ink/Jade Ripples, Zero-Blur 3-Layer Golden Five-in-a-Row Beam,
 // Non-Blocking Retractable Undo Ghosts, Unified Coronation Settlement & Non-Blocking Online Sync Queue.
-import { t, tShort, prefersReducedMotion } from "../i18n.js?v=22";
-import { checkGomokuFive } from "../core/rules.js?v=22";
-import { createAnimationSyncQueue } from "../core/sync_queue.js?v=22";
-import { sound } from "../audio.js?v=22";
-import { net } from "../network.js?v=22";
-import { getSkinSprite, getSkinSrc, getArcadeImg } from "../skins.js?v=22";
+import { t, tShort, prefersReducedMotion } from "../i18n.js?v=23";
+import { checkGomokuFive } from "../core/rules.js?v=23";
+import { createAnimationSyncQueue } from "../core/sync_queue.js?v=23";
+import { sound } from "../audio.js?v=23";
+import { net } from "../network.js?v=23";
+import { getSkinSprite, getSkinSrc, getArcadeImg } from "../skins.js?v=23";
 import {
   celebrateVictory,
   showUnifiedSettlement,
   dismissUnifiedSettlement,
   spawnFloatingBadge,
-} from "../fx.js?v=22";
+} from "../fx.js?v=23";
 
 const GMK_N = 15;
 const GMK_STARS = [

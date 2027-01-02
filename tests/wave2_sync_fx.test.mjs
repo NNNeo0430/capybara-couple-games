@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { sound, WAVE2_SFX_HOOKS } from "../js/audio.js?v=22";
+import { sound, WAVE2_SFX_HOOKS } from "../js/audio.js?v=23";
 import {
   playStageTransition,
   celebrateVictory,
@@ -12,8 +12,8 @@ import {
   dismissUnifiedSettlement,
   attachButtonFeedback,
   spawnFloatingBadge,
-} from "../js/fx.js?v=22";
-import { net } from "../js/network.js?v=22";
+} from "../js/fx.js?v=23";
+import { net } from "../js/network.js?v=23";
 import { createLudoEngine } from "../js/games/ludo.js";
 import { createMemoryEngine } from "../js/games/memory.js";
 import { createGomokuEngine } from "../js/games/gomoku.js";
@@ -162,7 +162,7 @@ async function waitUntil(predicate, timeoutMs = 2000, stepMs = 15) {
 
 // ==================== 1. Source-Level Static Contracts ====================
 
-test("Wave-2 static guard: all 6 game engines wire sync_queue, expose getSyncStats/destroy, have zero shadowBlur/offset reflows & strict ?v=22 imports", () => {
+test("Wave-2 static guard: all 6 game engines wire sync_queue, expose getSyncStats/destroy, have zero shadowBlur/offset reflows & strict ?v=23 imports", () => {
   for (const g of WAVE2_GAMES) {
     const raw = fs.readFileSync(path.join(ROOT, g.file), "utf-8");
     const code = stripJsComments(raw);
@@ -181,15 +181,15 @@ test("Wave-2 static guard: all 6 game engines wire sync_queue, expose getSyncSta
       `${g.file} must not read offsetWidth/offsetHeight`
     );
 
-    // Every relative ESM import specifier must carry ?v=22 cache-buster
+    // Every relative ESM import specifier must carry ?v=23 cache-buster
     const importMatches = [...code.matchAll(/\bfrom\s+["'](\.[^"']+)["']/g)];
     assert.ok(importMatches.length >= 4, `${g.file} should have relative ESM imports`);
     for (const m of importMatches) {
       const spec = m[1];
       assert.match(
         spec,
-        /\.js\?v=22$/,
-        `${g.file} has illegal non-?v=22 relative import: ${spec}`
+        /\.js\?v=23$/,
+        `${g.file} has illegal non-?v=23 relative import: ${spec}`
       );
     }
   }

@@ -2,18 +2,18 @@
 // 10 Colab Blind-Box Spheres, 3D Crystal Showcase Jar, 2nd-Order Jelly Squash & Bounce Physics Feel,
 // Multi-Layer Juice Droplet & 4-Point Star Bursts, Evolution Radial Flash, Danger Ring Gauge,
 // Incremental HUD DOM Updates & Non-Blocking Online Sync Queue!
-import { t, tShort, prefersReducedMotion } from "../i18n.js?v=22";
-import { createSafeStorage } from "../core/rules.js?v=22";
-import { createAnimationSyncQueue } from "../core/sync_queue.js?v=22";
-import { sound } from "../audio.js?v=22";
-import { net } from "../network.js?v=22";
-import { getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=22";
+import { t, tShort, prefersReducedMotion } from "../i18n.js?v=23";
+import { createSafeStorage } from "../core/rules.js?v=23";
+import { createAnimationSyncQueue } from "../core/sync_queue.js?v=23";
+import { sound } from "../audio.js?v=23";
+import { net } from "../network.js?v=23";
+import { getSkinSrc, getArcadeImg, getArcadeImgSrc } from "../skins.js?v=23";
 import {
   celebrateVictory,
   showUnifiedSettlement,
   dismissUnifiedSettlement,
   spawnFloatingBadge,
-} from "../fx.js?v=22";
+} from "../fx.js?v=23";
 
 function suikaRoundRect(ctx, x, y, w, h, r) {
   if (typeof ctx.roundRect === "function") {

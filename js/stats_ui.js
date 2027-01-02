@@ -1,13 +1,13 @@
 // Stats & Achievements Storybook UI + Gold-Rimmed Achievement Unlock Toast Queue
-import { t, tShort, getLangMode } from "./i18n.js?v=22";
-import { sound } from "./audio.js?v=22";
-import { getSkinSrc, getBadgeImgSrc } from "./skins.js?v=22";
+import { t, tShort, getLangMode } from "./i18n.js?v=23";
+import { sound } from "./audio.js?v=23";
+import { getSkinSrc, getBadgeImgSrc } from "./skins.js?v=23";
 import {
   STATS_GAME_META,
   getStatsSummary,
   resetStats,
   getAchievementById,
-} from "./stats.js?v=22";
+} from "./stats.js?v=23";
 
 const statsUiDeps = {
   openModal: null,

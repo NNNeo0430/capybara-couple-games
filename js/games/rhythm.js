@@ -1,17 +1,17 @@
 // Capybara Orange Rhythm Tap (🥁 橘子节拍大作战 • Đập Nhịp Quýt — Wave 2 FX + Offscreen Sprite Engine)
 // Same-screen 2P 4-lane rhythm battle (2 lanes Lulu P1 + 2 lanes Lumei P2), AI Rival, Online Race,
 // Pre-baked Offscreen Note Sprites & Stage Cache, BPM Beat Pulse, 4-Tier Judge FX, Fever Flame & Non-Blocking Sync Queue!
-import { t, tShort, prefersReducedMotion } from "../i18n.js?v=22";
-import { createAnimationSyncQueue } from "../core/sync_queue.js?v=22";
-import { sound } from "../audio.js?v=22";
-import { net } from "../network.js?v=22";
-import { getSkinSrc, getArcadeImg } from "../skins.js?v=22";
+import { t, tShort, prefersReducedMotion } from "../i18n.js?v=23";
+import { createAnimationSyncQueue } from "../core/sync_queue.js?v=23";
+import { sound } from "../audio.js?v=23";
+import { net } from "../network.js?v=23";
+import { getSkinSrc, getArcadeImg } from "../skins.js?v=23";
 import {
   celebrateVictory,
   showUnifiedSettlement,
   dismissUnifiedSettlement,
   spawnFloatingBadge,
-} from "../fx.js?v=22";
+} from "../fx.js?v=23";
 
 const RHY_WIN_PERFECT = 0.07;  // ±70ms -> +100
 const RHY_WIN_GREAT   = 0.135; // ±135ms -> +65

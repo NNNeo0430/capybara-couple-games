@@ -1,17 +1,17 @@
 // CN-VN Gourmet Memory Match (中越美食翻翻乐 • Lật Thẻ Ẩm Thực Trung-Việt)
 // Wave 2 High-Craft 3D Flip Cards, Starlight Bursts, Tiered Combo HUD, Pure-Visual Turn Pace & Non-Blocking Sync Queue
-import { t, tShort, prefersReducedMotion } from "../i18n.js?v=22";
-import { calcMemoryMatchPoints, evaluateMemoryWinner } from "../core/rules.js?v=22";
-import { createAnimationSyncQueue } from "../core/sync_queue.js?v=22";
-import { sound } from "../audio.js?v=22";
-import { net } from "../network.js?v=22";
-import { getSkinSrc, getArcadeImgSrc } from "../skins.js?v=22";
+import { t, tShort, prefersReducedMotion } from "../i18n.js?v=23";
+import { calcMemoryMatchPoints, evaluateMemoryWinner } from "../core/rules.js?v=23";
+import { createAnimationSyncQueue } from "../core/sync_queue.js?v=23";
+import { sound } from "../audio.js?v=23";
+import { net } from "../network.js?v=23";
+import { getSkinSrc, getArcadeImgSrc } from "../skins.js?v=23";
 import {
   celebrateVictory,
   showUnifiedSettlement,
   dismissUnifiedSettlement,
   spawnFloatingBadge,
-} from "../fx.js?v=22";
+} from "../fx.js?v=23";
 
 const MEM_DISHES = [
   { id: 0,  img: "food_0",  emoji: "🍜", zh: "牛肉河粉",   vi: "Phở Bò",          origin: "🇻🇳" },

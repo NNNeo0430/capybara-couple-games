@@ -1,6 +1,6 @@
 // Unified Motion, Transitions, Settlement Coronation & Celebration FX (8-Game Shared Layer)
-import { sound } from "./audio.js?v=22";
-import { t } from "./i18n.js?v=22";
+import { sound } from "./audio.js?v=23";
+import { t } from "./i18n.js?v=23";
 
 export const FEEDBACK_SELECTOR = [
   ".lobby-btn-big",

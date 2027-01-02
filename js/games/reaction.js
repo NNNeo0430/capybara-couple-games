@@ -1,16 +1,16 @@
 // Capybara Lightning Reaction Duel (⚡ 闪电水豚反应对决 • Đấu Phản Xạ)
 // Same-screen 2P split arena (Portrait top/bottom, Landscape left/right), Keyboard, AI Rival & Online WSS Sync
-import { t, tShort, prefersReducedMotion } from "../i18n.js?v=22";
-import { sound } from "../audio.js?v=22";
-import { net } from "../network.js?v=22";
-import { getSkinSrc } from "../skins.js?v=22";
-import { createAnimationSyncQueue } from "../core/sync_queue.js?v=22";
+import { t, tShort, prefersReducedMotion } from "../i18n.js?v=23";
+import { sound } from "../audio.js?v=23";
+import { net } from "../network.js?v=23";
+import { getSkinSrc } from "../skins.js?v=23";
+import { createAnimationSyncQueue } from "../core/sync_queue.js?v=23";
 import {
   celebrateVictory,
   showUnifiedSettlement,
   dismissUnifiedSettlement,
   spawnFloatingBadge,
-} from "../fx.js?v=22";
+} from "../fx.js?v=23";
 
 const RX_WAIT_MIN_MS = 1500;
 const RX_WAIT_MAX_MS = 4200;
