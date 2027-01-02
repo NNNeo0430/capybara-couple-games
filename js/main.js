@@ -490,6 +490,15 @@ document.addEventListener("keydown", (ev) => {
   }
 
   if (ev.key === "Escape") {
+    const unoWheel = document.getElementById("uno-wheel-overlay");
+    if (unoWheel && !unoWheel.classList.contains("hidden")) {
+      const cancelBtn = document.getElementById("uno-wheel-cancel");
+      if (cancelBtn) {
+        ev.preventDefault();
+        cancelBtn.click();
+        return;
+      }
+    }
     const statsScreen = document.getElementById("stats-screen");
     if (statsScreen && !statsScreen.classList.contains("hidden")) {
       ev.preventDefault();
@@ -542,6 +551,7 @@ const reaction = createReactionEngine(uiCallbacks);
 const rhythm = createRhythmEngine(uiCallbacks);
 
 const gameEngines = { monopoly, uno, ludo, memory, gomoku, suika, reaction, rhythm };
+window.__CAPY_ENGINES__ = { monopoly, uno, net, sound };
 
 function exitAllGames(exceptKey = null) {
   Object.entries(gameEngines).forEach(([k, eng]) => {
