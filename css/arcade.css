@@ -1782,3 +1782,250 @@
     opacity: 0.78;
   }
 }
+
+/* === Wave 2: Suika Merge Battle FX (合成大水豚) === */
+/* Scoped strictly to .suika-* for clean append into css/arcade.css */
+
+.suika-board-wrap {
+  position: relative;
+}
+
+.suika-canvas {
+  border-radius: 16px;
+  transition: box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.suika-board-wrap.suika-danger-near .suika-canvas {
+  box-shadow:
+    0 0 0 2.5px rgba(255, 138, 101, 0.72),
+    0 6px 18px rgba(229, 57, 53, 0.22);
+}
+
+.suika-board-wrap.suika-danger-active .suika-canvas {
+  animation: suika-danger-frame 0.72s ease-in-out infinite alternate;
+}
+
+@keyframes suika-danger-frame {
+  0% {
+    box-shadow:
+      0 0 0 3px rgba(255, 82, 82, 0.85),
+      0 0 18px rgba(229, 57, 53, 0.34);
+  }
+  100% {
+    box-shadow:
+      0 0 0 4.5px rgba(255, 23, 68, 0.96),
+      0 0 26px rgba(229, 57, 53, 0.52);
+  }
+}
+
+/* Score card incremental pop (dual alternating keyframes: zero forced reflow) */
+.suika-score-card {
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.suika-score-card.suika-lead {
+  border-color: #d97706;
+  box-shadow:
+    0 3px 0 var(--wood-border),
+    0 0 0 2px rgba(255, 193, 7, 0.36);
+}
+
+.suika-score-card.suika-score-pop-a {
+  animation: suika-score-pop-a 0.24s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+.suika-score-card.suika-score-pop-b {
+  animation: suika-score-pop-b 0.24s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+@keyframes suika-score-pop-a {
+  0% { transform: scale(1); }
+  42% { transform: scale(1.055); }
+  100% { transform: scale(1); }
+}
+
+@keyframes suika-score-pop-b {
+  0% { transform: scale(1); }
+  42% { transform: scale(1.055); }
+  100% { transform: scale(1); }
+}
+
+/* Race timer final 15s urgency */
+.suika-timer-pill.suika-urgent {
+  background: linear-gradient(180deg, #ff5252 0%, #c62828 100%);
+  animation: suika-timer-urgent 0.65s ease-in-out infinite alternate;
+}
+
+@keyframes suika-timer-urgent {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.06); }
+}
+
+/* Evolution strip sheen & newly evolved tier highlight */
+.suika-next-strip.suika-evo-strip {
+  position: relative;
+  overflow: hidden;
+}
+
+.suika-next-strip.suika-evo-strip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    rgba(255, 248, 200, 0.72) 48%,
+    rgba(255, 213, 79, 0.45) 54%,
+    transparent 80%
+  );
+  transform: translateX(-120%);
+  opacity: 0;
+}
+
+.suika-next-strip.suika-evo-strip.suika-evo-glint-a::after {
+  animation: suika-evo-sheen-a 0.68s ease-out forwards;
+}
+
+.suika-next-strip.suika-evo-strip.suika-evo-glint-b::after {
+  animation: suika-evo-sheen-b 0.68s ease-out forwards;
+}
+
+@keyframes suika-evo-sheen-a {
+  0% { transform: translateX(-120%); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateX(120%); opacity: 0; }
+}
+
+@keyframes suika-evo-sheen-b {
+  0% { transform: translateX(-120%); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateX(120%); opacity: 0; }
+}
+
+.suika-evo-ico {
+  border-radius: 50%;
+}
+
+.suika-evo-ico.suika-just-evolved {
+  opacity: 1;
+  filter: none;
+  box-shadow: 0 0 0 2px #ffb300, 0 0 10px rgba(255, 193, 7, 0.75);
+  animation: suika-evo-pop 0.72s cubic-bezier(0.22, 1.45, 0.36, 1);
+}
+
+@keyframes suika-evo-pop {
+  0% { transform: scale(1.05); }
+  32% { transform: scale(1.48); }
+  64% { transform: scale(0.96); }
+  100% { transform: scale(1.12); }
+}
+
+/* Floating non-blocking combo badge over jar wrap (0px layout shift) */
+.suika-combo-chip {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 14;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-50%, -6px, 0) scale(0.84);
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 2px solid #5d2d0c;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(74, 37, 17, 0.65);
+  box-shadow: 0 3px 0 rgba(74, 37, 17, 0.55), 0 6px 14px rgba(0, 0, 0, 0.16);
+  background: linear-gradient(180deg, #ffa726 0%, #ef6c00 100%);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.suika-combo-chip.show {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+
+.suika-combo-chip.tier-2 {
+  background: linear-gradient(180deg, #ffb74d 0%, #f57c00 100%);
+}
+
+.suika-combo-chip.tier-3 {
+  background: linear-gradient(180deg, #ff7043 0%, #d84315 100%);
+}
+
+.suika-combo-chip.tier-4 {
+  background: linear-gradient(180deg, #ec407a 0%, #ad1457 100%);
+  border-color: #ffd54f;
+  box-shadow:
+    0 3px 0 rgba(93, 45, 12, 0.65),
+    0 0 12px rgba(255, 213, 79, 0.6);
+}
+
+.suika-combo-chip.show.pop-a {
+  animation: suika-combo-pop-a 0.32s cubic-bezier(0.22, 1.45, 0.36, 1);
+}
+
+.suika-combo-chip.show.pop-b {
+  animation: suika-combo-pop-b 0.32s cubic-bezier(0.22, 1.45, 0.36, 1);
+}
+
+@keyframes suika-combo-pop-a {
+  0% { transform: translate3d(-50%, 4px, 0) scale(0.82); }
+  48% { transform: translate3d(-50%, -2px, 0) scale(1.14); }
+  100% { transform: translate3d(-50%, 0, 0) scale(1); }
+}
+
+@keyframes suika-combo-pop-b {
+  0% { transform: translate3d(-50%, 4px, 0) scale(0.82); }
+  48% { transform: translate3d(-50%, -2px, 0) scale(1.14); }
+  100% { transform: translate3d(-50%, 0, 0) scale(1); }
+}
+
+/* Mobile & compact viewport refinements (0px horizontal overflow) */
+@media (max-width: 520px) {
+  .suika-evo-ico {
+    width: 20px;
+    height: 20px;
+  }
+  .suika-evo-arr {
+    font-size: 9px;
+  }
+  .suika-combo-chip {
+    top: 8px;
+    padding: 3px 10px;
+    font-size: 11.5px;
+  }
+}
+
+@media (max-height: 700px) {
+  .suika-next-strip.suika-evo-strip {
+    padding: 2px 6px;
+  }
+  .suika-evo-ico {
+    width: 19px;
+    height: 19px;
+  }
+}
+
+/* Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  .suika-board-wrap.suika-danger-active .suika-canvas {
+    animation: none;
+    box-shadow: 0 0 0 3.5px rgba(229, 57, 53, 0.92);
+  }
+  .suika-score-card.suika-score-pop-a,
+  .suika-score-card.suika-score-pop-b,
+  .suika-timer-pill.suika-urgent,
+  .suika-evo-ico.suika-just-evolved,
+  .suika-combo-chip.show.pop-a,
+  .suika-combo-chip.show.pop-b,
+  .suika-next-strip.suika-evo-strip.suika-evo-glint-a::after,
+  .suika-next-strip.suika-evo-strip.suika-evo-glint-b::after {
+    animation: none;
+  }
+}
+
