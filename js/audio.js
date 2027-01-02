@@ -1,5 +1,5 @@
 // Hybrid Audio Engine: Dual .ogg/.mp3 preference, persistent volume controls, strict autoplay compliance & WebAudio fallback
-import { createSafeStorage } from "./core/rules.js?v=22";
+import { createSafeStorage } from "./core/rules.js?v=23";
 
 const STORAGE_KEY = "capy_audio_prefs_v2";
 const audioStorage = createSafeStorage();
@@ -33,6 +33,38 @@ export const OGG_AVAILABLE = new Set([
   "assets/audio/sfx_achievement.mp3",
 ]);
 
+// Canonical list of all 22 Wave-2 layered SFX hooks across the 6 arcade games (exported for tests & verification)
+export const WAVE2_SFX_HOOKS = Object.freeze([
+  // Ludo (6)
+  "playLudoDiceRoll",
+  "playLudoDiceLand",
+  "playLudoFly",
+  "playLudoKick",
+  "playLudoGoal",
+  "playLudoVictory",
+  // Memory (4)
+  "playMemoryFlip",
+  "playMemoryMatch",
+  "playMemoryMismatch",
+  "playMemoryUrgentTick",
+  // Gomoku (3)
+  "playGomokuPlace",
+  "playGomokuUndo",
+  "playGomokuWin",
+  // Suika (4)
+  "playSuikaDrop",
+  "playSuikaMerge",
+  "playSuikaEvolve",
+  "playSuikaDanger",
+  // Reaction (3)
+  "playReactionSignal",
+  "playReactionJudge",
+  "playReactionStreak",
+  // Rhythm (2)
+  "playRhythmJudge",
+  "playRhythmFever",
+]);
+
 function clamp01(v, fallback) {
   const n = Number(v);
   if (!Number.isFinite(n)) return fallback;
@@ -47,7 +79,7 @@ function preferOggRel(mp3Rel) {
 }
 
 function resolveAsset(relPath) {
-  if (window.__INLINE_ASSETS__ && window.__INLINE_ASSETS__[relPath]) {
+  if (typeof window !== "undefined" && window.__INLINE_ASSETS__ && window.__INLINE_ASSETS__[relPath]) {
     return window.__INLINE_ASSETS__[relPath];
   }
   return `./${relPath}?v=${AUDIO_VER}`;
@@ -97,6 +129,13 @@ const SFX_PATHS = {
   countdown_tick: "assets/audio/sfx_countdown_tick.mp3",
   countdown_go:   "assets/audio/sfx_countdown_go.mp3",
   achievement:    "assets/audio/sfx_achievement.mp3",
+  // Future Colab Wave-2 SFX replacement slots (leave unset until audio files ship to avoid HTTP 404):
+  // ludo_dice_roll, ludo_dice_land, ludo_fly, ludo_kick, ludo_goal, ludo_victory,
+  // memory_flip, memory_match, memory_mismatch, memory_urgent_tick,
+  // gomoku_place, gomoku_undo, gomoku_win,
+  // suika_drop, suika_merge, suika_evolve, suika_danger,
+  // reaction_signal, reaction_judge, reaction_streak,
+  // rhythm_judge, rhythm_fever
 };
 
 class SoundManager {
@@ -113,6 +152,7 @@ class SoundManager {
     this.sfxLoading = {};
     this.sfxFallbackNodes = {};
     this._preloadTimers = new Set();
+    this._lastSuikaDangerAt = 0;
     this.sfxPreloaded = false;
     this.unlocked = false;
 
@@ -132,10 +172,15 @@ class SoundManager {
     });
   }
 
+  get sfxOn() {
+    return !this.sfxMuted && this.unlocked && this.sfxVolume > 0;
+  }
+
   _ensureCtx() {
     if (!this.unlocked) return null;
     if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
+      const g = typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : null);
+      const AC = g && (g.AudioContext || g.webkitAudioContext);
       if (AC) this.ctx = new AC();
     }
     if (this.ctx && this.ctx.state === "suspended") {
@@ -154,7 +199,7 @@ class SoundManager {
   }
 
   _preloadSfx() {
-    if (this.sfxPreloaded || !this.unlocked) return;
+    if (this.sfxPreloaded || !this.unlocked || typeof window === "undefined" || typeof document === "undefined") return;
     this.sfxPreloaded = true;
     const entries = Object.entries(SFX_PATHS);
     entries.forEach(([key, mp3Rel], idx) => {
@@ -396,7 +441,7 @@ class SoundManager {
     if (ctx && !buf) this._decodeSfxKey(key);
 
     const mp3Rel = SFX_PATHS[key];
-    if (!mp3Rel) return false;
+    if (!mp3Rel || typeof Audio === "undefined") return false;
     try {
       let base = this.sfxFallbackNodes[key];
       if (!base) {
@@ -448,6 +493,64 @@ class SoundManager {
       bp.type = "bandpass";
       bp.frequency.setValueAtTime(freq, t0);
       bp.Q.setValueAtTime(3.2, t0);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(effVol, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      noise.connect(bp);
+      bp.connect(gain);
+      gain.connect(ctx.destination);
+      noise.start(t0);
+    } catch (e) {}
+  }
+
+  _playSweep({ startFreq, endFreq, type = "sine", duration = 0.12, delay = 0, vol = 0.1, attack = 0.008 } = {}) {
+    if (!this.sfxOn) return;
+    const effVol = Math.min(0.55, Math.max(0.002, vol * this._sfxScale()));
+    const f0 = Math.max(24, Number(startFreq) || 440);
+    const f1 = Math.max(24, Number(endFreq) || f0);
+    const dur = Math.max(0.025, Number(duration) || 0.12);
+    const atk = Math.min(dur * 0.4, Math.max(0.003, Number(attack) || 0.008));
+    try {
+      const ctx = this._ensureCtx();
+      if (!ctx) return;
+      const t0 = ctx.currentTime + Math.max(0, Number(delay) || 0);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f0, t0);
+      osc.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(effVol, t0 + atk);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.008);
+    } catch (e) {}
+  }
+
+  _playSoftNoise({ delay = 0, duration = 0.045, freq = 1500, q = 2.4, vol = 0.14, decay = 0.012 } = {}) {
+    if (!this.sfxOn) return;
+    const effVol = Math.min(0.55, Math.max(0.002, vol * this._sfxScale()));
+    const dur = Math.max(0.018, Number(duration) || 0.045);
+    try {
+      const ctx = this._ensureCtx();
+      if (!ctx) return;
+      const t0 = ctx.currentTime + Math.max(0, Number(delay) || 0);
+      const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      const tau = Math.max(0.002, Number(decay) || 0.012);
+      for (let i = 0; i < len; i++) {
+        const env = Math.exp(-i / (ctx.sampleRate * tau));
+        data[i] = (Math.random() * 2 - 1) * env;
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(Math.max(120, Number(freq) || 1500), t0);
+      bp.Q.setValueAtTime(Math.max(0.5, Number(q) || 2.4), t0);
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(effVol, t0);
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
@@ -803,9 +906,318 @@ class SoundManager {
       this.playTone(f, "triangle", 0.24, 0.03 + i * 0.065, 0.085);
     });
   }
+
+  // ============== Wave-2 Layered 6-Game Dedicated SFX Hooks (22 Channels, Colab-Ready) ==============
+  // Each hook first checks _playSample("<key>") so dropping generated audio into SFX_PATHS / OGG_AVAILABLE
+  // seamlessly upgrades to sampled SFX with zero gameplay code changes and zero HTTP 404s until shipped.
+
+  // --- 1. Ludo / 飞行棋 (6) ---
+  playLudoDiceRoll() {
+    if (!this.sfxOn) return;
+    if (this._playSample("ludo_dice_roll", 0.92, { rateJitter: 0.04 })) return;
+    this._playSample("dice", 0.72, { rateJitter: 0.06 });
+    [
+      [0.01, 1880, 0.11],
+      [0.08, 1620, 0.14],
+      [0.17, 1450, 0.14],
+      [0.27, 1740, 0.11],
+      [0.38, 1980, 0.08],
+    ].forEach(([d, f, v]) => this._playWoodClick(d, f, v));
+  }
+
+  playLudoDiceLand(steps = 1) {
+    if (!this.sfxOn) return;
+    if (this._playSample("ludo_dice_land", 0.9)) return;
+    const s = Math.max(1, Math.min(6, Number(steps) || 1));
+    this._playWoodClick(0, 1280, 0.18);
+    if (s >= 6) {
+      [783.99, 987.77, 1174.66].forEach((f, i) => {
+        this.playTone(f, i === 0 ? "triangle" : "sine", 0.14, 0.012 + i * 0.042, 0.085);
+      });
+    } else {
+      const root = 523.25 + (s - 1) * 34;
+      this.playTone(root, "triangle", 0.085, 0.012, 0.08);
+      this.playTone(root * 1.25, "sine", 0.12, 0.05, 0.07);
+    }
+  }
+
+  playLudoFly(isShortcut = false) {
+    if (!this.sfxOn) return;
+    if (this._playSample("ludo_fly", 0.88, { rateJitter: 0.04 })) return;
+    const mode = typeof isShortcut === "string" ? isShortcut.toLowerCase() : (isShortcut ? "shortcut" : "hop");
+    if (mode === "shortcut" || mode === "super" || mode === "fly") {
+      this._playSoftNoise({ delay: 0, duration: 0.17, freq: 1950, q: 1.4, vol: 0.11, decay: 0.055 });
+      this._playSweep({ startFreq: 440, endFreq: 940, type: "sine", duration: 0.19, delay: 0.01, vol: 0.095 });
+      [659.25, 880, 1318.51].forEach((f, i) => {
+        this.playTone(f, "triangle", 0.15, 0.04 + i * 0.05, 0.075);
+      });
+    } else if (mode === "takeoff") {
+      this._playWoodClick(0, 1580, 0.12);
+      this._playSweep({ startFreq: 340, endFreq: 740, type: "triangle", duration: 0.15, delay: 0.01, vol: 0.09 });
+      this.playTone(880, "sine", 0.12, 0.09, 0.07);
+    } else if (mode === "jump" || mode === "boost") {
+      this._playSweep({ startFreq: 480, endFreq: 784, type: "triangle", duration: 0.09, delay: 0, vol: 0.085 });
+      this._playSweep({ startFreq: 659, endFreq: 1046.5, type: "sine", duration: 0.11, delay: 0.065, vol: 0.085 });
+    } else {
+      this._playSweep({ startFreq: 430, endFreq: 640, type: "sine", duration: 0.068, delay: 0, vol: 0.075 });
+      this._playWoodClick(0.036, 1520, 0.075);
+    }
+  }
+
+  playLudoKick() {
+    if (!this.sfxOn) return;
+    if (this._playSample("ludo_kick", 0.92)) return;
+    this._playSweep({ startFreq: 270, endFreq: 98, type: "triangle", duration: 0.11, delay: 0, vol: 0.13 });
+    this._playSoftNoise({ delay: 0.005, duration: 0.05, freq: 1120, q: 1.8, vol: 0.16, decay: 0.014 });
+    this._playSweep({ startFreq: 760, endFreq: 280, type: "sine", duration: 0.2, delay: 0.055, vol: 0.09 });
+  }
+
+  playLudoGoal(isFinish = false) {
+    if (!this.sfxOn) return;
+    if (this._playSample("ludo_goal", 0.94)) return;
+    this._playSoftNoise({ delay: 0.02, duration: 0.09, freq: 2600, q: 1.6, vol: 0.08, decay: 0.03 });
+    const notes = isFinish
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0]
+      : [523.25, 659.25, 783.99, 1046.5, 1318.51];
+    notes.forEach((f, i) => {
+      this.playTone(f, i % 2 === 0 ? "triangle" : "sine", 0.2, i * 0.055, 0.088);
+    });
+  }
+
+  playLudoVictory() {
+    if (!this.sfxOn) return;
+    if (this._playSample("ludo_victory", 0.95)) return;
+    this._playSample("win", 0.85);
+    this.playTone(261.63, "triangle", 0.42, 0, 0.075);
+    [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((f, i) => {
+      this.playTone(f, i % 2 === 0 ? "triangle" : "sine", 0.25, 0.03 + i * 0.065, 0.085);
+    });
+  }
+
+  // --- 2. Memory / 翻翻乐 (4) ---
+  playMemoryFlip() {
+    if (!this.sfxOn) return;
+    if (this._playSample("memory_flip", 0.88, { rateJitter: 0.05 })) return;
+    this._playSoftNoise({ delay: 0, duration: 0.042, freq: 2200, q: 1.8, vol: 0.12, decay: 0.011 });
+    this._playSweep({ startFreq: 480, endFreq: 790, type: "triangle", duration: 0.062, delay: 0.008, vol: 0.075 });
+  }
+
+  playMemoryMatch(streak = 1) {
+    if (!this.sfxOn) return;
+    if (this._playSample("memory_match", 0.9)) return;
+    const s = Math.max(1, Math.min(7, Number(streak) || 1));
+    const lift = Math.pow(1.06, s - 1);
+    const triad = s >= 3 ? [523.25, 659.25, 783.99, 1046.5, 1318.51] : [523.25, 659.25, 783.99, 1046.5];
+    triad.forEach((f, i) => {
+      this.playTone(f * lift, i % 2 === 0 ? "sine" : "triangle", 0.19, i * 0.048, 0.092);
+    });
+  }
+
+  playMemoryMismatch() {
+    if (!this.sfxOn) return;
+    if (this._playSample("memory_mismatch", 0.84)) return;
+    this._playWoodClick(0, 960, 0.1);
+    this.playTone(392.0, "triangle", 0.11, 0.01, 0.082);
+    this.playTone(329.63, "triangle", 0.15, 0.09, 0.078);
+  }
+
+  playMemoryUrgentTick(level = 1) {
+    if (!this.sfxOn) return;
+    if (this._playSample("memory_urgent_tick", 0.78)) return;
+    const lvl = Math.max(1, Math.min(3, Number(level) || 1));
+    const pitch = lvl >= 2 ? 960 : 820;
+    const vol = lvl >= 2 ? 0.082 : 0.062;
+    this._playWoodClick(0, 1480 + lvl * 140, 0.095);
+    this.playTone(pitch, "sine", 0.055, 0, vol);
+    if (lvl >= 2) {
+      this.playTone(pitch * 1.15, "sine", 0.05, 0.095, vol * 0.78);
+    }
+  }
+
+  // --- 3. Gomoku / 五子棋 (3) ---
+  playGomokuPlace(isBlack = true) {
+    if (!this.sfxOn) return;
+    if (this._playSample("gomoku_place", 0.92, { rateJitter: 0.04 })) return;
+    if (isBlack) {
+      this._playWoodClick(0, 1460, 0.2);
+      this.playTone(340, "sine", 0.055, 0, 0.088);
+      this.playTone(960, "triangle", 0.028, 0, 0.082);
+    } else {
+      this._playWoodClick(0, 1780, 0.19);
+      this.playTone(410, "sine", 0.05, 0, 0.082);
+      this.playTone(1140, "triangle", 0.026, 0, 0.078);
+    }
+  }
+
+  playGomokuUndo() {
+    if (!this.sfxOn) return;
+    if (this._playSample("gomoku_undo", 0.86)) return;
+    this._playSoftNoise({ delay: 0, duration: 0.036, freq: 1620, q: 2.0, vol: 0.1, decay: 0.01 });
+    this._playSweep({ startFreq: 680, endFreq: 440, type: "sine", duration: 0.095, delay: 0.005, vol: 0.08 });
+    this.playTone(523.25, "triangle", 0.08, 0.055, 0.058);
+  }
+
+  playGomokuWin() {
+    if (!this.sfxOn) return;
+    if (this._playSample("gomoku_win", 0.94)) return;
+    this._playSample("win", 0.78);
+    // Warm pentatonic koto/guzheng victory sweep
+    [523.25, 587.33, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => {
+      this.playTone(f, i % 2 === 0 ? "triangle" : "sine", 0.26, i * 0.052, 0.092);
+    });
+  }
+
+  // --- 4. Suika / 合成大水豚 (4) ---
+  playSuikaDrop(tier = 0) {
+    if (!this.sfxOn) return;
+    if (this._playSample("suika_drop", 0.86, { rateJitter: 0.05 })) return;
+    const t = Math.max(0, Math.min(9, Number(tier) || 0));
+    this._playSweep({
+      startFreq: 360 - t * 15,
+      endFreq: 210 - t * 8,
+      type: "sine",
+      duration: 0.072,
+      delay: 0,
+      vol: 0.088,
+    });
+    this._playSweep({
+      startFreq: 235 - t * 7,
+      endFreq: 335 - t * 11,
+      type: "triangle",
+      duration: 0.062,
+      delay: 0.044,
+      vol: 0.068,
+    });
+  }
+
+  playSuikaMerge(tier = 1, combo = 1) {
+    if (!this.sfxOn) return;
+    if (this._playSample("suika_merge", 0.9, { rateJitter: 0.04 })) return;
+    const t = Math.max(0, Math.min(9, Number(tier) || 1));
+    const c = Math.max(1, Math.min(6, Number(combo) || 1));
+    const comboLift = Math.pow(1.05, c - 1);
+    const base = (310 + t * 42) * comboLift;
+    this._playSweep({ startFreq: base * 0.82, endFreq: base * 1.62, type: "sine", duration: 0.082, delay: 0, vol: 0.1 });
+    this.playTone(base * 1.25, "triangle", 0.11, 0.028, 0.085);
+    this.playTone(base * 1.5, "sine", 0.14, 0.06, 0.078);
+    this._playWoodClick(0.008, 1950 + t * 90, 0.075);
+  }
+
+  playSuikaEvolve(tier = 6) {
+    if (!this.sfxOn) return;
+    if (this._playSample("suika_evolve", 0.94)) return;
+    const t = Math.max(5, Math.min(9, Number(tier) || 6));
+    const shift = Math.pow(1.045, t - 6);
+    this._playSoftNoise({ delay: 0.02, duration: 0.11, freq: 2900, q: 1.5, vol: 0.085, decay: 0.036 });
+    [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98].forEach((f, i) => {
+      this.playTone(f * shift, i % 2 === 0 ? "triangle" : "sine", 0.22, i * 0.046, 0.092);
+    });
+  }
+
+  playSuikaDanger() {
+    if (!this.sfxOn) return;
+    const now = Date.now();
+    if (now - this._lastSuikaDangerAt < 650) return;
+    this._lastSuikaDangerAt = now;
+    if (this._playSample("suika_danger", 0.84)) return;
+    this.playTone(523.25, "triangle", 0.095, 0, 0.078);
+    this.playTone(440.0, "triangle", 0.12, 0.105, 0.072);
+  }
+
+  // --- 5. Reaction / 闪电反应对决 (3) ---
+  playReactionSignal(isFake = false) {
+    if (!this.sfxOn) return;
+    if (this._playSample("reaction_signal", 0.9)) return;
+    if (isFake) {
+      this._playSweep({ startFreq: 290, endFreq: 190, type: "triangle", duration: 0.13, delay: 0, vol: 0.105, attack: 0.005 });
+      this._playSoftNoise({ delay: 0.01, duration: 0.055, freq: 760, q: 2.0, vol: 0.12, decay: 0.016 });
+    } else {
+      this._playWoodClick(0, 2250, 0.11);
+      this.playTone(1046.5, "sine", 0.11, 0, 0.105);
+      this.playTone(1567.98, "triangle", 0.14, 0.02, 0.085);
+    }
+  }
+
+  playReactionJudge(grade = "good") {
+    if (!this.sfxOn) return;
+    if (this._playSample("reaction_judge", 0.9)) return;
+    const g = String(grade || "good").trim().toLowerCase();
+    if (g === "s" || g === "god" || g === "godlike" || g === "lightning" || g === "perfect") {
+      this._playWoodClick(0, 2350, 0.13);
+      [880, 1108.73, 1318.51, 1760].forEach((f, i) => {
+        this.playTone(f, i % 2 === 0 ? "triangle" : "sine", 0.16, i * 0.032, 0.095);
+      });
+    } else if (g === "a" || g === "fast" || g === "flash" || g === "great") {
+      [783.99, 1174.66, 1567.98].forEach((f, i) => {
+        this.playTone(f, "sine", 0.15, i * 0.038, 0.09);
+      });
+    } else if (g === "b" || g === "agile" || g === "good") {
+      this.playTone(659.25, "sine", 0.11, 0, 0.088);
+      this.playTone(987.77, "sine", 0.14, 0.045, 0.085);
+    } else if (g === "c" || g === "steady" || g === "ok" || g === "slow") {
+      this.playTone(523.25, "triangle", 0.1, 0, 0.082);
+      this.playTone(659.25, "sine", 0.12, 0.055, 0.075);
+    } else {
+      // foul / miss / trap / false_start
+      this._playWoodClick(0, 820, 0.16);
+      this._playSweep({ startFreq: 265, endFreq: 145, type: "triangle", duration: 0.17, delay: 0.01, vol: 0.105 });
+    }
+  }
+
+  playReactionStreak(streak = 2) {
+    if (!this.sfxOn) return;
+    if (this._playSample("reaction_streak", 0.9)) return;
+    const s = Math.max(2, Math.min(6, Number(streak) || 2));
+    const lift = Math.pow(1.06, s - 2);
+    this._playSoftNoise({ delay: 0, duration: 0.095, freq: 1850, q: 1.5, vol: 0.1, decay: 0.032 });
+    [587.33, 739.99, 880, 1174.66].forEach((f, i) => {
+      this.playTone(f * lift, "triangle", 0.16, 0.02 + i * 0.042, 0.085);
+    });
+  }
+
+  // --- 6. Rhythm / 橘子节拍战 (2) ---
+  playRhythmJudge(grade = "perfect", combo = 1, lane = null) {
+    if (!this.sfxOn) return;
+    if (this._playSample("rhythm_judge", 0.88, { rateJitter: 0.03 })) return;
+    const g = String(grade || "perfect").trim().toLowerCase();
+    const c = Math.max(1, Math.min(25, Number(combo) || 1));
+    const comboLift = 1 + Math.min(0.18, (c - 1) * 0.008);
+    const laneSteps = [1.0, 1.059, 1.122, 1.189];
+    const laneMul = lane !== null && Number.isFinite(Number(lane)) ? laneSteps[Math.abs(Math.trunc(Number(lane))) % 4] : 1.0;
+
+    if (g === "perfect" || g === "p") {
+      this._playWoodClick(0, 2120, 0.14);
+      this.playTone(1046.5 * comboLift * laneMul, "sine", 0.095, 0, 0.095);
+      this.playTone(1567.98 * comboLift, "triangle", 0.11, 0.018, 0.072);
+    } else if (g === "great" || g === "gr") {
+      this._playWoodClick(0, 1680, 0.12);
+      this.playTone(880 * laneMul, "sine", 0.088, 0, 0.088);
+    } else if (g === "good" || g === "gd") {
+      this._playWoodClick(0, 1280, 0.1);
+      this.playTone(659.25 * laneMul, "triangle", 0.078, 0, 0.076);
+    } else {
+      // miss
+      this._playSweep({ startFreq: 215, endFreq: 138, type: "triangle", duration: 0.095, delay: 0, vol: 0.075 });
+    }
+  }
+
+  playRhythmFever(active = true) {
+    if (!this.sfxOn) return;
+    if (this._playSample("rhythm_fever", 0.92)) return;
+    if (active) {
+      this._playSoftNoise({ delay: 0, duration: 0.12, freq: 2450, q: 1.5, vol: 0.1, decay: 0.04 });
+      [587.33, 739.99, 880, 1174.66, 1479.98].forEach((f, i) => {
+        this.playTone(f, i % 2 === 0 ? "triangle" : "sine", 0.2, i * 0.045, 0.09);
+      });
+    } else {
+      this._playSweep({ startFreq: 880, endFreq: 523.25, type: "sine", duration: 0.16, delay: 0, vol: 0.068 });
+    }
+  }
 }
 
 export const sound = new SoundManager();
 
-window.addEventListener("pointerdown", () => sound.unlock(), { once: true, passive: true });
-window.addEventListener("keydown", () => sound.unlock(), { once: true, passive: true });
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("pointerdown", () => sound.unlock(), { once: true, passive: true });
+  window.addEventListener("keydown", () => sound.unlock(), { once: true, passive: true });
+}

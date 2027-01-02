@@ -10,29 +10,34 @@ import {
   prefersReducedMotion,
   QUICK_CHATS,
   QUICK_EMOTES,
-} from "./i18n.js?v=22";
-import { createSafeStorage } from "./core/rules.js?v=22";
-import { sound } from "./audio.js?v=22";
-import { celebrateVictory, attachButtonFeedback } from "./fx.js?v=22";
-import { net } from "./network.js?v=22";
-import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, activeSkins, getSkinSrc } from "./skins.js?v=22";
-import { initPwa, promptPwaInstall, previewUpdateBanner, warmOfflineCache, refreshPwaBannerLang } from "./pwa.js?v=22";
-import { createMonopolyEngine } from "./monopoly/engine.js?v=22";
-import { createUnoEngine } from "./uno/uno.js?v=22";
-import { createLudoEngine } from "./games/ludo.js?v=22";
-import { createMemoryEngine } from "./games/memory.js?v=22";
-import { createGomokuEngine } from "./games/gomoku.js?v=22";
-import { createSuikaEngine } from "./games/suika.js?v=22";
-import { createReactionEngine } from "./games/reaction.js?v=22";
-import { createRhythmEngine } from "./games/rhythm.js?v=22";
-import { recordGameResult, getStatsSummary } from "./stats.js?v=22";
+} from "./i18n.js?v=23";
+import { createSafeStorage } from "./core/rules.js?v=23";
+import { sound } from "./audio.js?v=23";
+import {
+  celebrateVictory,
+  attachButtonFeedback,
+  playStageTransition,
+  dismissUnifiedSettlement,
+} from "./fx.js?v=23";
+import { net } from "./network.js?v=23";
+import { initAllVisualAssets, setSkin, refreshSkinDOM, buildSkinModalContent, activeSkins, getSkinSrc } from "./skins.js?v=23";
+import { initPwa, promptPwaInstall, previewUpdateBanner, warmOfflineCache, refreshPwaBannerLang } from "./pwa.js?v=23";
+import { createMonopolyEngine } from "./monopoly/engine.js?v=23";
+import { createUnoEngine } from "./uno/uno.js?v=23";
+import { createLudoEngine } from "./games/ludo.js?v=23";
+import { createMemoryEngine } from "./games/memory.js?v=23";
+import { createGomokuEngine } from "./games/gomoku.js?v=23";
+import { createSuikaEngine } from "./games/suika.js?v=23";
+import { createReactionEngine } from "./games/reaction.js?v=23";
+import { createRhythmEngine } from "./games/rhythm.js?v=23";
+import { recordGameResult, getStatsSummary } from "./stats.js?v=23";
 import {
   initStatsUI,
   openStatsPage,
   closeStatsPage,
   showAchievementToasts,
   refreshStatsUI,
-} from "./stats_ui.js?v=22";
+} from "./stats_ui.js?v=23";
 
 const ALL_LOBBY_GAMES = ["monopoly", "uno", "ludo", "memory", "gomoku", "suika", "reaction", "rhythm"];
 const SIMULTANEOUS_GAMES = ["suika", "reaction", "rhythm"];
@@ -94,6 +99,7 @@ function addConnectedTimer(fn, ms) {
 }
 
 function clearTransientUI({ hideToast = false } = {}) {
+  dismissUnifiedSettlement();
   if (hideToast && toastTimer) {
     clearTimeout(toastTimer);
     toastTimer = null;
@@ -360,7 +366,18 @@ function isVictoryModal({ ribbon = "", icon = "", title = "", celebrate = false 
   return /(🏆|👑|夺冠|获胜|大赢家|冠军|称王|vô địch|chiến thắng|thắng ván)/i.test(hay);
 }
 
-function openModal({ ribbon, icon, title, desc, price, buttons = [], customHtmlReady = false, celebrate = false }) {
+function openModal({
+  ribbon,
+  icon,
+  title,
+  desc,
+  price,
+  buttons = [],
+  customHtmlReady = false,
+  celebrate = false,
+  celebrateColor = "",
+  celebrateIntensity = "normal",
+}) {
   const backdrop = document.getElementById("modal-backdrop");
   const card = document.getElementById("modal-card");
   const wasHidden = backdrop && backdrop.classList.contains("hidden");
@@ -421,7 +438,12 @@ function openModal({ ribbon, icon, title, desc, price, buttons = [], customHtmlR
   }
 
   if (isVictoryModal({ ribbon, icon, title, celebrate })) {
-    celebrateVictory({ title: title || "" });
+    const cOpts = typeof celebrate === "object" && celebrate !== null ? celebrate : {};
+    celebrateVictory({
+      title: cOpts.title ?? (title || ""),
+      color: cOpts.color ?? celebrateColor,
+      intensity: cOpts.intensity ?? celebrateIntensity,
+    });
   }
 
   requestAnimationFrame(() => {
@@ -551,7 +573,7 @@ const reaction = createReactionEngine(uiCallbacks);
 const rhythm = createRhythmEngine(uiCallbacks);
 
 const gameEngines = { monopoly, uno, ludo, memory, gomoku, suika, reaction, rhythm };
-window.__CAPY_ENGINES__ = { monopoly, uno, net, sound };
+window.__CAPY_ENGINES__ = { ...gameEngines, net, sound };
 
 function exitAllGames(exceptKey = null) {
   Object.entries(gameEngines).forEach(([k, eng]) => {
@@ -599,6 +621,7 @@ function setGameShellMode(mode) {
     clearTransientUI({ hideToast: true });
     exitAllGames(null);
     lobbyEl.classList.remove("hidden");
+    playStageTransition(lobbyEl, { direction: "back" });
     unoEl.classList.add("hidden");
     if (arcadeEl) {
       arcadeEl.classList.add("hidden");
@@ -609,6 +632,7 @@ function setGameShellMode(mode) {
     return;
   }
 
+  dismissUnifiedSettlement();
   lobbyEl.classList.add("hidden");
   closeStatsPage();
   exitAllGames(mode);
@@ -619,14 +643,24 @@ function setGameShellMode(mode) {
     if (arcadeEl) { arcadeEl.classList.add("hidden"); arcadeEl.innerHTML = ""; }
     appEl.classList.add("monopoly-active");
     if (btnMap) btnMap.style.display = "inline-flex";
+    const topHud = appEl.querySelector(".top-hud");
+    const boardCanvas = document.getElementById("board-canvas");
+    const bottomDock = appEl.querySelector(".bottom-dock");
+    if (topHud) playStageTransition(topHud, { direction: "enter" });
+    if (boardCanvas) playStageTransition(boardCanvas, { direction: "enter" });
+    if (bottomDock) playStageTransition(bottomDock, { direction: "enter" });
   } else if (mode === "uno") {
     unoEl.classList.remove("hidden");
+    playStageTransition(unoEl, { direction: "enter" });
     if (arcadeEl) { arcadeEl.classList.add("hidden"); arcadeEl.innerHTML = ""; }
     appEl.classList.add("uno-active");
     updateMapButtonUI();
   } else {
     unoEl.classList.add("hidden");
-    if (arcadeEl) arcadeEl.classList.remove("hidden");
+    if (arcadeEl) {
+      arcadeEl.classList.remove("hidden");
+      playStageTransition(arcadeEl, { direction: "enter" });
+    }
     appEl.classList.add("minigame-active", `${mode}-active`);
     updateMapButtonUI();
   }
@@ -1406,6 +1440,12 @@ function syncLangUI() {
   refreshPwaBannerLang();
 }
 
+function openStatsPageWithTransition() {
+  openStatsPage();
+  const statsScreen = document.getElementById("stats-screen");
+  if (statsScreen) playStageTransition(statsScreen, { direction: "enter" });
+}
+
 // ============== Expose clean window bindings for HTML buttons ==============
 window.app = {
   selectLobbyGame,
@@ -1430,7 +1470,7 @@ window.app = {
   openSkinModal,
   openAudioModal,
   openQuickChatModal,
-  openStatsPage,
+  openStatsPage: openStatsPageWithTransition,
   closeStatsPage,
   recordResult,
   getStatsSummary,

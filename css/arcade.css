@@ -704,3 +704,1328 @@
   font-weight: 900;
   color: #9e6b43;
 }
+
+
+/* === Wave 2: Ludo FX === */
+.ludo-dice-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 36;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  background: radial-gradient(circle at center, rgba(35, 16, 6, 0.28) 0%, rgba(35, 16, 6, 0) 68%);
+}
+.ludo-dice-overlay.is-six {
+  background: radial-gradient(circle at center, rgba(124, 72, 6, 0.34) 0%, rgba(35, 16, 6, 0) 72%);
+}
+.ludo-dice-overlay.hidden {
+  display: none;
+}
+
+.ludo-dice-toss-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.ludo-dice-scene {
+  width: 82px;
+  height: 82px;
+  perspective: 520px;
+  filter: none;
+  will-change: transform;
+}
+
+.ludo-cube {
+  will-change: transform;
+}
+
+.ludo-dice-toss-wrap.tossing .ludo-dice-scene {
+  animation: ludoDiceParabolicToss 0.52s cubic-bezier(0.24, 0.84, 0.42, 1) forwards;
+}
+@keyframes ludoDiceParabolicToss {
+  0%   { transform: translate3d(0, 34px, 0) scale(0.72); }
+  36%  { transform: translate3d(0, -44px, 0) scale(1.22); }
+  72%  { transform: translate3d(0, 5px, 0) scale(0.95); }
+  86%  { transform: translate3d(0, -10px, 0) scale(1.05); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.ludo-dice-ground-shadow {
+  width: 72px;
+  height: 18px;
+  margin-top: 11px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(38, 16, 5, 0.54) 0%, rgba(38, 16, 5, 0) 72%);
+  transition: transform 0.22s ease, opacity 0.22s ease;
+  will-change: transform, opacity;
+}
+.ludo-dice-toss-wrap.tossing .ludo-dice-ground-shadow {
+  animation: ludoDiceShadowBounce 0.52s ease-out forwards;
+}
+@keyframes ludoDiceShadowBounce {
+  0%   { transform: scale(0.8); opacity: 0.45; }
+  36%  { transform: scale(0.44); opacity: 0.2; }
+  72%  { transform: scale(1.14); opacity: 0.7; }
+  86%  { transform: scale(0.86); opacity: 0.46; }
+  100% { transform: scale(1); opacity: 0.6; }
+}
+
+.ludo-dice-land-ring {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 4px solid #ffd54f;
+  transform: translate(-50%, -50%) scale(0.5);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.ludo-dice-land-ring.burst {
+  animation: ludoDiceImpactRing 0.46s cubic-bezier(0.16, 0.9, 0.3, 1) forwards;
+}
+.ludo-dice-land-ring.secondary {
+  border-width: 3px;
+  border-color: #fff59d;
+}
+.ludo-dice-land-ring.secondary.burst {
+  animation: ludoDiceImpactRingSix 0.54s 0.06s cubic-bezier(0.16, 0.9, 0.3, 1) forwards;
+}
+.ludo-dice-overlay.is-six .ludo-dice-land-ring {
+  border-color: #ffca28;
+}
+@keyframes ludoDiceImpactRing {
+  0%   { transform: translate(-50%, -50%) scale(0.62); opacity: 0.95; }
+  100% { transform: translate(-50%, -50%) scale(2.05); opacity: 0; }
+}
+@keyframes ludoDiceImpactRingSix {
+  0%   { transform: translate(-50%, -50%) scale(0.75); opacity: 0.9; }
+  100% { transform: translate(-50%, -50%) scale(2.45); opacity: 0; }
+}
+
+.ludo-dice-six-stars {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.ludo-dice-six-stars span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 16px;
+  font-weight: 900;
+  color: #fff59d;
+  text-shadow: 0 1px 0 #7b3200;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.4);
+}
+.ludo-dice-six-stars span:nth-child(1) { --lx: -62px; --ly: -44px; }
+.ludo-dice-six-stars span:nth-child(2) { --lx: 62px;  --ly: -44px; }
+.ludo-dice-six-stars span:nth-child(3) { --lx: -72px; --ly: 6px; }
+.ludo-dice-six-stars span:nth-child(4) { --lx: 72px;  --ly: 6px; }
+.ludo-dice-six-stars span:nth-child(5) { --lx: -44px; --ly: 52px; }
+.ludo-dice-six-stars span:nth-child(6) { --lx: 44px;  --ly: 52px; }
+
+.ludo-dice-six-stars.burst span {
+  animation: ludoSixStarBurst 0.56s cubic-bezier(0.18, 0.88, 0.32, 1) forwards;
+}
+@keyframes ludoSixStarBurst {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.45) rotate(0deg); }
+  22%  { opacity: 1; transform: translate(calc(-50% + var(--lx) * 0.55), calc(-50% + var(--ly) * 0.55)) scale(1.22) rotate(45deg); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--lx)), calc(-50% + var(--ly))) scale(0.7) rotate(135deg); }
+}
+
+.ludo-cube.landed.six-glow .cube-face.active-face {
+  border-color: #ff9800;
+  box-shadow:
+    inset 0 3px 6px rgba(255, 255, 255, 0.98),
+    inset 0 -5px 9px rgba(230, 145, 20, 0.42),
+    0 0 20px rgba(255, 213, 79, 0.9);
+}
+
+.ludo-dice-pop {
+  margin-top: 10px;
+  font-size: 26px;
+  font-weight: 900;
+  color: #ffeb3b;
+  text-shadow: 0 3px 0 #4a210a, 0 0 14px rgba(255, 202, 40, 0.9);
+  opacity: 0;
+  transform: scale(0.58);
+  transition: transform 0.22s cubic-bezier(0.22, 1.44, 0.36, 1), opacity 0.18s ease;
+  pointer-events: none;
+}
+.ludo-dice-pop.show {
+  opacity: 1;
+  transform: scale(1.08);
+}
+.ludo-dice-pop.is-six {
+  font-size: 27px;
+  color: #fff59d;
+  text-shadow: 0 3px 0 #7b3200, 0 0 18px rgba(255, 193, 7, 1);
+}
+
+.ludo-dice-skip-hint {
+  margin-top: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(44, 20, 7, 0.68);
+  border: 1px solid rgba(255, 224, 130, 0.5);
+  color: rgba(255, 248, 225, 0.94);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  pointer-events: none;
+}
+
+.ludo-dice-badge.can-skip {
+  border-color: #ffca28;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ludo-dice-toss-wrap.tossing .ludo-dice-scene,
+  .ludo-dice-toss-wrap.tossing .ludo-dice-ground-shadow,
+  .ludo-dice-land-ring.burst,
+  .ludo-dice-land-ring.secondary.burst,
+  .ludo-dice-six-stars.burst span,
+  .ludo-cube.rolling,
+  .ludo-dice-badge.rolling {
+    animation: none !important;
+  }
+  .ludo-dice-pop {
+    transition: none !important;
+  }
+}
+
+/* ================= Wave 2: CN-VN Gourmet Memory Match FX Upgrades (.mem-*) ================= */
+/* Pure GPU-composited 3D flip, starlight bursts, combo ladder, focus rhythm bar & sprint aura. */
+
+/* --- Seat collection feedback --- */
+.mem-seat.seat-pop {
+  animation: memSeatPop 0.42s cubic-bezier(0.22, 1.48, 0.36, 1);
+}
+@keyframes memSeatPop {
+  0%   { transform: translateY(-2px) scale(1.015); }
+  45%  { transform: translateY(-4px) scale(1.06); }
+  100% { transform: translateY(-2px) scale(1.015); }
+}
+
+.mem-bento-ico.bento-new {
+  display: inline-block;
+  animation: memBentoPop 0.38s cubic-bezier(0.22, 1.5, 0.36, 1);
+}
+@keyframes memBentoPop {
+  0%   { opacity: 0; transform: scale(0.3) translateY(5px); }
+  70%  { opacity: 1; transform: scale(1.25) translateY(-1px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* --- Turn Focus Rhythm Bar + Combo & Sprint HUD Strip --- */
+.mem-tempo-strip {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: linear-gradient(180deg, rgba(56, 23, 10, 0.88) 0%, rgba(34, 12, 5, 0.92) 100%);
+  border: 1.5px solid rgba(255, 202, 40, 0.42);
+  border-radius: 13px;
+  padding: 4.5px 9px 5.5px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+  transition: border-color 0.28s ease;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.mem-tempo-strip.pace-warn {
+  border-color: rgba(255, 167, 38, 0.85);
+}
+
+.mem-tempo-strip.pace-urgent,
+.mem-tempo-strip.pace-overtime {
+  border-color: rgba(255, 82, 82, 0.92);
+}
+
+.mem-tempo-strip.sprint-active {
+  border-color: rgba(255, 213, 79, 0.95);
+}
+
+.mem-tempo-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-height: 18px;
+}
+
+.mem-tempo-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.mem-tempo-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.mem-tempo-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #ffe8b6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0.1px;
+}
+
+.mem-tempo-strip.pace-warn .mem-tempo-label {
+  color: #ffcc80;
+}
+
+.mem-tempo-strip.pace-urgent .mem-tempo-label,
+.mem-tempo-strip.pace-overtime .mem-tempo-label {
+  color: #ffab91;
+}
+
+.mem-tempo-label.hidden {
+  display: none;
+}
+
+.mem-tempo-sec {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #c5e1a5;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  padding: 1px 7px;
+  line-height: 1.35;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.25s ease, background-color 0.25s ease;
+}
+
+.mem-tempo-strip.pace-warn .mem-tempo-sec {
+  color: #ffe082;
+  background: rgba(255, 152, 0, 0.26);
+  animation: memSecPulseWarn 0.8s ease-in-out infinite alternate;
+}
+
+.mem-tempo-strip.pace-urgent .mem-tempo-sec,
+.mem-tempo-strip.pace-overtime .mem-tempo-sec {
+  color: #fff5f5;
+  background: rgba(229, 57, 53, 0.72);
+  animation: memSecHeartbeat 0.56s ease-in-out infinite alternate;
+}
+
+@keyframes memSecPulseWarn {
+  0%   { transform: scale(1); }
+  100% { transform: scale(1.07); }
+}
+
+@keyframes memSecHeartbeat {
+  0%   { transform: scale(0.98); opacity: 0.86; }
+  100% { transform: scale(1.1); opacity: 1; }
+}
+
+/* Smooth GPU-composited progress track (scaleX only) */
+.mem-tempo-track {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 248, 225, 0.14);
+  overflow: hidden;
+}
+
+.mem-tempo-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform-origin: left center;
+  transform: scaleX(1);
+  will-change: transform;
+  background: linear-gradient(90deg, #66bb6a 0%, #c0ca33 52%, #ffd54f 100%);
+  transition: background 0.3s ease;
+}
+
+.mem-tempo-strip.pace-warn .mem-tempo-fill {
+  background: linear-gradient(90deg, #f57c00 0%, #ffb300 55%, #ffe082 100%);
+}
+
+.mem-tempo-strip.pace-urgent .mem-tempo-fill,
+.mem-tempo-strip.pace-overtime .mem-tempo-fill {
+  background: linear-gradient(90deg, #d32f2f 0%, #ff5252 58%, #ff8a80 100%);
+}
+
+.mem-tempo-strip.pace-overtime .mem-tempo-fill {
+  animation: memOvertimeFillPulse 0.78s ease-in-out infinite alternate;
+}
+
+@keyframes memOvertimeFillPulse {
+  0%   { opacity: 0.55; }
+  100% { opacity: 1; }
+}
+
+.mem-tempo-glint {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 34%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.42) 50%, rgba(255, 255, 255, 0) 100%);
+  transform: translate3d(-120%, 0, 0);
+  pointer-events: none;
+  animation: memTempoGlintSweep 2.4s linear infinite;
+}
+
+.mem-tempo-strip.pace-warn .mem-tempo-glint {
+  animation-duration: 1.5s;
+}
+
+.mem-tempo-strip.pace-urgent .mem-tempo-glint,
+.mem-tempo-strip.pace-overtime .mem-tempo-glint {
+  animation-duration: 0.95s;
+}
+
+@keyframes memTempoGlintSweep {
+  0%   { transform: translate3d(-120%, 0, 0); }
+  100% { transform: translate3d(380%, 0, 0); }
+}
+
+/* --- Endgame Sprint Badge (<= 2 pairs remaining) --- */
+.mem-sprint-badge {
+  display: none;
+  align-items: center;
+  gap: 3px;
+  padding: 1.5px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #fffef6;
+  background: linear-gradient(135deg, #ff9800 0%, #f50057 100%);
+  border: 1.5px solid #ffe082;
+  box-shadow: 0 2px 8px rgba(245, 0, 87, 0.45);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.mem-sprint-badge.show {
+  display: inline-flex;
+  animation: memSprintPop 0.42s cubic-bezier(0.22, 1.48, 0.36, 1) forwards;
+}
+
+@keyframes memSprintPop {
+  0%   { opacity: 0; transform: scale(0.65); }
+  70%  { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* --- Dynamic Tiered Combo Ladder Badge --- */
+.mem-combo-badge {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  padding: 1.5px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  border: 1.5px solid rgba(255, 241, 168, 0.85);
+  text-shadow: 0 1px 2px rgba(48, 14, 0, 0.45);
+  will-change: transform, opacity;
+}
+
+.mem-combo-badge.show {
+  display: inline-flex;
+}
+
+.mem-combo-badge.tier-1 {
+  background: linear-gradient(135deg, #ffe082 0%, #ffb300 100%);
+  color: #4a2104;
+  border-color: #fff8e1;
+  text-shadow: none;
+}
+
+.mem-combo-badge.tier-2 {
+  background: linear-gradient(135deg, #ff7043 0%, #ff9800 58%, #ffd54f 100%);
+  color: #fffdf5;
+  box-shadow: 0 2px 10px rgba(255, 112, 67, 0.55);
+}
+
+.mem-combo-badge.tier-3 {
+  background: linear-gradient(135deg, #d81b60 0%, #ff5722 55%, #ffca28 100%);
+  color: #fff;
+  box-shadow: 0 2px 12px rgba(216, 27, 96, 0.65);
+}
+
+.mem-combo-badge.tier-4 {
+  background: linear-gradient(135deg, #7b1fa2 0%, #ec407a 42%, #ff9800 78%, #fff176 100%);
+  color: #fff;
+  border-color: #fff9c4;
+  box-shadow: 0 2px 14px rgba(255, 202, 40, 0.78);
+}
+
+.mem-combo-mult {
+  display: inline-block;
+  padding: 0.5px 5px;
+  border-radius: 999px;
+  background: rgba(36, 12, 4, 0.34);
+  color: #fff8c4;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.1px;
+}
+
+.mem-combo-badge.tier-1 .mem-combo-mult {
+  background: rgba(74, 33, 4, 0.14);
+  color: #5d2906;
+}
+
+/* Reflow-free pop alternation */
+.mem-combo-badge.pop-a {
+  animation: memComboPopA 0.4s cubic-bezier(0.22, 1.5, 0.36, 1) forwards;
+}
+.mem-combo-badge.pop-b {
+  animation: memComboPopB 0.4s cubic-bezier(0.22, 1.5, 0.36, 1) forwards;
+}
+@keyframes memComboPopA {
+  0%   { opacity: 0.3; transform: scale(0.68) translateY(3px); }
+  62%  { opacity: 1; transform: scale(1.13) translateY(-1px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes memComboPopB {
+  0%   { opacity: 0.3; transform: scale(0.68) translateY(3px); }
+  62%  { opacity: 1; transform: scale(1.13) translateY(-1px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.mem-combo-badge.fade-out {
+  animation: memComboFadeOut 0.34s ease forwards;
+}
+@keyframes memComboFadeOut {
+  0%   { opacity: 1; transform: scale(1) translateY(0); }
+  100% { opacity: 0; transform: scale(0.82) translateY(-4px); }
+}
+
+/* --- Board Frame Pressure & Endgame Sprint Auras (opacity-only GPU layers) --- */
+.mem-table-wrap::before,
+.mem-table-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 12;
+  will-change: opacity;
+}
+
+/* Endgame Sprint golden-pink luminous rim */
+.mem-table-wrap::before {
+  border: 3px solid #ffd54f;
+  box-shadow: inset 0 0 22px rgba(255, 202, 40, 0.52), inset 0 0 10px rgba(236, 64, 122, 0.42);
+}
+
+.mem-table-wrap.mem-sprint-active::before {
+  animation: memSprintAuraPulse 1.35s ease-in-out infinite alternate;
+}
+
+@keyframes memSprintAuraPulse {
+  0%   { opacity: 0.36; }
+  100% { opacity: 0.92; }
+}
+
+/* Urgent / overtime coral-red heartbeat rim */
+.mem-table-wrap::after {
+  border: 3px solid #ff5252;
+  box-shadow: inset 0 0 24px rgba(255, 61, 61, 0.55);
+}
+
+.mem-table-wrap.mem-pace-urgent::after {
+  animation: memUrgentAuraPulse 0.62s ease-in-out infinite alternate;
+}
+
+@keyframes memUrgentAuraPulse {
+  0%   { opacity: 0.22; }
+  100% { opacity: 0.88; }
+}
+
+/* --- Upgraded 3D Gourmet Cards (Perspective, Lift, Shadow, Sheen, Shake) --- */
+.mem-grid {
+  perspective: 1150px;
+}
+
+.mem-card {
+  perspective: 960px;
+  transform-style: preserve-3d;
+}
+
+/* Lightweight GPU 3D contact shadow under card (transform + opacity only) */
+.mem-card::before {
+  content: "";
+  position: absolute;
+  inset: 6% 5% -4%;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at center, rgba(16, 5, 0, 0.54) 0%, rgba(16, 5, 0, 0.22) 62%, rgba(16, 5, 0, 0) 100%);
+  transform: translate3d(0, 3px, -1px) scale(0.92);
+  opacity: 0.45;
+  pointer-events: none;
+  transition: transform 0.32s ease, opacity 0.32s ease;
+}
+
+.mem-card.flipping-open::before,
+.mem-card.flipping-close::before {
+  transform: translate3d(0, 10px, -1px) scale(0.84);
+  opacity: 0.72;
+}
+
+.mem-card.matched::before {
+  opacity: 0.22;
+  transform: translate3d(0, 1px, -1px) scale(0.9);
+}
+
+.mem-card-inner {
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 0.46s cubic-bezier(0.22, 1.24, 0.36, 1);
+}
+
+/* True 3D Flip Open Arc with Mid-Air Lift & Elastic Settle */
+.mem-card.flipping-open .mem-card-inner {
+  animation: memFlipOpen3D 0.46s cubic-bezier(0.22, 1.24, 0.36, 1) forwards;
+}
+
+@keyframes memFlipOpen3D {
+  0%   { transform: rotateY(0deg) translateZ(0px) scale(1); }
+  44%  { transform: rotateY(96deg) translateZ(26px) scale(1.085); }
+  78%  { transform: rotateY(186deg) translateZ(10px) scale(1.03); }
+  100% { transform: rotateY(180deg) translateZ(0px) scale(1); }
+}
+
+/* True 3D Smooth Flip Back Arc */
+.mem-card.flipping-close .mem-card-inner {
+  animation: memFlipClose3D 0.38s cubic-bezier(0.25, 0.9, 0.35, 1) forwards;
+}
+
+@keyframes memFlipClose3D {
+  0%   { transform: rotateY(180deg) translateZ(0px) scale(1); }
+  45%  { transform: rotateY(90deg) translateZ(18px) scale(1.055); }
+  100% { transform: rotateY(0deg) translateZ(0px) scale(1); }
+}
+
+/* Elastic Mismatch Head-Shake */
+.mem-card.mem-card-shake .mem-card-inner,
+.mem-card.mismatch .mem-card-inner {
+  animation: memCardShake3D 0.44s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes memCardShake3D {
+  0%   { transform: rotateY(180deg) translate3d(0, 0, 0) rotateZ(0deg); }
+  18%  { transform: rotateY(180deg) translate3d(-7px, -2px, 8px) rotateZ(-4.5deg) scale(1.025); }
+  38%  { transform: rotateY(180deg) translate3d(7px, -1px, 8px) rotateZ(4.5deg) scale(1.025); }
+  58%  { transform: rotateY(180deg) translate3d(-5px, 0, 4px) rotateZ(-3deg); }
+  78%  { transform: rotateY(180deg) translate3d(4px, 0, 2px) rotateZ(2deg); }
+  100% { transform: rotateY(180deg) translate3d(0, 0, 0) rotateZ(0deg); }
+}
+
+/* Subtle mismatch tint flash on card front (opacity-only) */
+.mem-front::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at center, rgba(255, 82, 82, 0.08) 25%, rgba(229, 57, 53, 0.42) 100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mem-card.mem-card-shake .mem-front::after,
+.mem-card.mismatch .mem-front::after {
+  animation: memMismatchFlash 0.44s ease;
+}
+
+@keyframes memMismatchFlash {
+  0%   { opacity: 0; }
+  30%  { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+/* Specular Card Sheen Sweeping Across Face */
+.mem-card-sheen {
+  position: absolute;
+  top: -15%;
+  bottom: -15%;
+  left: -45%;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 252, 224, 0.58) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translate3d(-120%, 0, 0) skewX(-24deg);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.mem-card.flipping-open .mem-card-sheen,
+.mem-card.just-matched .mem-card-sheen {
+  animation: memCardSheenSweep 0.56s cubic-bezier(0.2, 0.85, 0.35, 1) forwards;
+}
+
+@keyframes memCardSheenSweep {
+  0%   { opacity: 0; transform: translate3d(-90%, 0, 0) skewX(-24deg); }
+  22%  { opacity: 0.92; }
+  80%  { opacity: 0.65; }
+  100% { opacity: 0; transform: translate3d(380%, 0, 0) skewX(-24deg); }
+}
+
+/* --- Match Celebratory Bounce, Gold Pulse Ring & Refined Matched Emblem --- */
+.mem-card.matched:not(.just-matched) .mem-card-inner {
+  animation: none;
+  transform: rotateY(180deg) scale(0.98);
+}
+
+.mem-card.matched.just-matched .mem-card-inner {
+  animation: memMatchBounce3D 0.62s cubic-bezier(0.22, 1.48, 0.36, 1) forwards;
+}
+
+@keyframes memMatchBounce3D {
+  0%   { transform: rotateY(180deg) translateZ(0px) scale(1); }
+  38%  { transform: rotateY(180deg) translateZ(20px) scale(1.13); }
+  72%  { transform: rotateY(180deg) translateZ(6px) scale(0.96); }
+  100% { transform: rotateY(180deg) translateZ(0px) scale(0.98); }
+}
+
+/* Golden pulse halo ring inside matched front (transform + opacity only) */
+.mem-front::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 3px solid #ffe082;
+  box-shadow: inset 0 0 14px rgba(255, 213, 79, 0.88);
+  opacity: 0;
+  transform: scale(0.86);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.mem-card.just-matched .mem-front::before {
+  animation: memGoldRingPulse 0.68s cubic-bezier(0.16, 0.9, 0.3, 1) forwards;
+}
+
+@keyframes memGoldRingPulse {
+  0%   { opacity: 0.95; transform: scale(0.86); }
+  55%  { opacity: 0.85; transform: scale(1.03); }
+  100% { opacity: 0; transform: scale(1.14); }
+}
+
+/* Graceful top-right matched gold star badge (never obstructs food art or label) */
+.mem-match-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  color: #fffef6;
+  opacity: 0;
+  transform: scale(0.35);
+  pointer-events: none;
+  z-index: 5;
+  transition: opacity 0.28s ease, transform 0.32s cubic-bezier(0.22, 1.48, 0.36, 1);
+  border: 1.5px solid #fff8d6;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+
+.mem-card.matched .mem-match-badge {
+  opacity: 0.95;
+  transform: scale(1);
+}
+
+.mem-card.matched.own-p0 .mem-match-badge {
+  background: linear-gradient(135deg, #ffb300 0%, #ef6c00 100%);
+}
+
+.mem-card.matched.own-p1 .mem-match-badge {
+  background: linear-gradient(135deg, #f48fb1 0%, #d81b60 100%);
+}
+
+.mem-card.matched.own-p0 .mem-front {
+  border-color: #ffa726;
+  box-shadow: 0 0 0 2px rgba(255, 167, 38, 0.85), 0 0 12px rgba(255, 152, 0, 0.52);
+  opacity: 0.88;
+}
+
+.mem-card.matched.own-p1 .mem-front {
+  border-color: #f06292;
+  box-shadow: 0 0 0 2px rgba(240, 98, 146, 0.85), 0 0 12px rgba(236, 64, 122, 0.52);
+  opacity: 0.88;
+}
+
+/* --- Lightweight GPU Starlight Particles & Flying Score Orbs --- */
+.mem-star {
+  position: fixed;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  margin-top: -6px;
+  background: var(--star-col, #ffd54f);
+  clip-path: polygon(
+    50% 0%,
+    62% 38%,
+    100% 50%,
+    62% 62%,
+    50% 100%,
+    38% 62%,
+    0% 50%,
+    38% 38%
+  );
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: memStarBurst 0.62s cubic-bezier(0.16, 0.9, 0.3, 1) var(--delay, 0ms) forwards;
+}
+
+@keyframes memStarBurst {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(0.35) rotate(0deg);
+  }
+  28% {
+    opacity: 1;
+    transform: translate3d(calc(var(--dx) * 0.45), calc(var(--dy) * 0.45), 0) scale(var(--sc, 1.2)) rotate(calc(var(--rot, 120deg) * 0.45));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--dx), var(--dy), 0) scale(0.12) rotate(var(--rot, 120deg));
+  }
+}
+
+.mem-orb {
+  position: fixed;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, var(--orb-col, #ffca28) 55%, rgba(255, 202, 40, 0) 100%);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: memOrbGlide 0.48s cubic-bezier(0.25, 0.88, 0.32, 1) forwards;
+}
+
+@keyframes memOrbGlide {
+  0% {
+    opacity: 0.95;
+    transform: translate3d(0, 0, 0) scale(1.25);
+  }
+  52% {
+    opacity: 1;
+    transform: translate3d(calc(var(--tx) * 0.5 + var(--arc, 14px)), calc(var(--ty) * 0.5 - 18px), 0) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tx), var(--ty), 0) scale(0.45);
+  }
+}
+
+/* --- Upgraded Gourmet Banner (Reflow-Free Alternation + Combo Tiers) --- */
+.mem-banner {
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mem-banner.show-a {
+  animation: memBannerPopA 1.32s cubic-bezier(0.22, 1.38, 0.36, 1) forwards;
+}
+.mem-banner.show-b {
+  animation: memBannerPopB 1.32s cubic-bezier(0.22, 1.38, 0.36, 1) forwards;
+}
+
+@keyframes memBannerPopA {
+  0%   { opacity: 0; transform: translate(-50%, -25%) scale(0.48); }
+  18%  { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  78%  { opacity: 1; transform: translate(-50%, -54%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -76%) scale(0.92); }
+}
+
+@keyframes memBannerPopB {
+  0%   { opacity: 0; transform: translate(-50%, -25%) scale(0.48); }
+  18%  { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  78%  { opacity: 1; transform: translate(-50%, -54%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -76%) scale(0.92); }
+}
+
+.mem-banner.tier-2 {
+  border-color: #ffab40;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 22px rgba(255, 138, 0, 0.78);
+}
+
+.mem-banner.tier-3 {
+  border-color: #ff6e40;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.58), 0 0 26px rgba(236, 64, 122, 0.85);
+}
+
+.mem-banner.tier-4 {
+  border-color: #fff176;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.62), 0 0 30px rgba(255, 213, 79, 0.92);
+}
+
+/* --- Desktop Hover Tactile Polish --- */
+@media (hover: hover) {
+  .mem-card:hover:not(.flipped):not(.matched) .mem-card-inner {
+    transform: translateY(-2.5px) scale(1.025);
+  }
+}
+
+/* --- Mobile & Compact Screen Adaptation --- */
+@media (max-width: 480px) {
+  .mem-tempo-strip {
+    padding: 3.5px 7px 4.5px;
+    gap: 3px;
+    border-radius: 11px;
+  }
+  .mem-tempo-label,
+  .mem-tempo-sec,
+  .mem-sprint-badge,
+  .mem-combo-badge {
+    font-size: 9.5px;
+  }
+  .mem-combo-badge,
+  .mem-sprint-badge {
+    padding: 1px 6px;
+  }
+  .mem-combo-mult {
+    font-size: 8.5px;
+    padding: 0.5px 4px;
+  }
+  .mem-tempo-track {
+    height: 5px;
+  }
+  .mem-match-badge {
+    width: 14px;
+    height: 14px;
+    font-size: 8.5px;
+    top: 3px;
+    right: 3px;
+  }
+  .mem-banner-main {
+    font-size: 12.5px;
+  }
+  .mem-banner-sub {
+    font-size: 10px;
+  }
+}
+
+@media (max-height: 700px) {
+  .mem-tempo-strip {
+    padding: 3px 7px 4px;
+  }
+  .mem-tempo-track {
+    height: 4.5px;
+  }
+}
+
+/* --- Reduced Motion Accessibility --- */
+@media (prefers-reduced-motion: reduce) {
+  .mem-card-inner,
+  .mem-card::before,
+  .mem-match-badge,
+  .mem-tempo-fill {
+    transition: none !important;
+  }
+  .mem-card.flipping-open .mem-card-inner,
+  .mem-card.flipping-close .mem-card-inner,
+  .mem-card.mem-card-shake .mem-card-inner,
+  .mem-card.mismatch .mem-card-inner,
+  .mem-card.just-matched .mem-card-inner,
+  .mem-card.flipping-open .mem-card-sheen,
+  .mem-card.just-matched .mem-card-sheen,
+  .mem-card.just-matched .mem-front::before,
+  .mem-card.mem-card-shake .mem-front::after,
+  .mem-card.mismatch .mem-front::after,
+  .mem-seat.seat-pop,
+  .mem-bento-ico.bento-new,
+  .mem-tempo-glint,
+  .mem-tempo-strip.pace-warn .mem-tempo-sec,
+  .mem-tempo-strip.pace-urgent .mem-tempo-sec,
+  .mem-tempo-strip.pace-overtime .mem-tempo-sec,
+  .mem-tempo-strip.pace-overtime .mem-tempo-fill,
+  .mem-sprint-badge.show,
+  .mem-combo-badge.pop-a,
+  .mem-combo-badge.pop-b,
+  .mem-combo-badge.fade-out,
+  .mem-table-wrap.mem-sprint-active::before,
+  .mem-table-wrap.mem-pace-urgent::after,
+  .mem-star,
+  .mem-orb {
+    animation: none !important;
+  }
+  .mem-tempo-glint {
+    display: none !important;
+  }
+  .mem-table-wrap.mem-sprint-active::before {
+    opacity: 0.72;
+  }
+  .mem-table-wrap.mem-pace-urgent::after {
+    opacity: 0.68;
+  }
+}
+
+
+/* === Wave 2: Gomoku FX === */
+.gmk-wooden-frame {
+  position: relative;
+}
+
+.gmk-wooden-frame::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 24px;
+  border: 3px solid #ffd54f;
+  box-shadow: 0 0 18px rgba(255, 202, 40, 0.72), inset 0 0 12px rgba(255, 236, 179, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.gmk-wooden-frame.gmk-win-glow::after {
+  animation: gmkWinFramePulse 1.15s ease-in-out infinite alternate;
+}
+
+.gmk-wooden-frame.gmk-skip-ready,
+.gmk-wooden-frame.gmk-skip-ready .gmk-canvas {
+  cursor: pointer;
+}
+
+@keyframes gmkWinFramePulse {
+  0%   { opacity: 0.45; }
+  100% { opacity: 0.96; }
+}
+
+.gmk-header .arc-seat.gmk-winner-seat {
+  border-color: #ffd54f;
+  box-shadow: 0 0 0 2px rgba(255, 213, 79, 0.85), 0 6px 16px rgba(255, 160, 0, 0.35);
+}
+
+.gmk-score-pill.gmk-score-pop-a {
+  animation: gmkScorePopA 0.42s cubic-bezier(0.22, 1.48, 0.36, 1);
+}
+
+.gmk-score-pill.gmk-score-pop-b {
+  animation: gmkScorePopB 0.42s cubic-bezier(0.22, 1.48, 0.36, 1);
+}
+
+@keyframes gmkScorePopA {
+  0%   { transform: scale(0.86); }
+  55%  { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+@keyframes gmkScorePopB {
+  0%   { transform: scale(0.86); }
+  55%  { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+#gmk-status.gmk-status-win {
+  background: linear-gradient(180deg, #fff4cc 0%, #ffe082 100%);
+  color: #5d2906;
+  border-color: #ffb300;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gmk-wooden-frame.gmk-win-glow::after,
+  .gmk-score-pill.gmk-score-pop-a,
+  .gmk-score-pill.gmk-score-pop-b {
+    animation: none !important;
+  }
+  .gmk-wooden-frame.gmk-win-glow::after {
+    opacity: 0.78;
+  }
+}
+
+/* === Wave 2: Suika Merge Battle FX (合成大水豚) === */
+/* Scoped strictly to .suika-* for clean append into css/arcade.css */
+
+.suika-board-wrap {
+  position: relative;
+}
+
+.suika-canvas {
+  border-radius: 16px;
+  transition: box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.suika-board-wrap.suika-danger-near .suika-canvas {
+  box-shadow:
+    0 0 0 2.5px rgba(255, 138, 101, 0.72),
+    0 6px 18px rgba(229, 57, 53, 0.22);
+}
+
+.suika-board-wrap.suika-danger-active .suika-canvas {
+  animation: suika-danger-frame 0.72s ease-in-out infinite alternate;
+}
+
+@keyframes suika-danger-frame {
+  0% {
+    box-shadow:
+      0 0 0 3px rgba(255, 82, 82, 0.85),
+      0 0 18px rgba(229, 57, 53, 0.34);
+  }
+  100% {
+    box-shadow:
+      0 0 0 4.5px rgba(255, 23, 68, 0.96),
+      0 0 26px rgba(229, 57, 53, 0.52);
+  }
+}
+
+/* Score card incremental pop (dual alternating keyframes: zero forced reflow) */
+.suika-score-card {
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.suika-score-card.suika-lead {
+  border-color: #d97706;
+  box-shadow:
+    0 3px 0 var(--wood-border),
+    0 0 0 2px rgba(255, 193, 7, 0.36);
+}
+
+.suika-score-card.suika-score-pop-a {
+  animation: suika-score-pop-a 0.24s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+.suika-score-card.suika-score-pop-b {
+  animation: suika-score-pop-b 0.24s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+@keyframes suika-score-pop-a {
+  0% { transform: scale(1); }
+  42% { transform: scale(1.055); }
+  100% { transform: scale(1); }
+}
+
+@keyframes suika-score-pop-b {
+  0% { transform: scale(1); }
+  42% { transform: scale(1.055); }
+  100% { transform: scale(1); }
+}
+
+/* Race timer final 15s urgency */
+.suika-timer-pill.suika-urgent {
+  background: linear-gradient(180deg, #ff5252 0%, #c62828 100%);
+  animation: suika-timer-urgent 0.65s ease-in-out infinite alternate;
+}
+
+@keyframes suika-timer-urgent {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.06); }
+}
+
+/* Evolution strip sheen & newly evolved tier highlight */
+.suika-next-strip.suika-evo-strip {
+  position: relative;
+  overflow: hidden;
+}
+
+.suika-next-strip.suika-evo-strip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    rgba(255, 248, 200, 0.72) 48%,
+    rgba(255, 213, 79, 0.45) 54%,
+    transparent 80%
+  );
+  transform: translateX(-120%);
+  opacity: 0;
+}
+
+.suika-next-strip.suika-evo-strip.suika-evo-glint-a::after {
+  animation: suika-evo-sheen-a 0.68s ease-out forwards;
+}
+
+.suika-next-strip.suika-evo-strip.suika-evo-glint-b::after {
+  animation: suika-evo-sheen-b 0.68s ease-out forwards;
+}
+
+@keyframes suika-evo-sheen-a {
+  0% { transform: translateX(-120%); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateX(120%); opacity: 0; }
+}
+
+@keyframes suika-evo-sheen-b {
+  0% { transform: translateX(-120%); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateX(120%); opacity: 0; }
+}
+
+.suika-evo-ico {
+  border-radius: 50%;
+}
+
+.suika-evo-ico.suika-just-evolved {
+  opacity: 1;
+  filter: none;
+  box-shadow: 0 0 0 2px #ffb300, 0 0 10px rgba(255, 193, 7, 0.75);
+  animation: suika-evo-pop 0.72s cubic-bezier(0.22, 1.45, 0.36, 1);
+}
+
+@keyframes suika-evo-pop {
+  0% { transform: scale(1.05); }
+  32% { transform: scale(1.48); }
+  64% { transform: scale(0.96); }
+  100% { transform: scale(1.12); }
+}
+
+/* Floating non-blocking combo badge over jar wrap (0px layout shift) */
+.suika-combo-chip {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 14;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-50%, -6px, 0) scale(0.84);
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 2px solid #5d2d0c;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(74, 37, 17, 0.65);
+  box-shadow: 0 3px 0 rgba(74, 37, 17, 0.55), 0 6px 14px rgba(0, 0, 0, 0.16);
+  background: linear-gradient(180deg, #ffa726 0%, #ef6c00 100%);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.suika-combo-chip.show {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+
+.suika-combo-chip.tier-2 {
+  background: linear-gradient(180deg, #ffb74d 0%, #f57c00 100%);
+}
+
+.suika-combo-chip.tier-3 {
+  background: linear-gradient(180deg, #ff7043 0%, #d84315 100%);
+}
+
+.suika-combo-chip.tier-4 {
+  background: linear-gradient(180deg, #ec407a 0%, #ad1457 100%);
+  border-color: #ffd54f;
+  box-shadow:
+    0 3px 0 rgba(93, 45, 12, 0.65),
+    0 0 12px rgba(255, 213, 79, 0.6);
+}
+
+.suika-combo-chip.show.pop-a {
+  animation: suika-combo-pop-a 0.32s cubic-bezier(0.22, 1.45, 0.36, 1);
+}
+
+.suika-combo-chip.show.pop-b {
+  animation: suika-combo-pop-b 0.32s cubic-bezier(0.22, 1.45, 0.36, 1);
+}
+
+@keyframes suika-combo-pop-a {
+  0% { transform: translate3d(-50%, 4px, 0) scale(0.82); }
+  48% { transform: translate3d(-50%, -2px, 0) scale(1.14); }
+  100% { transform: translate3d(-50%, 0, 0) scale(1); }
+}
+
+@keyframes suika-combo-pop-b {
+  0% { transform: translate3d(-50%, 4px, 0) scale(0.82); }
+  48% { transform: translate3d(-50%, -2px, 0) scale(1.14); }
+  100% { transform: translate3d(-50%, 0, 0) scale(1); }
+}
+
+/* Mobile & compact viewport refinements (0px horizontal overflow) */
+@media (max-width: 520px) {
+  .suika-evo-ico {
+    width: 20px;
+    height: 20px;
+  }
+  .suika-evo-arr {
+    font-size: 9px;
+  }
+  .suika-combo-chip {
+    top: 8px;
+    padding: 3px 10px;
+    font-size: 11.5px;
+  }
+}
+
+@media (max-height: 700px) {
+  .suika-next-strip.suika-evo-strip {
+    padding: 2px 6px;
+  }
+  .suika-evo-ico {
+    width: 19px;
+    height: 19px;
+  }
+}
+
+/* Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  .suika-board-wrap.suika-danger-active .suika-canvas {
+    animation: none;
+    box-shadow: 0 0 0 3.5px rgba(229, 57, 53, 0.92);
+  }
+  .suika-score-card.suika-score-pop-a,
+  .suika-score-card.suika-score-pop-b,
+  .suika-timer-pill.suika-urgent,
+  .suika-evo-ico.suika-just-evolved,
+  .suika-combo-chip.show.pop-a,
+  .suika-combo-chip.show.pop-b,
+  .suika-next-strip.suika-evo-strip.suika-evo-glint-a::after,
+  .suika-next-strip.suika-evo-strip.suika-evo-glint-b::after {
+    animation: none;
+  }
+}
+

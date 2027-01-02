@@ -1,36 +1,95 @@
 /* Unified Stage Motion, Tactile Button Polish, Audio Sliders & Responsive (Desktop / Portrait / Small / Landscape) Adaptation */
 
 /* ================= 1. Unified Stage Enter Transitions ================= */
-@keyframes stageEnter {
+@keyframes fxStageEnter {
   0% {
     opacity: 0;
-    transform: translateY(10px) scale(0.988);
+    transform: translate3d(0, 10px, 0);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
-#lobby-screen:not(.hidden),
-#uno-stage:not(.hidden),
-#arcade-stage:not(.hidden) {
-  animation: stageEnter 0.28s cubic-bezier(0.22, 1.12, 0.36, 1) both;
+@keyframes fxStageBack {
+  0% {
+    opacity: 0.08;
+    transform: translate3d(0, -8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
-.game-shell.monopoly-active .top-hud,
-.game-shell.monopoly-active .bottom-dock {
-  animation: stageEnter 0.26s cubic-bezier(0.22, 1.12, 0.36, 1) both;
+@keyframes fxStageForward {
+  0% {
+    opacity: 0;
+    transform: translate3d(14px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
-/* ================= 2. Tactile Button Hover, Ripple & Victory FX ================= */
+.fx-stage-enter {
+  will-change: transform, opacity;
+  animation: fxStageEnter 220ms cubic-bezier(0.22, 1.08, 0.36, 1) both;
+}
+
+.fx-stage-back {
+  will-change: transform, opacity;
+  animation: fxStageBack 220ms cubic-bezier(0.22, 1.08, 0.36, 1) both;
+}
+
+.fx-stage-forward {
+  will-change: transform, opacity;
+  animation: fxStageForward 220ms cubic-bezier(0.22, 1.08, 0.36, 1) both;
+}
+
+/* ================= 2. Tactile Button Hover, Ripple, Floating Badge & Victory FX ================= */
+.fx-ripple-host,
+.fx-badge-host,
+.fx-settle-host {
+  position: relative;
+}
+
 .lobby-btn-big,
 .m-btn,
 .dock-btn,
 .arc-btn,
 .game-switch-btn,
 .map-opt,
-.glossy-chip {
+.glossy-chip,
+.brand-pill,
+.cam-pill,
+.lobby-stats-btn,
+.ludo-dice-badge,
+.pwa-install-btn,
+.pwa-update-btn,
+.quick-em-btn,
+.quick-chat-btn,
+.skin-preset-btn,
+.skin-item-card,
+.audio-mute-btn,
+.item-use-btn,
+.stats-back-btn,
+.stats-more-btn,
+.stats-reset-btn,
+.stats-tab-btn,
+.stats-close-btn,
+.ludo-btn,
+.mem-btn,
+.gmk-btn,
+.suika-btn,
+.rx-btn,
+.rhy-btn,
+.chip-btn,
+.mode-btn,
+.seg-btn,
+.arcade-btn {
   position: relative;
   transition: transform 0.14s cubic-bezier(0.22, 1.35, 0.36, 1),
               box-shadow 0.14s ease,
@@ -44,13 +103,40 @@
   .arc-btn:hover:not(:disabled),
   .game-switch-btn:hover:not(:disabled),
   .map-opt:hover:not(:disabled),
-  .glossy-chip:hover:not(:disabled) {
-    transform: translateY(-1.5px);
+  .glossy-chip:hover:not(:disabled),
+  .brand-pill:hover:not(:disabled),
+  .cam-pill:hover:not(:disabled),
+  .lobby-stats-btn:hover:not(:disabled),
+  .ludo-dice-badge:hover:not(:disabled),
+  .pwa-install-btn:hover:not(:disabled),
+  .pwa-update-btn:hover:not(:disabled),
+  .quick-em-btn:hover:not(:disabled),
+  .quick-chat-btn:hover:not(:disabled),
+  .skin-preset-btn:hover:not(:disabled),
+  .skin-item-card:hover:not(:disabled),
+  .audio-mute-btn:hover:not(:disabled),
+  .item-use-btn:hover:not(:disabled),
+  .stats-back-btn:hover:not(:disabled),
+  .stats-more-btn:hover:not(:disabled),
+  .stats-reset-btn:hover:not(:disabled),
+  .stats-tab-btn:hover:not(:disabled),
+  .stats-close-btn:hover:not(:disabled),
+  .ludo-btn:hover:not(:disabled),
+  .mem-btn:hover:not(:disabled),
+  .gmk-btn:hover:not(:disabled),
+  .suika-btn:hover:not(:disabled),
+  .rx-btn:hover:not(:disabled),
+  .rhy-btn:hover:not(:disabled),
+  .chip-btn:hover:not(:disabled),
+  .mode-btn:hover:not(:disabled),
+  .seg-btn:hover:not(:disabled),
+  .arcade-btn:hover:not(:disabled) {
+    transform: translate3d(0, -1.5px, 0);
     filter: brightness(1.04);
   }
 
   .hero-preview:hover {
-    transform: translateY(-2px) scale(1.02);
+    transform: translate3d(0, -2px, 0) scale(1.02);
   }
 }
 
@@ -66,7 +152,7 @@
 .fx-ripple {
   position: absolute;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0%, rgba(255, 248, 225, 0) 70%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.56) 0%, rgba(255, 248, 225, 0) 70%);
   transform: scale(0);
   opacity: 0.9;
   pointer-events: none;
@@ -78,14 +164,35 @@
   100% { transform: scale(1.25); opacity: 0; }
 }
 
+.fx-ripple-pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(circle at center, var(--fx-ripple-color, rgba(255, 213, 79, 0.58)) 0%, transparent 72%);
+  box-shadow: inset 0 0 0 2px var(--fx-ripple-color, rgba(255, 213, 79, 0.58));
+  animation: fxRipplePulseOut 0.46s cubic-bezier(0.2, 0.88, 0.32, 1) forwards;
+}
+
+@keyframes fxRipplePulseOut {
+  0%   { opacity: 0.92; transform: scale(0.86); }
+  55%  { opacity: 0.58; transform: scale(1.04); }
+  100% { opacity: 0; transform: scale(1.16); }
+}
+
+.fx-pressing {
+  transform: translate3d(0, 1.5px, 0) scale(0.956) !important;
+  filter: brightness(0.97);
+}
+
 .fx-spring-tap {
-  animation: fxSpringTap 0.22s cubic-bezier(0.22, 1.45, 0.36, 1);
+  animation: fxSpringTap 0.22s cubic-bezier(0.22, 1.42, 0.36, 1);
 }
 
 @keyframes fxSpringTap {
-  0%   { transform: scale(0.96) translateY(1.5px); }
-  55%  { transform: scale(1.02) translateY(-1px); }
-  100% { transform: scale(1) translateY(0); }
+  0%   { transform: translate3d(0, 1.5px, 0) scale(0.96); }
+  56%  { transform: translate3d(0, -1px, 0) scale(1.022); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
 }
 
 .fx-confetti-canvas {
@@ -93,6 +200,17 @@
   inset: 0;
   pointer-events: none;
   z-index: 98;
+}
+
+.fx-victory-halo-static {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 97;
+  background: radial-gradient(circle at center, transparent 42%, rgba(255, 202, 40, 0.28) 100%);
+  background: radial-gradient(circle at center, transparent 42%, color-mix(in srgb, var(--fx-accent, #ffca28) 28%, transparent) 100%);
+  box-shadow: inset 0 0 0 4px rgba(255, 202, 40, 0.65);
+  box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--fx-accent, #ffca28) 65%, transparent);
 }
 
 .modal-card.fx-victory-glow {
@@ -118,7 +236,294 @@
   color: var(--text-dark);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
   pointer-events: none;
-  animation: stageEnter 0.28s ease-out both;
+  animation: fxStageEnter 220ms ease-out both;
+}
+
+/* Lightweight GPU-composited Floating Callout Badge */
+.fx-float-badge {
+  position: absolute;
+  z-index: 64;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.25;
+  color: #fffef9;
+  background: var(--fx-badge-color, #ff8f00);
+  background: linear-gradient(180deg, var(--fx-badge-color, #ff8f00) 0%, color-mix(in srgb, var(--fx-badge-color, #ff8f00) 76%, #3e1900) 100%);
+  border: 2px solid #fffdf5;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.28);
+  will-change: transform, opacity;
+  animation: fxFloatBadge 840ms cubic-bezier(0.2, 0.88, 0.32, 1) forwards;
+}
+
+.fx-float-badge.fixed {
+  position: fixed;
+  z-index: 95;
+}
+
+@keyframes fxFloatBadge {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, 6px, 0) scale(calc(var(--fx-badge-scale, 1) * 0.72));
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(-50%, -6px, 0) scale(calc(var(--fx-badge-scale, 1) * 1.08));
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(-50%, -24px, 0) scale(var(--fx-badge-scale, 1));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -40px, 0) scale(calc(var(--fx-badge-scale, 1) * 0.94));
+  }
+}
+
+/* Unified 8-Game Skippable Victory Coronation Overlay (matches Monopoly & UNO spec) */
+.fx-settle-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 92;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  cursor: pointer;
+  background: radial-gradient(circle at center, rgba(46, 22, 8, 0.72) 0%, rgba(16, 7, 3, 0.88) 100%);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: fxSettleFadeIn 200ms ease-out both;
+}
+
+.fx-settle-overlay.scoped {
+  position: absolute;
+  border-radius: inherit;
+}
+
+.fx-settle-overlay.is-alert {
+  background: radial-gradient(circle at center, rgba(126, 20, 20, 0.72) 0%, rgba(28, 6, 6, 0.92) 100%);
+}
+
+@keyframes fxSettleFadeIn {
+  0%   { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+.fx-settle-card {
+  position: relative;
+  width: 100%;
+  max-width: 344px;
+  border-radius: 26px;
+  border: 3.5px solid var(--fx-accent, #ffd54f);
+  background: linear-gradient(180deg, #fffdf5 0%, #ffe39b 100%);
+  padding: 22px 16px 16px;
+  text-align: center;
+  box-shadow: 0 0 42px rgba(255, 202, 40, 0.68), 0 8px 0 #7a3e00;
+  box-shadow: 0 0 42px color-mix(in srgb, var(--fx-accent, #ffca28) 68%, transparent), 0 8px 0 #7a3e00;
+  animation: fxSettleCardPop 380ms cubic-bezier(0.22, 1.34, 0.36, 1) both;
+}
+
+.fx-settle-overlay.is-alert .fx-settle-card {
+  border-color: #ff5252;
+  background: linear-gradient(180deg, #fff5f5 0%, #ffcdd2 100%);
+  box-shadow: 0 0 38px rgba(244, 67, 54, 0.7), 0 8px 0 #8e0000;
+}
+
+@keyframes fxSettleCardPop {
+  0%   { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.68); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.fx-settle-avatar-wrap {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  margin: 0 auto 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fx-settle-halo {
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(255, 213, 79, 0.85), transparent 30%, rgba(255, 213, 79, 0.7), transparent 62%, rgba(255, 213, 79, 0.85));
+  background: conic-gradient(
+    from 0deg,
+    color-mix(in srgb, var(--fx-accent, #ffca28) 85%, #fff),
+    transparent 30%,
+    color-mix(in srgb, var(--fx-accent, #ffca28) 70%, #fff),
+    transparent 62%,
+    color-mix(in srgb, var(--fx-accent, #ffca28) 85%, #fff)
+  );
+  opacity: 0.72;
+  animation: fxSettleHaloSpin 6.5s linear infinite;
+}
+
+@keyframes fxSettleHaloSpin {
+  0%   { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.fx-settle-avatar {
+  position: relative;
+  z-index: 1;
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  border: 3.5px solid var(--fx-accent, #e65100);
+  background: #fffef9;
+  object-fit: contain;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
+}
+
+.fx-settle-emblem {
+  position: relative;
+  z-index: 1;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 3.5px solid var(--fx-accent, #e65100);
+  background: linear-gradient(180deg, #fffef9 0%, #fff3cd 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+}
+
+.fx-settle-badge {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  font-size: 30px;
+  line-height: 1;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.34));
+  animation: fxSettleCrownBob 1.3s ease-in-out infinite alternate;
+}
+
+@keyframes fxSettleCrownBob {
+  0%   { transform: translateX(-50%) translateY(0) scale(1); }
+  100% { transform: translateX(-50%) translateY(-4px) scale(1.06); }
+}
+
+.fx-settle-name {
+  display: inline-block;
+  margin-bottom: 5px;
+  padding: 2px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #5d2b06;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1.5px solid #d48a18;
+  border-color: color-mix(in srgb, var(--fx-accent, #ffca28) 70%, #8d4b00);
+}
+
+.fx-settle-title {
+  font-size: 19.5px;
+  font-weight: 900;
+  color: #4a2008;
+  line-height: 1.25;
+  margin-bottom: 5px;
+}
+
+.fx-settle-overlay.is-alert .fx-settle-title {
+  color: #9c0d0d;
+}
+
+.fx-settle-sub {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #6d3b1e;
+  line-height: 1.4;
+  margin-bottom: 10px;
+  white-space: pre-line;
+}
+
+.fx-settle-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 11px;
+}
+
+.fx-settle-stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.84);
+  border: 1.5px solid #c99768;
+  border-radius: 11px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-dark);
+}
+
+.fx-settle-stat-row.single {
+  justify-content: center;
+}
+
+.fx-settle-stat-row.highlight {
+  background: #fff3cd;
+  border-color: #ef6c00;
+  color: #8f2d00;
+}
+
+.fx-settle-stat-label {
+  text-align: left;
+  min-width: 0;
+}
+
+.fx-settle-stat-val {
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.fx-settle-skip {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #5e3a20;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1.5px solid rgba(109, 59, 30, 0.4);
+  border-radius: 999px;
+  padding: 2.5px 11px;
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .fx-settle-card {
+    max-width: 316px;
+    padding: 14px 14px 11px;
+  }
+  .fx-settle-avatar-wrap {
+    width: 66px;
+    height: 66px;
+    margin-bottom: 6px;
+  }
+  .fx-settle-avatar,
+  .fx-settle-emblem {
+    width: 64px;
+    height: 64px;
+  }
+  .fx-settle-badge {
+    top: -14px;
+    font-size: 24px;
+  }
+  .fx-settle-title {
+    font-size: 16.5px;
+  }
 }
 
 /* ================= 3. Upgraded Audio Modal Controls ================= */
@@ -966,15 +1371,29 @@
 
 /* ================= 7. Reduced Motion Accessibility ================= */
 @media (prefers-reduced-motion: reduce) {
-  #lobby-screen:not(.hidden),
-  #uno-stage:not(.hidden),
-  #arcade-stage:not(.hidden),
-  .game-shell.monopoly-active .top-hud,
-  .game-shell.monopoly-active .bottom-dock,
+  .fx-stage-enter,
+  .fx-stage-back,
+  .fx-stage-forward,
+  .fx-pressing,
   .fx-spring-tap,
-  .fx-ripple {
+  .fx-ripple,
+  .fx-ripple-pulse,
+  .fx-float-badge,
+  .fx-settle-overlay,
+  .fx-settle-card,
+  .fx-settle-halo,
+  .fx-settle-badge,
+  .fx-victory-toast {
     animation: none !important;
     transition: none !important;
+  }
+
+  .fx-pressing {
+    transform: none !important;
+  }
+
+  .fx-float-badge {
+    transform: translate3d(-50%, 0, 0) scale(var(--fx-badge-scale, 1)) !important;
   }
 }
 
