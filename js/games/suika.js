@@ -2249,9 +2249,11 @@ export function createSuikaEngine(ui) {
       state.canvas.removeEventListener("pointerdown", onCanvasPointerDown);
       state.canvas.removeEventListener("pointermove", onCanvasPointerMove);
     }
-    window.removeEventListener("pointerup", onWindowPointerUp);
-    window.removeEventListener("pointercancel", onWindowPointerCancel);
-    window.removeEventListener("blur", onWindowPointerCancel);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("pointerup", onWindowPointerUp);
+      window.removeEventListener("pointercancel", onWindowPointerCancel);
+      window.removeEventListener("blur", onWindowPointerCancel);
+    }
   }
 
   function mountDOM() {

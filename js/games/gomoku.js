@@ -1674,10 +1674,12 @@ export function createGomokuEngine(ui) {
 
   function destroy() {
     exit();
-    window.removeEventListener("resize", handleWindowResize);
-    window.removeEventListener("orientationchange", handleOrientationChange);
-    if (window.visualViewport) {
-      window.visualViewport.removeEventListener("resize", handleWindowResize);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("resize", handleWindowResize);
+      window.removeEventListener("orientationchange", handleOrientationChange);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener("resize", handleWindowResize);
+      }
     }
   }
 
@@ -1795,10 +1797,12 @@ export function createGomokuEngine(ui) {
     }, 180);
   }
 
-  window.addEventListener("resize", handleWindowResize);
-  window.addEventListener("orientationchange", handleOrientationChange);
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", handleWindowResize);
+  if (typeof window !== "undefined") {
+    window.addEventListener("resize", handleWindowResize);
+    window.addEventListener("orientationchange", handleOrientationChange);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", handleWindowResize);
+    }
   }
 
   return {

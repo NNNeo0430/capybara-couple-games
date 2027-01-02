@@ -573,7 +573,7 @@ const reaction = createReactionEngine(uiCallbacks);
 const rhythm = createRhythmEngine(uiCallbacks);
 
 const gameEngines = { monopoly, uno, ludo, memory, gomoku, suika, reaction, rhythm };
-window.__CAPY_ENGINES__ = { monopoly, uno, net, sound };
+window.__CAPY_ENGINES__ = { ...gameEngines, net, sound };
 
 function exitAllGames(exceptKey = null) {
   Object.entries(gameEngines).forEach(([k, eng]) => {

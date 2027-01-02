@@ -335,6 +335,7 @@ export function createLudoEngine(ui) {
   }
 
   function resetDiceOverlayUI() {
+    if (typeof document === "undefined") return;
     const overlay = document.getElementById("ludo-dice-overlay");
     if (overlay) {
       overlay.classList.add("hidden");
@@ -2605,10 +2606,12 @@ export function createLudoEngine(ui) {
   function destroy() {
     exit();
     unsubPending();
-    window.removeEventListener("resize", handleWindowResize);
-    window.removeEventListener("orientationchange", handleOrientationChange);
-    if (window.visualViewport) {
-      window.visualViewport.removeEventListener("resize", handleWindowResize);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("resize", handleWindowResize);
+      window.removeEventListener("orientationchange", handleOrientationChange);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener("resize", handleWindowResize);
+      }
     }
   }
 
@@ -2729,10 +2732,12 @@ export function createLudoEngine(ui) {
     }, 180);
   }
 
-  window.addEventListener("resize", handleWindowResize);
-  window.addEventListener("orientationchange", handleOrientationChange);
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", handleWindowResize);
+  if (typeof window !== "undefined") {
+    window.addEventListener("resize", handleWindowResize);
+    window.addEventListener("orientationchange", handleOrientationChange);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", handleWindowResize);
+    }
   }
 
   return {
