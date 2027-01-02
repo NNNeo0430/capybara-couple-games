@@ -10,6 +10,7 @@
 | :--- | :--- |
 | `generate_design.ipynb` | **美术与视觉生产线**：先生成原创水豚情侣主角色设定表（噜噜 & 噜妹），锁风格批量产出主视觉、9 张游戏主题背景、8 张入口封面、12 枚透明底珐琅成就徽章、10 枚透明底表情贴纸、全套 PWA 图标与 1200×630 OG 分享图（每项 >= 4 候选，全员超分至 >= 2048px，附对比画廊 `preview_design.html`）。 |
 | `generate_music.ipynb` | **原声音乐与拟音生产线**：批量生成大厅 BGM、10 首游戏专属 BGM（60–90 秒无缝等功率交叉淡化循环）与 12 组统一质感 UI/游戏音效（每项 >= 3 候选，48kHz 母带 + EBU R128 响度归一化 `-16/-14 LUFS` + `-1.5 dBTP` 峰值限制 + `.ogg`/`.mp3` 双格式导出，附试听画廊 `preview_audio.html`）。 |
+| `generate_sfx_monopoly_uno.ipynb` | **大富翁 & UNO 专属分层 SFX 生产线**：优先 A100 / L4 + 高内存，采用免门禁 `OpenMOSS-Team/MOSS-SoundEffect-v2.0`（Apache-2.0，备选 `OpenSound/EzAudio` MIT）批量产出 14 项专属分层 SFX × 3 候选 = 42 条 48kHz 母带音效（`-14 LUFS` / `-1.5 dBTP` + `.ogg`/`.mp3` 双格式 + 试听画廊 `preview_sfx_monopoly_uno.html` + 一键 ZIP 打包）。 |
 | `import_assets.py` | **本地后处理与一键导入脚本**：备份 2048px+ 原图与 WAV 母带至 `assets/originals_backup/`，自动压缩 WebP、生成含 20% 安全边距的 Maskable PWA 图标套装及 `.ogg`/`.mp3` 双格式音频，支持 `--dry-run` 预演与体积预算预警。 |
 
 ---
