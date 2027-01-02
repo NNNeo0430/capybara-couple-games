@@ -1259,3 +1259,342 @@
     font-size: 10.5px;
   }
 }
+
+/* ================= 🥁 Orange Rhythm Tap Wave 2 FX Enhancements ================= */
+/* Scope: strictly .rhy-* selectors; merged into css/new_games.css by coordinator */
+
+/* 1. Top BPM Beat Indicator Dots inside .rhy-track-pill */
+.rhy-beat-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+  height: 7px;
+  pointer-events: none;
+}
+
+.rhy-beat-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 224, 178, 0.28);
+  transform: scale(0.9);
+  transition: transform 0.08s ease-out, background-color 0.08s ease-out, opacity 0.08s ease-out;
+  opacity: 0.55;
+}
+
+.rhy-beat-dot.is-active {
+  background: #ffd54f;
+  transform: scale(1.38);
+  opacity: 1;
+  box-shadow: 0 0 6px rgba(255, 213, 79, 0.92);
+}
+
+.rhy-beat-dot.is-active.is-downbeat {
+  background: #fff59d;
+  transform: scale(1.55);
+  box-shadow: 0 0 9px rgba(255, 193, 7, 1);
+}
+
+/* 2. Combo Warm / Fever / Max Fever Player Cards */
+.rhy-player-card.rhy-warm {
+  border-color: #ff9800;
+  background: linear-gradient(180deg, rgba(255, 251, 235, 0.98) 0%, rgba(255, 228, 176, 0.98) 100%);
+  box-shadow: 0 0 12px rgba(255, 152, 0, 0.55), 0 3px 0 #7a3900;
+}
+
+.rhy-player-card.rhy-fever {
+  border-color: #ffab00;
+  background: linear-gradient(180deg, #fffde7 0%, #ffe082 100%);
+  box-shadow: 0 0 18px rgba(255, 179, 0, 0.92), 0 3px 0 #8d4200;
+}
+
+.rhy-player-card.rhy-max-fever {
+  border-color: #ab47bc;
+  background: linear-gradient(135deg, #fffde7 0%, #ffe082 46%, #f3e5f5 100%);
+  box-shadow: 0 0 20px rgba(171, 71, 188, 0.88), 0 0 10px rgba(255, 202, 40, 0.85), 0 3px 0 #5b1b70;
+}
+
+.rhy-player-card.rhy-warm .rhy-p-sub {
+  color: #b45309;
+}
+
+.rhy-player-card.rhy-fever .rhy-p-sub {
+  color: #bf360c;
+}
+
+.rhy-player-card.rhy-max-fever .rhy-p-sub {
+  color: #6a1b9a;
+}
+
+/* 3. Stage Outer Frame Flowing Flame Borders (GPU-composited opacity pulse, zero layout shift) */
+.rhy-stage-card {
+  transition: border-color 0.32s ease, box-shadow 0.32s ease;
+}
+
+.rhy-stage-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  border: 3px solid transparent;
+  transition: opacity 0.32s ease;
+}
+
+.rhy-stage-card.rhy-stage-fever {
+  border-color: #ffab00;
+  box-shadow:
+    0 0 22px rgba(255, 152, 0, 0.72),
+    0 8px 24px rgba(0, 0, 0, 0.5),
+    inset 0 0 18px rgba(255, 193, 7, 0.32);
+}
+
+.rhy-stage-card.rhy-stage-fever::after {
+  border-color: rgba(255, 224, 130, 0.92);
+  box-shadow: inset 0 0 22px rgba(255, 143, 0, 0.58);
+  opacity: 0.9;
+  will-change: opacity;
+  animation: rhyFeverRimPulse 0.72s ease-in-out infinite alternate;
+}
+
+.rhy-stage-card.rhy-stage-max-fever {
+  border-color: #ce93d8;
+  box-shadow:
+    0 0 26px rgba(171, 71, 188, 0.8),
+    0 0 14px rgba(255, 202, 40, 0.72),
+    0 8px 24px rgba(0, 0, 0, 0.52),
+    inset 0 0 22px rgba(206, 147, 216, 0.42);
+}
+
+.rhy-stage-card.rhy-stage-max-fever::after {
+  border-color: rgba(255, 238, 173, 0.96);
+  box-shadow:
+    inset 0 0 24px rgba(171, 71, 188, 0.68),
+    inset 0 0 10px rgba(255, 213, 79, 0.62);
+  opacity: 0.95;
+  will-change: opacity;
+  animation: rhyMaxFeverRimPulse 0.56s ease-in-out infinite alternate;
+}
+
+@keyframes rhyFeverRimPulse {
+  0% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0.96;
+  }
+}
+
+@keyframes rhyMaxFeverRimPulse {
+  0% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* 4. Drum Pad Tactile Spring Rebound & Grade Hit Accents */
+.rhy-pad {
+  transition:
+    transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.1s ease,
+    filter 0.1s ease;
+}
+
+.rhy-pad.rhy-hit-perfect {
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.9),
+    0 1px 0 #3a1a08,
+    0 0 22px rgba(255, 213, 79, 1);
+  filter: brightness(1.24);
+}
+
+.rhy-pad.rhy-hit-great {
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.8),
+    0 1px 0 #3a1a08,
+    0 0 18px rgba(105, 240, 174, 0.92);
+  filter: brightness(1.16);
+}
+
+.rhy-pad.rhy-hit-miss {
+  filter: brightness(0.84) saturate(0.75);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 138, 128, 0.55),
+    0 1px 0 #3a1a08,
+    0 0 12px rgba(239, 83, 80, 0.65);
+}
+
+/* 5. Settlement Modal Comprehensive Grade Stamp & Judgment Breakdown Bar */
+.rhy-grade-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 8px 0 6px;
+}
+
+.rhy-grade-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 14px;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1;
+  border: 2.5px solid #fffdf5;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25), 0 3px 0 rgba(58, 26, 8, 0.45);
+  animation: rhyStampDrop 360ms cubic-bezier(0.22, 1.38, 0.36, 1) both;
+}
+
+.rhy-grade-stamp.rhy-grade-s {
+  background: linear-gradient(135deg, #fff59d 0%, #ffb300 60%, #ff6f00 100%);
+  color: #4a1c00;
+}
+
+.rhy-grade-stamp.rhy-grade-a {
+  background: linear-gradient(135deg, #b9f6ca 0%, #43a047 100%);
+  color: #0b3d17;
+}
+
+.rhy-grade-stamp.rhy-grade-b {
+  background: linear-gradient(135deg, #b3e5fc 0%, #0288d1 100%);
+  color: #062b47;
+}
+
+.rhy-grade-stamp.rhy-grade-c {
+  background: linear-gradient(135deg, #ffccbc 0%, #e64a19 100%);
+  color: #4a1200;
+}
+
+.rhy-fc-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #4a1c00;
+  background: linear-gradient(90deg, #fff59d 0%, #ffd54f 55%, #f8bbd0 100%);
+  border: 1.5px solid #fffdf5;
+  box-shadow: 0 2px 8px rgba(255, 179, 0, 0.42);
+}
+
+.rhy-judge-bar {
+  display: flex;
+  width: 100%;
+  height: 7px;
+  margin-top: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(92, 46, 18, 0.16);
+  transform-origin: left center;
+  animation: rhyJudgeBarGrow 420ms ease-out both;
+}
+
+.rhy-judge-seg-p {
+  background: #ffca28;
+}
+
+.rhy-judge-seg-g {
+  background: #66bb6a;
+}
+
+.rhy-judge-seg-gd {
+  background: #4fc3f7;
+}
+
+.rhy-judge-seg-m {
+  background: #ef5350;
+}
+
+@keyframes rhyStampDrop {
+  0% {
+    opacity: 0;
+    transform: scale(1.7) rotate(-10deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.94) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes rhyJudgeBarGrow {
+  0% {
+    transform: scaleX(0.12);
+    opacity: 0.4;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+/* 6. Mobile Narrow & Landscape Responsive Safeguards */
+@media (max-width: 480px) {
+  .rhy-beat-dots {
+    gap: 4px;
+    height: 6px;
+  }
+  .rhy-beat-dot {
+    width: 4.5px;
+    height: 4.5px;
+  }
+  .rhy-grade-stamp {
+    min-width: 34px;
+    height: 34px;
+    font-size: 18px;
+  }
+}
+
+@media (max-height: 460px) and (orientation: landscape) {
+  .rhy-beat-dots {
+    gap: 3px;
+    margin-top: 1px;
+    height: 5px;
+  }
+  .rhy-beat-dot {
+    width: 4px;
+    height: 4px;
+  }
+}
+
+/* 7. Reduced Motion Accessibility: static highlighted borders & crisp numeric badges */
+@media (prefers-reduced-motion: reduce) {
+  .rhy-beat-dot,
+  .rhy-stage-card,
+  .rhy-stage-card::after,
+  .rhy-pad,
+  .rhy-grade-stamp,
+  .rhy-judge-bar {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .rhy-beat-dot.is-active,
+  .rhy-beat-dot.is-active.is-downbeat {
+    transform: none;
+  }
+
+  .rhy-stage-card.rhy-stage-fever::after {
+    opacity: 0.85;
+  }
+
+  .rhy-stage-card.rhy-stage-max-fever::after {
+    opacity: 0.92;
+  }
+}
+
